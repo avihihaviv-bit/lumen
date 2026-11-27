@@ -1,0 +1,77 @@
+"use server";
+import { z } from "zod";
+import { and, asc, count, eq, gte, lte } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { flashcards, scrollBreaks, scrollLogs } from "@/db/schema";
+import { authedAction, isoDate, uuid } from "../action";
+import { getCurrentUser } from "../auth";
+import { localDateISO } from "@/lib/dates";
+import { XP_RULES } from "@/lib/domain/gamification";
+import { grantXp, evaluateAchievements } from "../services/xp";
+import { TRICKS } from "@/content/tricks";
+import { satBank } from "@/content/sat";
+import { autoGrade } from "@/lib/domain/grading";
+
+export const logScrollMinutes = authedAction(z.object({ date: isoDate, minutes: z.number().int().min(0).max(1440) }), async ({ date, minutes }, userId) => {
+  await db.insert(scrollLogs).values({ userId, date, minutes }).onConflictDoUpdate({ target: [scrollLogs.userId, scrollLogs.date], set: { minutes } });
+  revalidatePath("/scroly");
+});
+
+export type BreakActivity =
+  | { kind: "card"; id: string; front: string; back: string }
+  | { kind: "question"; id: string; source: "trick" | "sat"; prompt: string; options: string[]; type: "numeric" | "mcq" };
+
+/** A short learning activity: a due flashcard first, otherwise a built-in practice question. */
+export const getBreakActivity = authedAction(z.object({}), async (_, userId): Promise<BreakActivity> => {
+  const [card] = await db
+    .select({ id: flashcards.id, front: flashcards.front, back: flashcards.back })
+    .from(flashcards)
+    .where(and(eq(flashcards.userId, userId), lte(flashcards.dueAt, new Date())))
+    .orderBy(asc(flashcards.dueAt))
+    .limit(1);
+  if (card) return { kind: "card", ...card };
+  if (Math.random() < 0.5) {
+    const t = TRICKS[Math.floor(Math.random() * TRICKS.length)];
+    const lvl = (["easy", "medium"] as const)[Math.floor(Math.random() * 2)];
+    const i = Math.floor(Math.random() * t.practice[lvl].length);
+    return { kind: "question", source: "trick", id: `${t.id}:${lvl}:${i}`, prompt: `${t.name} — ${t.practice[lvl][i].prompt}`, options: [], type: "numeric" };
+  }
+  const q = satBank[Math.floor(Math.random() * satBank.length)];
+  return { kind: "question", source: "sat", id: q.id, prompt: q.prompt, options: q.options ?? [], type: q.type };
+});
+
+function lookup(source: "trick" | "sat", id: string) {
+  if (source === "sat") {
+    const q = satBank.find((x) => x.id === id);
+    return q ? { type: q.type, answer: q.answer, explanation: q.explanation, options: q.options ?? [] } : null;
+  }
+  const [tid, lvl, i] = id.split(":");
+  const t = TRICKS.find((x) => x.id === tid);
+  const q = t?.practice[lvl as "easy"]?.[Number(i)];
+  return q ? { type: "numeric", answer: q.answer, explanation: q.explanation, options: [] } : null;
+}
+
+export const checkBreakQuestion = authedAction(z.object({ source: z.enum(["trick", "sat"]), id: z.string().max(60), response: z.string().max(200) }), async ({ source, id, response }) => {
+  const q = lookup(source, id);
+  if (!q) return { correct: false, answer: "", explanation: "" };
+  const correct = !!autoGrade(q, response);
+  return { correct, answer: q.type === "mcq" ? q.options[Number(q.answer)] : q.answer, explanation: q.explanation };
+});
+
+export const completeBreak = authedAction(z.object({ activity: z.string().max(40), correct: z.boolean().nullable() }), async ({ activity, correct }, userId) => {
+  const user = await getCurrentUser();
+  const tz = user?.prefs.timezone ?? "Asia/Jerusalem";
+  const [b] = await db.insert(scrollBreaks).values({ userId, activity, completed: true, correct }).returning();
+  const startOfDay = new Date(Date.now() - 24 * 3600 * 1000);
+  const [{ n }] = await db.select({ n: count() }).from(scrollBreaks).where(and(eq(scrollBreaks.userId, userId), eq(scrollBreaks.completed, true), gte(scrollBreaks.createdAt, startOfDay)));
+  // Capped per day so breaks motivate without becoming an XP farm.
+  const xp = n <= XP_RULES.learningBreaksPerDay ? await grantXp(userId, "learning_break", b.id, XP_RULES.learningBreak) : 0;
+  await evaluateAchievements(userId, tz);
+  revalidatePath("/scroly");
+  return { xp, today: n, date: localDateISO(new Date(), tz) };
+});
+
+export const skipBreak = authedAction(z.object({ id: uuid.optional() }), async (_, userId) => {
+  await db.insert(scrollBreaks).values({ userId, activity: "skipped", completed: false });
+});

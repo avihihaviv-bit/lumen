@@ -1,0 +1,210 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUp, Bot, Paperclip, Square, User } from "lucide-react";
+import { Markdown } from "@/components/markdown";
+import { FilePicker, type PickedFile } from "@/components/ui/file-picker";
+import { Alert } from "@/components/ui/misc";
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/cn";
+
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; attachments?: string[]; error?: boolean };
+
+export function useChatStream({ kind, mode, topicId, conversationId, onConversation }: { kind: "tutor" | "coach" | "feynman"; mode?: string; topicId?: string | null; conversationId: string | null; onConversation?: (id: string) => void }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [streaming, setStreaming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const convRef = useRef<string | null>(conversationId);
+  useEffect(() => {
+    convRef.current = conversationId;
+  }, [conversationId]);
+
+  const send = useCallback(
+    async (text: string, files: PickedFile[] = []) => {
+      if (!text.trim() || streaming) return false;
+      setError(null);
+      const userMsg: ChatMessage = { id: `u${Date.now()}`, role: "user", content: text, attachments: files.map((f) => f.name) };
+      const asstId = `a${Date.now()}`;
+      setMessages((m) => [...m, userMsg, { id: asstId, role: "assistant", content: "" }]);
+      setStreaming(true);
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversationId: convRef.current, kind, mode, topicId: topicId || null, message: text, files }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok || !res.body) {
+          const j = await res.json().catch(() => ({ error: "הבקשה נכשלה" }));
+          setMessages((m) => m.filter((x) => x.id !== asstId));
+          setError(j.error ?? "הבקשה נכשלה");
+          return false;
+        }
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        let headerParsed = false;
+        let acc = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          if (!headerParsed) {
+            const nl = buf.indexOf("\n");
+            if (nl === -1) continue;
+            try {
+              const h = JSON.parse(buf.slice(0, nl));
+              if (h.conversationId && h.conversationId !== convRef.current) {
+                convRef.current = h.conversationId;
+                onConversation?.(h.conversationId);
+              }
+            } catch {}
+            buf = buf.slice(nl + 1);
+            headerParsed = true;
+          }
+          acc += buf;
+          buf = "";
+          const errIdx = acc.indexOf("[[ERROR]]");
+          const visible = errIdx >= 0 ? acc.slice(0, errIdx) : acc;
+          setMessages((m) => m.map((x) => (x.id === asstId ? { ...x, content: visible } : x)));
+          if (errIdx >= 0) {
+            setError(acc.slice(errIdx + 9).trim());
+            if (!visible.trim()) {
+              // Nothing was answered: remove both bubbles so the user can retry the same text.
+              setMessages((m) => m.filter((x) => x.id !== asstId && x.id !== userMsg.id));
+              return false;
+            }
+            setMessages((m) => m.map((x) => (x.id === asstId ? { ...x, error: true } : x)));
+          }
+        }
+        return true;
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setError("החיבור נקטע. נסו שוב.");
+        return false;
+      } finally {
+        setStreaming(false);
+        abortRef.current = null;
+      }
+    },
+    [kind, mode, topicId, streaming, onConversation],
+  );
+
+  const stop = () => abortRef.current?.abort();
+  return { messages, setMessages, send, streaming, stop, error, setError };
+}
+
+export function ChatMessages({ messages, streaming, empty, assistantName = "Lumen" }: { messages: ChatMessage[]; streaming: boolean; empty?: React.ReactNode; assistantName?: string }) {
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages]);
+  if (!messages.length) return <>{empty}</>;
+  return (
+    <div className="space-y-5" aria-live="polite">
+      {messages.map((m, i) => (
+        <div key={m.id} className={cn("flex gap-3", m.role === "user" && "flex-row-reverse")}>
+          <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full", m.role === "user" ? "bg-subtle text-fg-muted" : "hero-gradient text-white")} aria-hidden>
+            {m.role === "user" ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+          </span>
+          <div className={cn("max-w-[85%] rounded-2xl px-4 py-3", m.role === "user" ? "bg-primary text-primary-fg rounded-se-sm" : "bg-elevated border border-border rounded-ss-sm")}>
+            <span className="sr-only">{m.role === "user" ? "אני:" : `${assistantName}:`}</span>
+            {m.role === "user" ? (
+              <p className="whitespace-pre-wrap text-[15px]" dir="auto">
+                {m.content}
+              </p>
+            ) : m.content ? (
+              <Markdown text={m.content} />
+            ) : streaming && i === messages.length - 1 ? (
+              <span className="flex items-center gap-2 text-sm text-fg-muted">
+                <Spinner className="h-4 w-4" /> חושב…
+              </span>
+            ) : null}
+            {m.attachments && m.attachments.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {m.attachments.map((a) => (
+                  <span key={a} className="flex items-center gap-1 rounded bg-black/10 px-1.5 py-0.5 text-[11px]">
+                    <Paperclip className="h-3 w-3" />
+                    {a}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
+      <div ref={endRef} />
+    </div>
+  );
+}
+
+export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFiles = true, initial = "" }: { onSend: (text: string, files: PickedFile[]) => Promise<boolean>; streaming: boolean; onStop: () => void; placeholder?: string; allowFiles?: boolean; initial?: string }) {
+  const [text, setText] = useState(initial);
+  const [files, setFiles] = useState<PickedFile[]>([]);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(220, el.scrollHeight) + "px";
+  }, [text]);
+  const submit = async () => {
+    const t = text;
+    const f = files;
+    if (!t.trim()) return;
+    setText("");
+    setFiles([]);
+    const ok = await onSend(t, f);
+    if (!ok) {
+      setText(t);
+      setFiles(f);
+    }
+  };
+  return (
+    <div className="card p-2">
+      {files.length > 0 && (
+        <div className="px-2 pt-1">
+          <FilePicker files={files} onChange={setFiles} />
+        </div>
+      )}
+      <div className="flex items-end gap-1">
+        {allowFiles && <FilePicker files={files} onChange={setFiles} compact />}
+        <textarea
+          ref={ref}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void submit();
+            }
+          }}
+          rows={1}
+          placeholder={placeholder ?? "כתבו שאלה…"}
+          className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] focus:outline-none max-h-56"
+          dir="auto"
+          aria-label="הודעה"
+        />
+        {streaming ? (
+          <button onClick={onStop} className="grid h-9 w-9 place-items-center rounded-lg bg-subtle text-fg" aria-label="עצירה">
+            <Square className="h-4 w-4" />
+          </button>
+        ) : (
+          <button onClick={submit} disabled={!text.trim()} className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-fg disabled:opacity-40" aria-label="שליחה">
+            <ArrowUp className="h-[18px] w-[18px]" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ChatError({ error, onClose }: { error: string | null; onClose: () => void }) {
+  if (!error) return null;
+  return (
+    <div className="mb-3" onClick={onClose}>
+      <Alert tone="danger" title={error} />
+    </div>
+  );
+}

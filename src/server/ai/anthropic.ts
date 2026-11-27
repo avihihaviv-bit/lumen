@@ -1,0 +1,187 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { AIError } from "./errors";
+import type { AIMessage, AIProvider, CompleteOptions, ResearchSource, Usage } from "./types";
+
+const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+
+function model() {
+  return process.env.AI_MODEL || "claude-opus-5-5";
+}
+
+let _client: Anthropic | null = null;
+function client() {
+  if (!process.env.ANTHROPIC_API_KEY) throw new AIError("not_configured");
+  _client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 180_000, maxRetries: 2 });
+  return _client;
+}
+
+function toParams(messages: AIMessage[]): Anthropic.Beta.Messages.BetaMessageParam[] {
+  return messages.map((m) => {
+    if (typeof m.content === "string") return { role: m.role, content: m.content };
+    const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = m.content.map((p) => {
+      if (p.type === "text") return { type: "text", text: p.text };
+      if (p.type === "image") return { type: "image", source: { type: "base64", media_type: p.mediaType, data: p.data } };
+      return { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.data }, title: p.title };
+    });
+    return { role: m.role, content };
+  });
+}
+
+/** Most-specific-first mapping of SDK errors to app error codes. */
+function mapError(e: unknown): never {
+  if (e instanceof AIError) throw e;
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new AIError("auth", e.message);
+  if (e instanceof Anthropic.RateLimitError) throw new AIError("rate_limited", e.message);
+  if (e instanceof Anthropic.APIConnectionTimeoutError) throw new AIError("timeout", e.message);
+  if (e instanceof Anthropic.APIConnectionError) throw new AIError("network", e.message);
+  if (e instanceof Anthropic.InternalServerError) throw new AIError("unavailable", e.message);
+  if (e instanceof Anthropic.APIError) {
+    if (e.status === 413) throw new AIError("too_large", e.message);
+    if (e.status === 529) throw new AIError("unavailable", e.message);
+    throw new AIError("failed", e.message);
+  }
+  throw new AIError("failed", e instanceof Error ? e.message : String(e));
+}
+
+function usageOf(m: Anthropic.Beta.Messages.BetaMessage): Usage {
+  return { inputTokens: m.usage.input_tokens ?? 0, outputTokens: m.usage.output_tokens ?? 0 };
+}
+
+function textOf(m: Anthropic.Beta.Messages.BetaMessage): string {
+  if (m.stop_reason === "refusal") throw new AIError("refused");
+  return m.content
+    .filter((b): b is Anthropic.Beta.Messages.BetaTextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+}
+
+function base(opts: CompleteOptions, maxTokens: number) {
+  return {
+    model: model(),
+    max_tokens: opts.maxTokens ?? maxTokens,
+    system: opts.system,
+    messages: toParams(opts.messages),
+    output_config: { effort: opts.effort ?? "medium" },
+    betas: [FALLBACK_BETA],
+    fallbacks: "default" as const,
+  };
+}
+
+export const anthropicProvider: AIProvider = {
+  name: "anthropic",
+  isConfigured: () => Boolean(process.env.ANTHROPIC_API_KEY),
+
+  async complete(opts) {
+    try {
+      const msg = await client().beta.messages.create(base(opts, 16000));
+      const text = textOf(msg);
+      if (!text.trim()) throw new AIError("invalid_response", "empty");
+      return { text, usage: usageOf(msg) };
+    } catch (e) {
+      mapError(e);
+    }
+  },
+
+  async stream(opts, onText) {
+    try {
+      const stream = client().beta.messages.stream(base(opts, 32000));
+      for await (const event of stream) {
+        if (event.type === "content_block_delta" && event.delta.type === "text_delta") onText(event.delta.text);
+      }
+      const msg = await stream.finalMessage();
+      return { text: textOf(msg), usage: usageOf(msg) };
+    } catch (e) {
+      mapError(e);
+    }
+  },
+
+  async structured({ schema, schemaName, ...opts }) {
+    try {
+      const jsonSchema = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
+      delete jsonSchema.$schema;
+      // Streamed so large outputs don't hit HTTP timeouts; we only need the final message.
+      const msg = await client()
+        .beta.messages.stream({
+          ...base(opts, 16000),
+          output_config: {
+            effort: opts.effort ?? "medium",
+            format: { type: "json_schema", schema: jsonSchema },
+          },
+        })
+        .finalMessage();
+      const text = textOf(msg);
+      let json: unknown;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new AIError("invalid_response", `${schemaName}: not JSON`);
+      }
+      const parsed = schema.safeParse(json);
+      if (!parsed.success) throw new AIError("invalid_response", `${schemaName}: ${parsed.error.message}`);
+      return { data: parsed.data, usage: usageOf(msg) };
+    } catch (e) {
+      mapError(e);
+    }
+  },
+
+  async research({ maxSearches, allowFetch, ...opts }) {
+    const searchEnabled = process.env.AI_WEB_SEARCH !== "false";
+    try {
+      const tools: Anthropic.Beta.Messages.BetaToolUnion[] = [];
+      if (searchEnabled) tools.push({ type: "web_search_20260209", name: "web_search", max_uses: maxSearches });
+      if (searchEnabled && allowFetch) tools.push({ type: "web_fetch_20260209", name: "web_fetch", max_uses: 4 });
+
+      let messages = toParams(opts.messages);
+      let final: Anthropic.Beta.Messages.BetaMessage | null = null;
+      const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+      // Server tools may pause long turns (pause_turn); continue up to a few times.
+      for (let i = 0; i < 4; i++) {
+        const stream = client().beta.messages.stream({
+          ...base({ ...opts, messages: [] }, 32000),
+          messages,
+          tools,
+        });
+        const msg = await stream.finalMessage();
+        usage.inputTokens += msg.usage.input_tokens ?? 0;
+        usage.outputTokens += msg.usage.output_tokens ?? 0;
+        final = msg;
+        if (msg.stop_reason !== "pause_turn") break;
+        messages = [...messages, { role: "assistant", content: msg.content as Anthropic.Beta.Messages.BetaContentBlockParam[] }];
+      }
+      if (!final) throw new AIError("invalid_response");
+      if (final.stop_reason === "refusal") throw new AIError("refused");
+
+      // Sources come only from actual tool results and citations — never from model prose.
+      const sources = new Map<string, ResearchSource>();
+      let searches = 0;
+      let text = "";
+      for (const block of final.content) {
+        if (block.type === "web_search_tool_result") {
+          searches++;
+          if (Array.isArray(block.content)) {
+            for (const r of block.content) {
+              if (r.type === "web_search_result" && !sources.has(r.url)) sources.set(r.url, { url: r.url, title: r.title, citedText: "" });
+            }
+          }
+        } else if (block.type === "web_fetch_tool_result") {
+          const c = block.content;
+          if (c.type === "web_fetch_result" && !sources.has(c.url)) sources.set(c.url, { url: c.url, title: c.content?.title ?? c.url, citedText: "" });
+        } else if (block.type === "text") {
+          text += block.text;
+          for (const cit of block.citations ?? []) {
+            if (cit.type === "web_search_result_location") {
+              const s = sources.get(cit.url) ?? { url: cit.url, title: cit.title ?? cit.url, citedText: "" };
+              if (cit.cited_text && !s.citedText.includes(cit.cited_text)) s.citedText = (s.citedText + "\n" + cit.cited_text).trim();
+              sources.set(cit.url, s);
+            }
+          }
+        }
+      }
+      return { text, sources: [...sources.values()], searches, searchAvailable: searchEnabled, usage };
+    } catch (e) {
+      mapError(e);
+    }
+  },
+};

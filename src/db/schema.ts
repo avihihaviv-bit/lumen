@@ -1,0 +1,640 @@
+import {
+  pgTable,
+  uuid,
+  text,
+  timestamp,
+  integer,
+  real,
+  boolean,
+  jsonb,
+  date,
+  smallint,
+  uniqueIndex,
+  index,
+  primaryKey,
+} from "drizzle-orm/pg-core";
+
+/**
+ * Data model. Every user-owned table carries `user_id` with ON DELETE CASCADE,
+ * and every query in src/server/** filters by the authenticated user's id.
+ */
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const userRef = () =>
+  uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" });
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+// ───────────────────────── Identity ─────────────────────────
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  name: text("name").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    /** SHA-256 of the session token; the raw token only lives in the cookie. */
+    id: text("id").primaryKey(),
+    userId: userRef(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+export type NotificationPrefs = {
+  dailyGoal: boolean;
+  exams: boolean;
+  reviews: boolean;
+  tasks: boolean;
+  achievements: boolean;
+  streak: boolean;
+  browserPush: boolean;
+  reminderTime: string; // "HH:MM"
+};
+
+export type ScrolySettings = {
+  enabled: boolean;
+  intervalMinutes: number;
+  quietStart: string; // "HH:MM"
+  quietEnd: string;
+  dailyScrollLimitMinutes: number;
+};
+
+/** Minutes available for study per weekday, index 0 = Sunday. */
+export type WeeklyAvailability = [number, number, number, number, number, number, number];
+
+export const preferences = pgTable("preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  locale: text("locale").notNull().default("he"),
+  theme: text("theme").notNull().default("system"),
+  grade: text("grade"),
+  dailyGoalMinutes: integer("daily_goal_minutes").notNull().default(45),
+  availability: jsonb("availability").$type<WeeklyAvailability>().notNull().default([60, 60, 60, 60, 60, 30, 0]),
+  learningGoals: text("learning_goals").notNull().default(""),
+  learningStyle: text("learning_style").notNull().default(""),
+  onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
+  notifications: jsonb("notifications").$type<NotificationPrefs>().notNull().default({
+    dailyGoal: true,
+    exams: true,
+    reviews: true,
+    tasks: true,
+    achievements: true,
+    streak: true,
+    browserPush: false,
+    reminderTime: "17:00",
+  }),
+  scroly: jsonb("scroly").$type<ScrolySettings>().notNull().default({
+    enabled: false,
+    intervalMinutes: 20,
+    quietStart: "22:00",
+    quietEnd: "07:00",
+    dailyScrollLimitMinutes: 60,
+  }),
+  timezone: text("timezone").notNull().default("Asia/Jerusalem"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ───────────────────────── Curriculum ─────────────────────────
+export const subjects = pgTable(
+  "subjects",
+  {
+    id: id(),
+    userId: userRef(),
+    name: text("name").notNull(),
+    color: text("color").notNull().default("indigo"),
+    /** Drives the learning-methods engine: math | english | history | biology | physics | language | other */
+    kind: text("kind").notNull().default("other"),
+    difficulty: smallint("difficulty").notNull().default(3),
+    createdAt: createdAt(),
+  },
+  (t) => [index("subjects_user_idx").on(t.userId)],
+);
+
+export const topics = pgTable(
+  "topics",
+  {
+    id: id(),
+    userId: userRef(),
+    subjectId: uuid("subject_id")
+      .notNull()
+      .references(() => subjects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    difficulty: smallint("difficulty").notNull().default(3),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("topics_user_idx").on(t.userId), index("topics_subject_idx").on(t.subjectId)],
+);
+
+export type MistakeTally = Record<string, number>;
+
+export const topicMastery = pgTable(
+  "topic_mastery",
+  {
+    topicId: uuid("topic_id")
+      .primaryKey()
+      .references(() => topics.id, { onDelete: "cascade" }),
+    userId: userRef(),
+    /** 0..100 blended estimate of understanding */
+    understanding: real("understanding").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    correct: integer("correct").notNull().default(0),
+    /** Exponentially weighted recent accuracy 0..1 */
+    recentAccuracy: real("recent_accuracy").notNull().default(0),
+    /** Self-reported confidence 0..100 (from flashcard ratings / quiz confidence) */
+    confidence: real("confidence").notNull().default(0),
+    /** Estimated memory stability in days (drives forgetting curve) */
+    stabilityDays: real("stability_days").notNull().default(1),
+    /** Highest cognitive level demonstrated: none | recall | understand | apply | transfer */
+    level: text("level").notNull().default("none"),
+    levelScores: jsonb("level_scores")
+      .$type<Record<string, { attempts: number; correct: number }>>()
+      .notNull()
+      .default({}),
+    mistakes: jsonb("mistakes").$type<MistakeTally>().notNull().default({}),
+    lastReviewedAt: timestamp("last_reviewed_at", { withTimezone: true }),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    /** Number of consecutive failures — triggers a change of teaching approach */
+    failStreak: integer("fail_streak").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mastery_user_idx").on(t.userId)],
+);
+
+// ───────────────────────── Schedule ─────────────────────────
+export const timetableSlots = pgTable(
+  "timetable_slots",
+  {
+    id: id(),
+    userId: userRef(),
+    dayOfWeek: smallint("day_of_week").notNull(), // 0 = Sunday
+    startTime: text("start_time").notNull(), // HH:MM
+    endTime: text("end_time").notNull(),
+    title: text("title").notNull(),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    /** school | study | commitment */
+    kind: text("kind").notNull().default("school"),
+    location: text("location").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index("slots_user_idx").on(t.userId)],
+);
+
+export const exams = pgTable(
+  "exams",
+  {
+    id: id(),
+    userId: userRef(),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    date: date("date").notNull(),
+    topicIds: jsonb("topic_ids").$type<string[]>().notNull().default([]),
+    notes: text("notes").notNull().default(""),
+    targetScore: integer("target_score"),
+    resultScore: integer("result_score"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("exams_user_idx").on(t.userId)],
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: id(),
+    userId: userRef(),
+    title: text("title").notNull(),
+    /** homework | project | study | review | other */
+    kind: text("kind").notNull().default("other"),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    topicId: uuid("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    dueDate: date("due_date"),
+    /** 1 high, 2 medium, 3 low */
+    priority: smallint("priority").notNull().default(2),
+    /** 1-3-5 sizing: big | medium | small */
+    size: text("size").notNull().default("medium"),
+    estimatedMinutes: integer("estimated_minutes").notNull().default(30),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    /** manual | plan */
+    source: text("source").notNull().default("manual"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tasks_user_idx").on(t.userId)],
+);
+
+export type PlanItem = {
+  id: string;
+  kind: "review_cards" | "practice" | "learn" | "exam_prep" | "task" | "blurting" | "feynman" | "recall";
+  title: string;
+  minutes: number;
+  topicId?: string | null;
+  subjectId?: string | null;
+  taskId?: string | null;
+  method: string;
+  reasons: string[];
+  size: "big" | "medium" | "small";
+  priority: number;
+  href: string;
+  done?: boolean;
+};
+
+export const dailyPlans = pgTable(
+  "daily_plans",
+  {
+    id: id(),
+    userId: userRef(),
+    date: date("date").notNull(),
+    items: jsonb("items").$type<PlanItem[]>().notNull().default([]),
+    budgetMinutes: integer("budget_minutes").notNull().default(0),
+    summary: text("summary").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("daily_plans_user_date").on(t.userId, t.date)],
+);
+
+export const studySessions = pgTable(
+  "study_sessions",
+  {
+    id: id(),
+    userId: userRef(),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    topicId: uuid("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    method: text("method").notNull().default("general"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    durationMinutes: integer("duration_minutes").notNull(),
+    focusRating: smallint("focus_rating"),
+    notes: text("notes").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index("study_user_idx").on(t.userId, t.startedAt)],
+);
+
+// ───────────────────────── Library ─────────────────────────
+export const folders = pgTable(
+  "folders",
+  {
+    id: id(),
+    userId: userRef(),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("folders_user_idx").on(t.userId)],
+);
+
+export type MaterialData = {
+  cornell?: { cues: string; notes: string; keywords: string; summary: string };
+  lesson?: {
+    objectives: string[];
+    sections: { heading: string; body: string }[];
+    examples: { problem: string; solution: string }[];
+    commonMistakes: string[];
+    uncertain?: string[];
+  };
+  conversationId?: string;
+};
+
+export const materials = pgTable(
+  "materials",
+  {
+    id: id(),
+    userId: userRef(),
+    folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    topicId: uuid("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    examId: uuid("exam_id").references(() => exams.id, { onDelete: "set null" }),
+    /** lesson | summary | note | cornell | video | link | conversation | research | document */
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    content: text("content").notNull().default(""),
+    data: jsonb("data").$type<MaterialData>().notNull().default({}),
+    sourceUrl: text("source_url"),
+    /** user | ai | research */
+    origin: text("origin").notNull().default("user"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("materials_user_idx").on(t.userId, t.createdAt)],
+);
+
+export const researchSources = pgTable(
+  "research_sources",
+  {
+    id: id(),
+    userId: userRef(),
+    materialId: uuid("material_id")
+      .notNull()
+      .references(() => materials.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    title: text("title").notNull().default(""),
+    /** web | video | user */
+    kind: text("kind").notNull().default("web"),
+    /** Passages cited from this source (returned by the search tool, not generated) */
+    citedText: text("cited_text").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sources_material_idx").on(t.materialId)],
+);
+
+// ───────────────────────── Flashcards ─────────────────────────
+export const flashcards = pgTable(
+  "flashcards",
+  {
+    id: id(),
+    userId: userRef(),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    topicId: uuid("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    materialId: uuid("material_id").references(() => materials.id, { onDelete: "set null" }),
+    front: text("front").notNull(),
+    back: text("back").notNull(),
+    imageUrl: text("image_url"),
+    difficulty: smallint("difficulty").notNull().default(2),
+    /** manual | ai | lesson | research */
+    source: text("source").notNull().default("manual"),
+    /** new | learning | review | relearning */
+    state: text("state").notNull().default("new"),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull().defaultNow(),
+    intervalDays: real("interval_days").notNull().default(0),
+    ease: real("ease").notNull().default(2.5),
+    reps: integer("reps").notNull().default(0),
+    lapses: integer("lapses").notNull().default(0),
+    lastReviewedAt: timestamp("last_reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("cards_user_due_idx").on(t.userId, t.dueAt)],
+);
+
+export const flashcardReviews = pgTable(
+  "flashcard_reviews",
+  {
+    id: id(),
+    userId: userRef(),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => flashcards.id, { onDelete: "cascade" }),
+    /** 1 again, 2 hard, 3 good, 4 easy */
+    rating: smallint("rating").notNull(),
+    intervalBefore: real("interval_before").notNull(),
+    intervalAfter: real("interval_after").notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("reviews_user_idx").on(t.userId, t.reviewedAt)],
+);
+
+// ───────────────────────── Quizzes & exams ─────────────────────────
+export const quizzes = pgTable(
+  "quizzes",
+  {
+    id: id(),
+    userId: userRef(),
+    title: text("title").notNull(),
+    /** practice | exam */
+    mode: text("mode").notNull().default("practice"),
+    /** general | sat | trick */
+    track: text("track").notNull().default("general"),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    topicIds: jsonb("topic_ids").$type<string[]>().notNull().default([]),
+    difficulty: text("difficulty").notNull().default("medium"),
+    timeLimitSec: integer("time_limit_sec"),
+    /** ai | manual | bank | followup */
+    source: text("source").notNull().default("manual"),
+    parentAttemptId: uuid("parent_attempt_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("quizzes_user_idx").on(t.userId)],
+);
+
+export const quizQuestions = pgTable(
+  "quiz_questions",
+  {
+    id: id(),
+    userId: userRef(),
+    quizId: uuid("quiz_id")
+      .notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    /** mcq | tf | numeric | open */
+    type: text("type").notNull(),
+    prompt: text("prompt").notNull(),
+    options: jsonb("options").$type<string[]>().notNull().default([]),
+    /** mcq: option index as string; tf: "true"/"false"; numeric: number; open: model answer */
+    answer: text("answer").notNull(),
+    explanation: text("explanation").notNull().default(""),
+    topicId: uuid("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    /** label used when no topic row exists (SAT domain, trick id …) */
+    topicLabel: text("topic_label").notNull().default(""),
+    difficulty: text("difficulty").notNull().default("medium"),
+    /** recall | understand | apply | transfer */
+    cognitiveLevel: text("cognitive_level").notNull().default("understand"),
+  },
+  (t) => [index("qq_quiz_idx").on(t.quizId)],
+);
+
+export type AttemptReport = {
+  byTopic: { label: string; topicId: string | null; correct: number; total: number }[];
+  mistakes: Record<string, number>;
+  strong: string[];
+  weak: string[];
+  plan: string[];
+  aiSummary?: string;
+};
+
+export const quizAttempts = pgTable(
+  "quiz_attempts",
+  {
+    id: id(),
+    userId: userRef(),
+    quizId: uuid("quiz_id")
+      .notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    mode: text("mode").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    score: real("score"),
+    correct: integer("correct").notNull().default(0),
+    incorrect: integer("incorrect").notNull().default(0),
+    unanswered: integer("unanswered").notNull().default(0),
+    durationSec: integer("duration_sec").notNull().default(0),
+    report: jsonb("report").$type<AttemptReport>(),
+  },
+  (t) => [index("attempts_user_idx").on(t.userId, t.startedAt)],
+);
+
+export const attemptAnswers = pgTable(
+  "attempt_answers",
+  {
+    id: id(),
+    userId: userRef(),
+    attemptId: uuid("attempt_id")
+      .notNull()
+      .references(() => quizAttempts.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => quizQuestions.id, { onDelete: "cascade" }),
+    response: text("response"),
+    isCorrect: boolean("is_correct"),
+    /** 0..1 partial credit for open questions */
+    score: real("score"),
+    timeSpentSec: integer("time_spent_sec").notNull().default(0),
+    flagged: boolean("flagged").notNull().default(false),
+    feedback: text("feedback").notNull().default(""),
+    /** knowledge | misunderstanding | calculation | careless | method | time | misread */
+    mistakeType: text("mistake_type"),
+    /** user | ai | rule */
+    mistakeSource: text("mistake_source"),
+  },
+  (t) => [uniqueIndex("answers_attempt_q").on(t.attemptId, t.questionId)],
+);
+
+// ───────────────────────── AI conversations ─────────────────────────
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: id(),
+    userId: userRef(),
+    title: text("title").notNull().default(""),
+    /** tutor | coach | feynman */
+    kind: text("kind").notNull().default("tutor"),
+    mode: text("mode").notNull().default("guided"),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    topicId: uuid("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("conv_user_idx").on(t.userId, t.updatedAt)],
+);
+
+export type Attachment = { name: string; mediaType: string; size: number; data?: string };
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: id(),
+    userId: userRef(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    content: text("content").notNull(),
+    attachments: jsonb("attachments").$type<Attachment[]>().notNull().default([]),
+    createdAt: createdAt(),
+  },
+  (t) => [index("messages_conv_idx").on(t.conversationId, t.createdAt)],
+);
+
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: id(),
+    userId: userRef(),
+    feature: text("feature").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_usage_user_idx").on(t.userId, t.createdAt)],
+);
+
+// ───────────────────────── Learning methods ─────────────────────────
+export const methodSessions = pgTable(
+  "method_sessions",
+  {
+    id: id(),
+    userId: userRef(),
+    /** blurting | feynman | cornell | active_recall */
+    method: text("method").notNull(),
+    topicId: uuid("topic_id").references(() => topics.id, { onDelete: "set null" }),
+    input: text("input").notNull().default(""),
+    result: jsonb("result").$type<Record<string, unknown>>().notNull().default({}),
+    /** 0..100 coverage / quality */
+    score: real("score"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("method_user_idx").on(t.userId)],
+);
+
+// ───────────────────────── Gamification ─────────────────────────
+export const xpTransactions = pgTable(
+  "xp_transactions",
+  {
+    id: id(),
+    userId: userRef(),
+    amount: integer("amount").notNull(),
+    reason: text("reason").notNull(),
+    /** Idempotency key: XP is granted at most once per (reason, ref) */
+    refKey: text("ref_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("xp_user_ref").on(t.userId, t.reason, t.refKey), index("xp_user_idx").on(t.userId, t.createdAt)],
+);
+
+export const userAchievements = pgTable(
+  "user_achievements",
+  {
+    userId: userRef(),
+    key: text("key").notNull(),
+    unlockedAt: timestamp("unlocked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    userId: userRef(),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    href: text("href"),
+    dedupeKey: text("dedupe_key").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("notif_dedupe").on(t.userId, t.dedupeKey), index("notif_user_idx").on(t.userId, t.createdAt)],
+);
+
+// ───────────────────────── Specialized academies ─────────────────────────
+export const trickProgress = pgTable(
+  "trick_progress",
+  {
+    userId: userRef(),
+    trickId: text("trick_id").notNull(),
+    learnedAt: timestamp("learned_at", { withTimezone: true }),
+    bestScore: real("best_score"),
+    lastPracticedAt: timestamp("last_practiced_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.trickId] })],
+);
+
+export const scrollBreaks = pgTable(
+  "scroll_breaks",
+  {
+    id: id(),
+    userId: userRef(),
+    activity: text("activity").notNull(),
+    completed: boolean("completed").notNull().default(false),
+    correct: boolean("correct"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("breaks_user_idx").on(t.userId, t.createdAt)],
+);
+
+export const scrollLogs = pgTable(
+  "scroll_logs",
+  {
+    id: id(),
+    userId: userRef(),
+    date: date("date").notNull(),
+    minutes: integer("minutes").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("scroll_logs_user_date").on(t.userId, t.date)],
+);

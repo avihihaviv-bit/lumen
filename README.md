@@ -1,36 +1,137 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Lumen: a personal AI learning platform (Hebrew-first)
 
-## Getting Started
+Lumen is a full-stack learning platform. It combines a personal study coach, an AI tutor, spaced-repetition flashcards, adaptive practice, an exam simulator with mistake analysis, a research center, SAT and mental-math academies, a learning-methods engine and gamification. The interface is Hebrew with full RTL, and every view works on both desktop and mobile.
 
-First, run the development server:
+**Design principle:** the intelligence core works without any AI provider. That core is the planner, spaced repetition, mastery model, adaptive difficulty, insights, grading and coach answers. All of it is deterministic, tested and grounded in the data stored for each student. Claude adds tutoring, content generation and web research on top. When AI isn't configured, those features show a clear "not configured" state. They never return fake output.
+
+---
+
+## Quick start
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local          # then edit DATABASE_URL (and optionally ANTHROPIC_API_KEY)
+npm install
+npm run db:migrate                  # applies drizzle/*.sql
+npm run dev                         # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Requirements: Node 20+ and PostgreSQL 14+ (local, Supabase, Neon or Vercel Postgres).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Environment variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Required | Description |
+|---|---|---|
+| `DATABASE_URL` | yes | Postgres connection string |
+| `DATABASE_PREPARE` | no | Set to `false` for PgBouncer or the Supabase transaction pooler (port 6543) |
+| `ANTHROPIC_API_KEY` | no | Enables the tutor, coach chat, generation, AI grading and research. Server-side only; never sent to the browser |
+| `AI_MODEL` | no | Defaults to `claude-opus-5-5` |
+| `AI_DAILY_REQUEST_LIMIT` | no | Per-user cap on AI requests per 24 hours (default 150) |
+| `AI_WEB_SEARCH` | no | Set to `false` to disable web search in the Research Center (lessons are then clearly labeled as not web-researched) |
 
-## Learn More
+### Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Script | What it does |
+|---|---|
+| `npm run dev` / `build` / `start` | Next.js |
+| `npm run db:generate` | Generate a migration after editing `src/db/schema.ts` |
+| `npm run db:migrate` | Apply migrations |
+| `npm test` | Unit tests for the domain logic (Vitest) |
+| `npm run typecheck`, `npm run lint` | Type checking and linting |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploying to Vercel
 
-## Deploy on Vercel
+1. Create a Postgres database (Supabase, Neon or Vercel Postgres).
+2. Run `DATABASE_URL=... npm run db:migrate` once, locally or in CI.
+3. Import the repo into Vercel and set the environment variables above.
+4. Research requests can take 1–3 minutes. The research page sets `maxDuration = 300` and the chat route also allows 300 s, so you need a Vercel plan that allows functions of that length. On shorter limits, research may time out; the UI then reports the error.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Security headers (HSTS, nosniff, frame-deny, referrer and permissions policies) are set in `next.config.ts`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## Architecture
+
+```
+src/
+  app/                 Next.js App Router (RSC pages; server actions for mutations)
+    (auth)/            login / register
+    (app)/             authenticated app (shell, sidebar, mobile nav)
+    api/chat           streaming tutor / coach / Feynman endpoint
+    api/export         JSON export of all user data
+    onboarding/        skippable first-run wizard
+  db/schema.ts         Drizzle schema (single source of truth) → drizzle/*.sql
+  lib/domain/          PURE, unit-tested logic:
+    srs.ts               SM-2-family scheduler with learning steps
+    mastery.ts           understanding, forgetting curve, cognitive levels, teaching ladder, adaptive difficulty
+    planner.ts           explainable daily plan within the time budget (+1-3-5 sizing)
+    methods.ts           learning-methods engine (subject profiles + measured effectiveness)
+    gamification.ts      XP rules, levels, streak with grace day, achievements, weekly challenges
+    grading.ts           auto-grading + mistake-type heuristics
+    insights.ts          data-grounded insights
+    blurting.ts          key-term recall comparison
+  server/
+    auth.ts            bcrypt passwords, random session tokens (SHA-256 in DB), httpOnly cookies
+    action.ts          authedAction(): auth + zod validation + uniform errors
+    ownership.ts       ownership assertions for referenced ids
+    ai/                provider-neutral interface + Anthropic implementation, errors, usage limits, prompts
+    services/          plan, stats, analytics, coach, quiz, mastery, xp, notifications, generation
+    actions/           server actions per feature
+  components/          UI kit (ui/), shell, feature components
+  content/             original SAT-style question bank and math-trick academy content
+  i18n/                he.ts (source of truth), en.ts (partial), helpers
+```
+
+### Data isolation
+
+Every user-owned table has `user_id` with `ON DELETE CASCADE`. Every query in `src/server/**` filters by the authenticated user's id, which is always taken from the session and never from client input. Referenced ids (topic, subject, exam, folder) are checked with `ownership.ts` before writing. This is verified end to end: another user's report, quiz attempt and library URLs all render "not found".
+
+If you deploy on Supabase and also expose the database to clients, add RLS policies (`user_id = auth.uid()`). The app itself connects as a single server role and does not use client-side database access.
+
+### AI layer
+
+- `server/ai/types.ts` defines a provider-neutral `AIProvider` interface (`complete`, `stream`, `structured`, `research`). To swap providers, write another implementation and point `server/ai/index.ts` at it.
+- The Anthropic implementation uses the official SDK with streaming, structured JSON output validated by zod, adaptive thinking (the model default) and server-side refusal fallbacks.
+- Errors are mapped to typed codes: not configured, invalid key, rate limited, usage limit, timeout, network, unavailable, invalid response, refused, too large. Each has a Hebrew user message.
+- Usage is recorded per user, and a daily cap protects the API budget.
+- **Research Center:** sources come only from actual web search/fetch tool results and citations. Video links the model proposes are dropped unless they appeared in real search results or were supplied by the student. Uncertain claims are stored and shown separately.
+
+### Honesty notes (by design)
+
+- **SAT:** the question bank is original SAT-style content written for Lumen. It is not official College Board material, and the UI says so.
+- **Math tricks:** these explain well-known mental-math techniques of the kind featured in short "math hack" video series. Specific "Math Hack Monday" episodes could not be verified, so no trick claims to come from that series, and `sourceUrl` stays `null` until an episode is verified (see `src/content/tricks.ts`).
+- **Scroll to Learn:** a web app cannot detect TikTok or draw over other apps. The web version gives reminders while Lumen is open, offers optional browser notifications and quick learning breaks, and lets students track scroll time themselves. Native paths are documented in [`docs/SCROLY_NATIVE.md`](docs/SCROLY_NATIVE.md).
+- **Open questions without AI** are self-graded by the student, and the UI explains why.
+
+---
+
+## Feature map
+
+| Area | Route | Notes |
+|---|---|---|
+| Onboarding | `/onboarding` | Skippable; builds an initial plan |
+| Dashboard | `/dashboard` | Real stats, plan, exams, reviews, weak topics, timer, tasks, achievements |
+| Coach | `/coach` | Explained plan, 1-3-5 view, seven data-grounded coach answers, priority ranking, change-of-approach, AI chat |
+| Tutor | `/tutor` | Six modes (guided/quick/detailed/step-by-step/practice/exam), attachments, history, save to library |
+| Subjects | `/subjects` | Mastery, cognitive level, retention and recommended method per topic |
+| Schedule | `/schedule` | Week calendar, timetable, exams with topics, tasks (1-3-5) |
+| Flashcards | `/flashcards` | Manual, AI, from material; spaced-repetition review with interval previews |
+| Practice | `/practice` | AI / from-cards / manual quizzes, adaptive mode, exam simulator, mistake analysis, follow-up test |
+| Methods | `/methods` | Blurting, Feynman (AI or checklist), Cornell, active recall; per-method effectiveness |
+| Library | `/library` | Folders, search, notes, Cornell, videos, links, document import, AI summary/cards/quiz |
+| Research | `/research` | Web research → lesson, sources, flashcards, quiz |
+| SAT | `/sat` | 8 domains, personal plan, domain practice, timed module simulation |
+| Tricks | `/tricks` | 10 tricks with proofs, when (not) to use, mistakes, 3-level practice |
+| Scroll to Learn | `/scroly` | Reminders, learning breaks, learning vs. scrolling, quiet hours |
+| Analytics | `/analytics` | Daily/weekly time, accuracy, scores, retention, mistake trends, readiness, mastery |
+| Achievements | `/achievements` | XP, levels, achievements, weekly challenges |
+| Settings | `/settings` | Profile, theme, availability, notifications, export, account deletion |
+
+## Known limitations / next steps
+
+- English UI is partial: navigation and shared vocabulary are translated, while page copy is still Hebrew-only. Moving page strings into `src/i18n` is the next step.
+- Login rate limiting is in memory, per instance. For multi-instance production, back it with Redis (for example Upstash).
+- Uploaded files are processed (text extracted or summarized) but not stored as binaries. Add object storage (for example Supabase Storage) to keep originals.
+- Browser notifications fire only while the app is open. True background push needs a service worker plus a Web Push backend.
+- Native Android/iOS Scroly integrations are designed but not implemented.

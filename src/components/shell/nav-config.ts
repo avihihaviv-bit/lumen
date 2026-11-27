@@ -1,0 +1,74 @@
+import {
+  LayoutDashboard,
+  Compass,
+  MessageCircle,
+  BookOpen,
+  CalendarDays,
+  Layers,
+  ClipboardCheck,
+  Library,
+  Search,
+  FlaskConical,
+  GraduationCap,
+  Wand2,
+  Smartphone,
+  LineChart,
+  Trophy,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
+import type { Dictionary } from "@/i18n";
+
+export type NavItem = { href: string; key: keyof Dictionary["nav"]; icon: LucideIcon };
+export type NavGroup = { key: keyof Dictionary["nav"] | null; items: NavItem[] };
+
+export const NAV: NavGroup[] = [
+  {
+    key: null,
+    items: [
+      { href: "/dashboard", key: "dashboard", icon: LayoutDashboard },
+      { href: "/coach", key: "coach", icon: Compass },
+      { href: "/tutor", key: "tutor", icon: MessageCircle },
+    ],
+  },
+  {
+    key: "groupLearn",
+    items: [
+      { href: "/flashcards", key: "flashcards", icon: Layers },
+      { href: "/practice", key: "practice", icon: ClipboardCheck },
+      { href: "/methods", key: "methods", icon: FlaskConical },
+      { href: "/library", key: "library", icon: Library },
+      { href: "/research", key: "research", icon: Search },
+    ],
+  },
+  {
+    key: "groupPlan",
+    items: [
+      { href: "/subjects", key: "subjects", icon: BookOpen },
+      { href: "/schedule", key: "schedule", icon: CalendarDays },
+    ],
+  },
+  {
+    key: "groupAcademies",
+    items: [
+      { href: "/sat", key: "sat", icon: GraduationCap },
+      { href: "/tricks", key: "tricks", icon: Wand2 },
+      { href: "/scroly", key: "scroly", icon: Smartphone },
+    ],
+  },
+  {
+    key: "groupProgress",
+    items: [
+      { href: "/analytics", key: "analytics", icon: LineChart },
+      { href: "/achievements", key: "achievements", icon: Trophy },
+      { href: "/settings", key: "settings", icon: Settings },
+    ],
+  },
+];
+
+export const MOBILE_TABS: NavItem[] = [
+  { href: "/dashboard", key: "dashboard", icon: LayoutDashboard },
+  { href: "/coach", key: "coach", icon: Compass },
+  { href: "/practice", key: "practice", icon: ClipboardCheck },
+  { href: "/tutor", key: "tutor", icon: MessageCircle },
+];
