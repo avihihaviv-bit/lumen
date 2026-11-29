@@ -4,13 +4,20 @@ import postgres from "postgres";
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set");
-  const client = postgres(url, { max: 1 });
-  await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
-  await client.end();
-  console.log("Migrations applied");
+  if (!url) {
+    // Lets `next build` succeed in environments without a database (CI, previews).
+    console.warn("[migrate] DATABASE_URL is not set — skipping migrations.");
+    return;
+  }
+  const client = postgres(url, { max: 1, prepare: process.env.DATABASE_PREPARE !== "false" });
+  try {
+    await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
+    console.log("[migrate] Migrations applied");
+  } finally {
+    await client.end();
+  }
 }
 main().catch((e) => {
-  console.error(e);
+  console.error("[migrate] FAILED:", e instanceof Error ? e.message : e);
   process.exit(1);
 });

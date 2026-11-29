@@ -43,8 +43,11 @@ Requirements: Node 20+ and PostgreSQL 14+ (local, Supabase, Neon or Vercel Postg
 ## Deploying to Vercel
 
 1. Create a Postgres database (Supabase, Neon or Vercel Postgres).
-2. Run `DATABASE_URL=... npm run db:migrate` once, locally or in CI.
-3. Import the repo into Vercel and set the environment variables above.
+2. Import the repo into Vercel and set the environment variables above (at least `DATABASE_URL`).
+3. Deploy. `npm run build` applies pending migrations automatically when `DATABASE_URL` is set, so no manual migration step is needed. Without `DATABASE_URL` the build still succeeds and skips migrations.
+4. Open `/api/health` on the deployment. It reports whether `DATABASE_URL` is set, whether the database is reachable and whether migrations were applied, without revealing secrets.
+
+**Supabase tips:** use the connection string from *Connect → Transaction pooler* (port 6543) and set `DATABASE_PREPARE=false`. The direct connection (port 5432) is IPv6-only on some plans and can fail from Vercel.
 4. Research requests can take 1–3 minutes. The research page sets `maxDuration = 300` and the chat route also allows 300 s, so you need a Vercel plan that allows functions of that length. On shorter limits, research may time out; the UI then reports the error.
 
 Security headers (HSTS, nosniff, frame-deny, referrer and permissions policies) are set in `next.config.ts`.

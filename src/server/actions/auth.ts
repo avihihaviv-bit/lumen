@@ -30,7 +30,34 @@ async function clientKey(email: string) {
   return `${h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local"}:${email}`;
 }
 
-export async function registerAction(_: AuthState, form: FormData): Promise<AuthState> {
+const DB_DOWN = "השירות אינו זמין כרגע (בעיה בחיבור לבסיס הנתונים). נסו שוב בעוד רגע. אם זה נמשך, בדקו את /api/health.";
+
+export async function registerAction(prev: AuthState, form: FormData): Promise<AuthState> {
+  try {
+    return await register(prev, form);
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    console.error("[register]", e);
+    return { error: DB_DOWN };
+  }
+}
+
+export async function loginAction(prev: AuthState, form: FormData): Promise<AuthState> {
+  try {
+    return await login(prev, form);
+  } catch (e) {
+    if (isRedirect(e)) throw e;
+    console.error("[login]", e);
+    return { error: DB_DOWN };
+  }
+}
+
+/** Next.js implements redirect() by throwing; those must pass through. */
+function isRedirect(e: unknown) {
+  return typeof e === "object" && e !== null && "digest" in e && String((e as { digest: unknown }).digest).startsWith("NEXT_REDIRECT");
+}
+
+async function register(_: AuthState, form: FormData): Promise<AuthState> {
   const parsed = registerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const { name, email, password } = parsed.data;
@@ -45,7 +72,7 @@ export async function registerAction(_: AuthState, form: FormData): Promise<Auth
   redirect("/onboarding");
 }
 
-export async function loginAction(_: AuthState, form: FormData): Promise<AuthState> {
+async function login(_: AuthState, form: FormData): Promise<AuthState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const { email, password } = parsed.data;
