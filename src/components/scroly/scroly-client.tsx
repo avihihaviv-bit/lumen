@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Coffee, Save } from "lucide-react";
+import Link from "next/link";
+import { Coffee, Save, Rows3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Switch } from "@/components/ui/form";
 import { useToast } from "@/components/ui/toast";
@@ -15,8 +16,11 @@ export function TakeBreakButton() {
   const router = useRouter();
   return (
     <>
-      <Button size="lg" onClick={() => setOpen(true)}>
-        <Coffee className="h-4 w-4" /> הפסקת למידה עכשיו
+      <Link href="/scroly/feed" className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-6 text-base font-medium text-primary-fg shadow-sm hover:bg-primary-hover">
+        <Rows3 className="h-4 w-4" /> פיד למידה
+      </Link>
+      <Button size="lg" variant="outline" onClick={() => setOpen(true)}>
+        <Coffee className="h-4 w-4" /> הפסקה קצרה
       </Button>
       <BreakModal open={open} onClose={() => setOpen(false)} onDone={() => router.refresh()} />
     </>
