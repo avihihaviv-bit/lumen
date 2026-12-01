@@ -9,11 +9,14 @@ export type AIErrorCode =
   | "invalid_response"
   | "refused"
   | "too_large"
+  | "model_unavailable"
+  | "quota"
+  | "no_provider"
   | "failed";
 
 const MESSAGES: Record<AIErrorCode, string> = {
   not_configured:
-    "תכונות ה-AI אינן מוגדרות בשרת (חסר ANTHROPIC_API_KEY). שאר המערכת פועלת כרגיל.",
+    "תכונות ה-AI אינן מוגדרות בשרת (לא הוגדר מפתח לאף ספק AI). שאר המערכת פועלת כרגיל.",
   auth: "מפתח ה-API של שירות ה-AI אינו תקין. יש לבדוק את ההגדרות בשרת.",
   rate_limited: "שירות ה-AI עמוס כרגע. נסו שוב בעוד דקה.",
   usage_limit: "הגעתם למכסת בקשות ה-AI היומית. היא תתאפס מחר.",
@@ -23,6 +26,9 @@ const MESSAGES: Record<AIErrorCode, string> = {
   invalid_response: "התקבלה תשובה לא תקינה מה-AI. נסו שוב.",
   refused: "ה-AI סירב לבקשה הזו. נסו לנסח אותה אחרת.",
   too_large: "התוכן ארוך מדי לעיבוד בבקשה אחת. נסו קובץ או טקסט קצר יותר.",
+  model_unavailable: "מודל ה-AI אינו זמין כרגע. נסו שוב מאוחר יותר.",
+  quota: "מכסת השימוש אצל ספק ה-AI נוצלה. נסו שוב מאוחר יותר.",
+  no_provider: "אין כרגע ספק AI זמין שתומך בפעולה הזו (למשל מחקר ברשת או קבצים מצורפים).",
   failed: "בקשת ה-AI נכשלה. נסו שוב.",
 };
 

@@ -638,3 +638,39 @@ export const scrollLogs = pgTable(
   },
   (t) => [uniqueIndex("scroll_logs_user_date").on(t.userId, t.date)],
 );
+
+// ───────────────────────── AI provider router ─────────────────────────
+/**
+ * One row per provider call (success or failure). Stores no prompt or response
+ * content and no user id — only routing metadata, for monitoring and quotas.
+ */
+export const aiProviderEvents = pgTable(
+  "ai_provider_events",
+  {
+    id: id(),
+    op: text("op").notNull(),
+    provider: text("provider").notNull(),
+    /** Non-reversible key fingerprint, e.g. "gemini#1:a3f9c1" — never the key itself. */
+    keyId: text("key_id").notNull(),
+    model: text("model").notNull(),
+    tier: text("tier").notNull(),
+    ok: boolean("ok").notNull(),
+    kind: text("kind"),
+    status: integer("status"),
+    latencyMs: integer("latency_ms").notNull(),
+    attempt: integer("attempt").notNull(),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    message: text("message"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_events_time_idx").on(t.createdAt), index("ai_events_key_idx").on(t.keyId, t.createdAt)],
+);
+
+/** Admin-editable routing settings (single row, id = 1). Env vars provide the defaults. */
+export const aiRouterSettings = pgTable("ai_router_settings", {
+  id: integer("id").primaryKey(),
+  order: jsonb("order").$type<string[]>().notNull().default([]),
+  disabled: jsonb("disabled").$type<string[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

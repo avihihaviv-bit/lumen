@@ -23,8 +23,10 @@ Requirements: Node 20+ and PostgreSQL 14+ (local, Supabase, Neon or Vercel Postg
 |---|---|---|
 | `DATABASE_URL` | yes | Postgres connection string |
 | `DATABASE_PREPARE` | no | Set to `false` for PgBouncer or the Supabase transaction pooler (port 6543) |
-| `ANTHROPIC_API_KEY` | no | Enables the tutor, coach chat, generation, AI grading and research. Server-side only; never sent to the browser |
-| `AI_MODEL` | no | Defaults to `claude-opus-5-5` |
+| `GEMINI_API_KEYS`, `GROQ_API_KEYS`, `OPENROUTER_API_KEYS`, `ANTHROPIC_API_KEY` | no | AI provider keys (comma-separated for several). Server-side only. See *Multi-provider AI router* |
+| `AI_PROVIDER_ORDER` | no | Primary and fallback providers, e.g. `gemini,groq,openrouter,anthropic` |
+| `ADMIN_EMAILS` | no | Who may open `/admin/ai` (empty = nobody) |
+| `AI_MODEL` | no | Legacy: pins one Anthropic model for every tier |
 | `AI_DAILY_REQUEST_LIMIT` | no | Per-user cap on AI requests per 24 hours (default 150) |
 | `AI_WEB_SEARCH` | no | Set to `false` to disable web search in the Research Center (lessons are then clearly labeled as not web-researched) |
 
@@ -99,6 +101,33 @@ If you deploy on Supabase and also expose the database to clients, add RLS polic
 - Errors are mapped to typed codes: not configured, invalid key, rate limited, usage limit, timeout, network, unavailable, invalid response, refused, too large. Each has a Hebrew user message.
 - Usage is recorded per user, and a daily cap protects the API budget.
 - **Research Center:** sources come only from actual web search/fetch tool results and citations. Video links the model proposes are dropped unless they appeared in real search results or were supplied by the student. Uncertain claims are stored and shown separately.
+
+### Multi-provider AI router
+
+`src/server/ai/router/` routes every AI call (tutor, coach, generation, grading, research) across **Gemini, Groq, OpenRouter and Anthropic**. It implements the same `AIProvider` interface the app already used, so no feature code changed.
+
+- **Order:** `AI_PROVIDER_ORDER` sets the primary and fallback providers; admins can reorder or disable providers at `/admin/ai`.
+- **Failover by error type:**
+
+  | Error | What the router does |
+  |---|---|
+  | 429 rate limit | Cools the key down (honors `Retry-After` / Google `RetryInfo`) and tries the next key, then the next provider |
+  | Daily quota / credits | Long cool-down for that key |
+  | 401/403, or Google's 400 `API_KEY_INVALID` | Disables the key until reset |
+  | 5xx / 503 / network | Retried with exponential backoff and full jitter (2 retries), then fails over |
+  | Model unavailable (404 / decommissioned) | Tries the tier's next model |
+  | Invalid JSON output | Next provider |
+  | Safety refusal or 400 bad request | Stops: never sent elsewhere |
+
+- **No endless switching:** a hard cap on attempts per request (`maxAttempts` 8), a deadline, and each key/model is tried at most `1 + maxTransientRetries` times. Requests are sequential, never fanned out to several providers at once.
+- **Streaming:** if a stream fails before any text reached the user, the router fails over; after text was sent it stops instead of splicing two answers.
+- **Model by complexity:** `small` / `medium` / `large` tiers chosen from effort, length, attachments and operation (research → large). Each provider has a model list per tier (env-overridable).
+- **Capabilities:** attachments (images/PDF) and web research only go to providers that support them (research: Anthropic web search or Gemini Google-Search grounding; sources come only from tool/grounding metadata).
+- **Usage & quotas:** every call is logged to `ai_provider_events` (provider, key fingerprint, model, tier, result, latency, tokens: no prompt, no user id) and as a JSON log line. Optional `<P>_DAILY_LIMIT_PER_KEY` makes the router stop using a key before the provider refuses it.
+- **Keys:** read only from server env vars; shown only as non-reversible fingerprints (`gemini#1:a3f9c1`); sent only in headers (Gemini uses `x-goog-api-key`, not the URL).
+- **Adding a provider:** implement `ProviderAdapter` (see `gemini.ts`; any OpenAI-compatible API can reuse `openAICompatAdapter`) and register it in `router/config.ts`.
+- **Multiple keys:** use them for separate projects or billing accounts. Spreading traffic over several free accounts to get around a provider's limits can break its terms; the router fails over on errors, it doesn't round-robin to multiply free quota.
+- **Tests:** `tests/router.test.ts` covers the decision logic; `tests/providers.integration.test.ts` runs the real adapters over HTTP against a local mock of the three APIs.
 
 ### Honesty notes (by design)
 

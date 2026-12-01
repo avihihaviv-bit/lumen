@@ -2,19 +2,20 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { AIError } from "./errors";
-import type { AIMessage, AIProvider, CompleteOptions, ResearchSource, Usage } from "./types";
+import type { AIMessage, CompleteOptions, ResearchSource, Usage } from "./types";
+import { ProviderError, type CallContext, type ProviderAdapter, type Tier } from "./router/types";
 
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
-function model() {
-  return process.env.AI_MODEL || "claude-opus-5-5";
-}
-
-let _client: Anthropic | null = null;
-function client() {
-  if (!process.env.ANTHROPIC_API_KEY) throw new AIError("not_configured");
-  _client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 180_000, maxRetries: 2 });
-  return _client;
+// One SDK client per key. Retries are left to the router (maxRetries: 0) so backoff and failover happen in one place.
+const clients = new Map<string, Anthropic>();
+function client(apiKey: string) {
+  let c = clients.get(apiKey);
+  if (!c) {
+    c = new Anthropic({ apiKey, timeout: 180_000, maxRetries: 0 });
+    clients.set(apiKey, c);
+  }
+  return c;
 }
 
 function toParams(messages: AIMessage[]): Anthropic.Beta.Messages.BetaMessageParam[] {
@@ -29,20 +30,32 @@ function toParams(messages: AIMessage[]): Anthropic.Beta.Messages.BetaMessagePar
   });
 }
 
-/** Most-specific-first mapping of SDK errors to app error codes. */
+function retryAfterOf(e: InstanceType<typeof Anthropic.APIError>) {
+  const v = e.headers?.get?.("retry-after");
+  const n = v ? Number(v) : NaN;
+  return Number.isFinite(n) ? n * 1000 : undefined;
+}
+
+/** Most-specific-first mapping of SDK errors to router failure kinds. */
 function mapError(e: unknown): never {
-  if (e instanceof AIError) throw e;
-  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new AIError("auth", e.message);
-  if (e instanceof Anthropic.RateLimitError) throw new AIError("rate_limited", e.message);
-  if (e instanceof Anthropic.APIConnectionTimeoutError) throw new AIError("timeout", e.message);
-  if (e instanceof Anthropic.APIConnectionError) throw new AIError("network", e.message);
-  if (e instanceof Anthropic.InternalServerError) throw new AIError("unavailable", e.message);
-  if (e instanceof Anthropic.APIError) {
-    if (e.status === 413) throw new AIError("too_large", e.message);
-    if (e.status === 529) throw new AIError("unavailable", e.message);
-    throw new AIError("failed", e.message);
+  if (e instanceof ProviderError || e instanceof AIError) throw e;
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new ProviderError("auth", e.message, e.status);
+  if (e instanceof Anthropic.RateLimitError) {
+    const spendCap = /spend|billing|credit/i.test(e.message);
+    throw new ProviderError(spendCap ? "quota" : "rate_limit", e.message, 429, retryAfterOf(e));
   }
-  throw new AIError("failed", e instanceof Error ? e.message : String(e));
+  if (e instanceof Anthropic.NotFoundError) throw new ProviderError("model_unavailable", e.message, 404);
+  if (e instanceof Anthropic.APIConnectionTimeoutError) throw new ProviderError("transient", e.message);
+  if (e instanceof Anthropic.APIConnectionError) throw new ProviderError("transient", e.message);
+  if (e instanceof Anthropic.InternalServerError) throw new ProviderError("transient", e.message, e.status, retryAfterOf(e));
+  if (e instanceof Anthropic.APIError) {
+    if (e.status === 413) throw new ProviderError("too_large", e.message, 413);
+    if (e.status === 402) throw new ProviderError("quota", e.message, 402);
+    if (e.status === 529) throw new ProviderError("transient", e.message, 529, retryAfterOf(e));
+    if (e.status && e.status >= 500) throw new ProviderError("transient", e.message, e.status);
+    throw new ProviderError("bad_request", e.message, e.status);
+  }
+  throw new ProviderError("transient", e instanceof Error ? e.message : String(e));
 }
 
 function usageOf(m: Anthropic.Beta.Messages.BetaMessage): Usage {
@@ -50,43 +63,47 @@ function usageOf(m: Anthropic.Beta.Messages.BetaMessage): Usage {
 }
 
 function textOf(m: Anthropic.Beta.Messages.BetaMessage): string {
-  if (m.stop_reason === "refusal") throw new AIError("refused");
+  if (m.stop_reason === "refusal") throw new ProviderError("refused", "model refused");
   return m.content
     .filter((b): b is Anthropic.Beta.Messages.BetaTextBlock => b.type === "text")
     .map((b) => b.text)
     .join("");
 }
 
-function base(opts: CompleteOptions, maxTokens: number) {
+/** Server-side refusal fallbacks exist for these families only (not Haiku). */
+const supportsFallbacks = (m: string) => /^claude-(opus|sonnet|fable|mythos)-/.test(m);
+
+function base(ctx: CallContext, opts: CompleteOptions, maxTokens: number) {
   return {
-    model: model(),
+    model: ctx.model,
     max_tokens: opts.maxTokens ?? maxTokens,
     system: opts.system,
     messages: toParams(opts.messages),
     output_config: { effort: opts.effort ?? "medium" },
-    betas: [FALLBACK_BETA],
-    fallbacks: "default" as const,
+    ...(supportsFallbacks(ctx.model) ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
   };
 }
 
-export const anthropicProvider: AIProvider = {
-  name: "anthropic",
-  isConfigured: () => Boolean(process.env.ANTHROPIC_API_KEY),
+export const anthropicAdapter = (models: Record<Tier, string[]>): ProviderAdapter => ({
+  id: "anthropic",
+  label: "Anthropic Claude",
+  capabilities: { stream: true, structured: true, images: true, pdf: true, webSearch: true },
+  models,
 
-  async complete(opts) {
+  async complete(ctx, opts) {
     try {
-      const msg = await client().beta.messages.create(base(opts, 16000));
+      const msg = await client(ctx.apiKey).beta.messages.create(base(ctx, opts, 16000));
       const text = textOf(msg);
-      if (!text.trim()) throw new AIError("invalid_response", "empty");
+      if (!text.trim()) throw new ProviderError("invalid_response", "empty");
       return { text, usage: usageOf(msg) };
     } catch (e) {
       mapError(e);
     }
   },
 
-  async stream(opts, onText) {
+  async stream(ctx, opts, onText) {
     try {
-      const stream = client().beta.messages.stream(base(opts, 32000));
+      const stream = client(ctx.apiKey).beta.messages.stream(base(ctx, opts, 32000));
       for await (const event of stream) {
         if (event.type === "content_block_delta" && event.delta.type === "text_delta") onText(event.delta.text);
       }
@@ -97,14 +114,14 @@ export const anthropicProvider: AIProvider = {
     }
   },
 
-  async structured({ schema, schemaName, ...opts }) {
+  async structured(ctx, { schema, schemaName, ...opts }) {
     try {
       const jsonSchema = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
       delete jsonSchema.$schema;
       // Streamed so large outputs don't hit HTTP timeouts; we only need the final message.
-      const msg = await client()
+      const msg = await client(ctx.apiKey)
         .beta.messages.stream({
-          ...base(opts, 16000),
+          ...base(ctx, opts, 16000),
           output_config: {
             effort: opts.effort ?? "medium",
             format: { type: "json_schema", schema: jsonSchema },
@@ -116,17 +133,17 @@ export const anthropicProvider: AIProvider = {
       try {
         json = JSON.parse(text);
       } catch {
-        throw new AIError("invalid_response", `${schemaName}: not JSON`);
+        throw new ProviderError("invalid_response", `${schemaName}: not JSON`);
       }
       const parsed = schema.safeParse(json);
-      if (!parsed.success) throw new AIError("invalid_response", `${schemaName}: ${parsed.error.message}`);
+      if (!parsed.success) throw new ProviderError("invalid_response", `${schemaName}: ${parsed.error.message.slice(0, 200)}`);
       return { data: parsed.data, usage: usageOf(msg) };
     } catch (e) {
       mapError(e);
     }
   },
 
-  async research({ maxSearches, allowFetch, ...opts }) {
+  async research(ctx, { maxSearches, allowFetch, ...opts }) {
     const searchEnabled = process.env.AI_WEB_SEARCH !== "false";
     try {
       const tools: Anthropic.Beta.Messages.BetaToolUnion[] = [];
@@ -138,8 +155,8 @@ export const anthropicProvider: AIProvider = {
       const usage: Usage = { inputTokens: 0, outputTokens: 0 };
       // Server tools may pause long turns (pause_turn); continue up to a few times.
       for (let i = 0; i < 4; i++) {
-        const stream = client().beta.messages.stream({
-          ...base({ ...opts, messages: [] }, 32000),
+        const stream = client(ctx.apiKey).beta.messages.stream({
+          ...base(ctx, { ...opts, messages: [] }, 32000),
           messages,
           tools,
         });
@@ -150,8 +167,8 @@ export const anthropicProvider: AIProvider = {
         if (msg.stop_reason !== "pause_turn") break;
         messages = [...messages, { role: "assistant", content: msg.content as Anthropic.Beta.Messages.BetaContentBlockParam[] }];
       }
-      if (!final) throw new AIError("invalid_response");
-      if (final.stop_reason === "refusal") throw new AIError("refused");
+      if (!final) throw new ProviderError("invalid_response", "no message");
+      if (final.stop_reason === "refusal") throw new ProviderError("refused", "model refused");
 
       // Sources come only from actual tool results and citations — never from model prose.
       const sources = new Map<string, ResearchSource>();
@@ -184,4 +201,4 @@ export const anthropicProvider: AIProvider = {
       mapError(e);
     }
   },
-};
+});

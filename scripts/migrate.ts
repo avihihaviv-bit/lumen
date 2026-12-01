@@ -9,7 +9,7 @@ async function main() {
     console.warn("[migrate] DATABASE_URL is not set — skipping migrations.");
     return;
   }
-  const client = postgres(url, { max: 1, prepare: process.env.DATABASE_PREPARE !== "false" });
+  const client = postgres(url, { max: 1, prepare: process.env.DATABASE_PREPARE !== "false", onnotice: () => {} });
   try {
     await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
     console.log("[migrate] Migrations applied");

@@ -1,0 +1,116 @@
+import { ProviderError, type FailureKind } from "./types";
+
+/** Parses Retry-After (seconds or HTTP date) into ms. */
+export function parseRetryAfter(v: string | null | undefined, now = Date.now()): number | undefined {
+  if (!v) return undefined;
+  const s = Number(v);
+  if (Number.isFinite(s)) return Math.max(0, s * 1000);
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? Math.max(0, t - now) : undefined;
+}
+
+/** "38s" / "1.5s" (Google RetryInfo) → ms */
+export function parseDuration(v: unknown): number | undefined {
+  if (typeof v !== "string") return undefined;
+  const m = v.match(/^(\d+(?:\.\d+)?)s$/);
+  return m ? Math.round(Number(m[1]) * 1000) : undefined;
+}
+
+/**
+ * Classifies an HTTP failure. Body text is used only for classification and
+ * short log messages; it never contains user content (providers echo errors, not prompts).
+ */
+export function classifyHttp(status: number, body: string, retryAfterMs?: number): ProviderError {
+  const b = body.toLowerCase();
+  const msg = `${status} ${body.slice(0, 240)}`;
+  const k = (kind: FailureKind) => new ProviderError(kind, msg, status, retryAfterMs);
+
+  // Google returns 400 for a bad key.
+  if (status === 401 || status === 403 || b.includes("api_key_invalid") || b.includes("api key not valid") || b.includes("invalid api key") || b.includes("invalid_api_key"))
+    return k(status === 403 && (b.includes("quota") || b.includes("billing")) ? "quota" : "auth");
+  if (status === 402) return k("quota"); // e.g. OpenRouter: insufficient credits
+  if (status === 429) {
+    const daily = /per[ _-]?day|perday|daily|tokens per day|requests per day|\btpd\b|\brpd\b|exceeded your current quota|billing|insufficient|credits/.test(b);
+    return k(daily ? "quota" : "rate_limit");
+  }
+  if (status === 404 || /model[^.]{0,40}(not found|does not exist|decommissioned|not supported|is not available|no longer)/.test(b) || b.includes("model_not_found") || b.includes("model_decommissioned") || b.includes("no endpoints found"))
+    return k("model_unavailable");
+  if (status === 413 || /context[ _]length|maximum context|too many tokens|request too large|token limit|input is too long/.test(b)) return k("too_large");
+  if (b.includes("json_validate_failed") || b.includes("response_format")) return k("invalid_response");
+  if ([408, 409, 425, 500, 502, 503, 504, 520, 522, 524, 529].includes(status) || b.includes("overloaded") || b.includes("unavailable")) return k("transient");
+  if (status >= 500) return k("transient");
+  return k("bad_request");
+}
+
+export type FetchLike = typeof fetch;
+
+/** fetch with a timeout; network/timeout failures become transient ProviderErrors. */
+export async function request(fetchImpl: FetchLike, url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    throw new ProviderError("transient", `network: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    let retry = parseRetryAfter(res.headers.get("retry-after"));
+    if (retry === undefined) {
+      try {
+        const details = JSON.parse(text)?.error?.details;
+        if (Array.isArray(details)) for (const d of details) retry ??= parseDuration(d?.retryDelay);
+      } catch {}
+    }
+    throw classifyHttp(res.status, text, retry);
+  }
+  return res;
+}
+
+/** Reads a server-sent-events body and yields each `data:` payload. */
+export async function* sseData(res: Response): AsyncGenerator<string> {
+  if (!res.body) return;
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  try {
+    while (true) {
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (e) {
+        throw new ProviderError("transient", `stream read failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, { stream: true });
+      let i;
+      while ((i = buf.search(/\r?\n\r?\n/)) !== -1) {
+        const event = buf.slice(0, i);
+        buf = buf.slice(i).replace(/^\r?\n\r?\n/, "");
+        const data = event
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join("\n");
+        if (data) yield data;
+      }
+    }
+    const tail = buf.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
+    if (tail) yield tail;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** Extracts a JSON value from model text (tolerates ```json fences and surrounding prose). */
+export function extractJson(text: string): unknown {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const candidate = (fenced ? fenced[1] : text).trim();
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.search(/[[{]/);
+    const end = Math.max(candidate.lastIndexOf("}"), candidate.lastIndexOf("]"));
+    if (start >= 0 && end > start) return JSON.parse(candidate.slice(start, end + 1));
+    throw new ProviderError("invalid_response", "response is not JSON");
+  }
+}
