@@ -143,7 +143,7 @@ export async function gradeResponse(userId: string, q: typeof quizQuestions.$inf
       needsSelfGrade: false,
     };
   }
-  if (!aiConfigured()) return { isCorrect: null, score: null, feedback: "", mistakeType: null, mistakeSource: null, needsSelfGrade: true };
+  if (!(await aiConfigured())) return { isCorrect: null, score: null, feedback: "", mistakeType: null, mistakeSource: null, needsSelfGrade: true };
   try {
     const g = await gradeOpenAnswer(userId, q, response);
     return {
@@ -245,7 +245,7 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
   const wrong = scored
     .map((q, i) => ({ q, a: answers.get(q.id), i }))
     .filter(({ a }) => !a?.response || (a.score !== null && (a.score ?? 0) < 0.6));
-  if (wrong.length && aiConfigured()) {
+  if (wrong.length && (await aiConfigured())) {
     try {
       const analysis = await analyzeMistakes(
         userId,

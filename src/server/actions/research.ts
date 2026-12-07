@@ -48,7 +48,7 @@ export const runResearch = authedAction(
     makeQuiz: z.boolean().default(true),
   }),
   async (input, userId) => {
-    if (!aiConfigured()) throw new UserFacingError("מרכז המחקר דורש AI עם חיפוש ברשת (ANTHROPIC_API_KEY). בלי זה לא ניתן לבצע מחקר — ולא נעמיד פנים שבוצע.");
+    if (!(await aiConfigured())) throw new UserFacingError("מרכז המחקר דורש AI עם חיפוש ברשת (מפתח AI בהגדרות). בלי זה לא ניתן לבצע מחקר — ולא נעמיד פנים שבוצע.");
     const topic = await assertTopic(userId, input.topicId);
     const subjectId = input.subjectId ?? topic?.subjectId ?? null;
     const subject = await assertSubject(userId, subjectId);

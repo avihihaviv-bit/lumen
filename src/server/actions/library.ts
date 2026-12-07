@@ -121,7 +121,7 @@ export const importDocument = authedAction(
       revalidatePath("/library");
       return { id: m.id };
     }
-    if (!aiConfigured()) throw new UserFacingError("ייבוא PDF ותמונות דורש AI (לחילוץ הטקסט). אפשר לייבא קובצי טקסט, או להדביק את התוכן כהערה.");
+    if (!(await aiConfigured())) throw new UserFacingError("ייבוא PDF ותמונות דורש AI (לחילוץ הטקסט). אפשר לייבא קובצי טקסט, או להדביק את התוכן כהערה.");
     const ai = await getAI(userId);
     const parts = uploadsToParts(input.files);
     const { text, usage } = await ai.complete({

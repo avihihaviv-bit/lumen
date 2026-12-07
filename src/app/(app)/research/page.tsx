@@ -21,7 +21,7 @@ export default async function ResearchPage() {
   return (
     <div>
       <PageHeader title="מרכז המחקר" description="בקשה אחת → מחקר במקורות אמינים → שיעור מובנה, כרטיסיות ובוחן, שנשמרים בספרייה." icon={<Search className="h-5 w-5" />} />
-      <ResearchClient subjects={subs} topics={tps} aiReady={aiConfigured()} recent={recent.map((r) => ({ id: r.id, title: r.title, createdAt: r.createdAt.toISOString() }))} />
+      <ResearchClient subjects={subs} topics={tps} aiReady={(await aiConfigured())} recent={recent.map((r) => ({ id: r.id, title: r.title, createdAt: r.createdAt.toISOString() }))} />
     </div>
   );
 }

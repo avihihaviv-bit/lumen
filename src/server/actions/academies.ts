@@ -54,7 +54,7 @@ export const startSat = authedAction(
     // Top up with AI-generated SAT-style questions when requested (and available).
     const missing = target - questions.length;
     if (missing > 0 && useAI) {
-      if (!aiConfigured()) throw new UserFacingError("השלמת שאלות עם AI אינה זמינה. אפשר לתרגל עם מאגר השאלות המובנה.");
+      if (!(await aiConfigured())) throw new UserFacingError("השלמת שאלות עם AI אינה זמינה. אפשר לתרגל עם מאגר השאלות המובנה.");
       const domains = domain ? [domain] : (Object.keys(SAT_DOMAINS) as SatDomain[]).filter((d) => section === "all" || SAT_DOMAINS[d].section === section);
       const gen = await generateQuestions(userId, {
         topics: domains.map((d) => ({ name: `SAT ${SAT_DOMAINS[d].name}` })),

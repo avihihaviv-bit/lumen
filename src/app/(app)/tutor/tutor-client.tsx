@@ -117,7 +117,7 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
         <div className="flex-1 min-h-0 overflow-y-auto pe-1 scrollbar-thin">
           {!aiReady ? (
             <Alert tone="warning" title="המורה מבוסס AI ואינו מוגדר">
-              יש להגדיר ANTHROPIC_API_KEY בשרת כדי להפעיל את המורה. בינתיים אפשר ללמוד עם הכרטיסיות, תרגול מתוך כרטיסיות, SAT Academy ואקדמיית הטריקים.
+              כדי להפעיל את המורה הוסיפו מפתח AI בהגדרות → מפתחות AI. בינתיים אפשר ללמוד עם הכרטיסיות, תרגול מתוך כרטיסיות, SAT Academy ואקדמיית הטריקים.
             </Alert>
           ) : (
             <ChatMessages

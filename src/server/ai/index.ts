@@ -1,7 +1,10 @@
 import "server-only";
+import { cache } from "react";
 import { and, count, eq, gte } from "drizzle-orm";
 import { db } from "@/db";
-import { aiRouterSettings, aiUsage } from "@/db/schema";
+import { aiRouterSettings, aiUsage, userAiKeys } from "@/db/schema";
+import { getCurrentUser } from "../auth";
+import { decryptSecret } from "../crypto";
 import { AIError } from "./errors";
 import { AIRouter } from "./router/router";
 import { buildProviders, keysFor, PROVIDER_IDS } from "./router/config";
@@ -39,9 +42,38 @@ export const router: AIRouter = (g.__aiRouter ??= new AIRouter({
   sink: dbSink,
 }));
 
-/** True when at least one provider has a key configured. */
-export function aiConfigured() {
-  return PROVIDER_IDS.some((id) => keysFor(process.env, id).length > 0);
+/** The user's own keys (decrypted, server-side only), cached per request. */
+export const userKeys = cache(async (userId: string): Promise<Partial<Record<string, string>>> => {
+  try {
+    const rows = await db.select().from(userAiKeys).where(eq(userAiKeys.userId, userId));
+    const out: Partial<Record<string, string>> = {};
+    for (const r of rows) {
+      const k = decryptSecret(r);
+      if (k) out[r.provider] = k;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+});
+
+const serverHasKeys = () => PROVIDER_IDS.some((id) => keysFor(process.env, id).length > 0);
+
+/** True when the current user can use AI: their own key, or a key configured on the server. */
+export async function aiConfigured() {
+  if (serverHasKeys()) return true;
+  const u = await getCurrentUser();
+  if (!u) return false;
+  return Object.keys(await userKeys(u.id)).length > 0;
+}
+
+/** Providers for one user: their own key first for each provider, then the server's keys. */
+async function providersFor(userId: string) {
+  const [s, own] = await Promise.all([routerSettings(), userKeys(userId)]);
+  return buildProviders({ order: s.order, disabled: s.disabled }).map((p) => {
+    const mine = own[p.adapter.id];
+    return mine ? { ...p, keys: [mine, ...p.keys.filter((k) => k !== mine)], dailyLimitPerKey: 0 } : p;
+  });
 }
 
 const DAILY_LIMIT = Number(process.env.AI_DAILY_REQUEST_LIMIT || 150);
@@ -51,14 +83,20 @@ const DAILY_LIMIT = Number(process.env.AI_DAILY_REQUEST_LIMIT || 150);
  * Call `recordUsage` after each successful request.
  */
 export async function getAI(userId: string): Promise<AIProvider> {
-  if (!aiConfigured()) throw new AIError("not_configured");
+  const own = await userKeys(userId);
+  const hasOwn = Object.keys(own).length > 0;
+  if (!hasOwn && !serverHasKeys()) throw new AIError("not_configured");
+  // A user's own keys are used only for that user's requests; key health is shared.
+  const userRouter = hasOwn ? new AIRouter({ providers: () => providersFor(userId), pool: router.pool, sink: dbSink }) : router;
+  // The daily cap protects the server's keys; users on their own keys aren't capped by us.
+  if (hasOwn) return userRouter;
   const since = new Date(Date.now() - 864e5);
   const [{ n }] = await db
     .select({ n: count() })
     .from(aiUsage)
     .where(and(eq(aiUsage.userId, userId), gte(aiUsage.createdAt, since)));
   if (n >= DAILY_LIMIT) throw new AIError("usage_limit");
-  return router;
+  return userRouter;
 }
 
 export async function recordUsage(userId: string, feature: string, usage: Usage) {

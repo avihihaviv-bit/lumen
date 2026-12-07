@@ -18,7 +18,7 @@ export default async function TutorPage() {
     .orderBy(asc(subjects.name), asc(topics.position));
   return (
     <Suspense>
-      <TutorClient topics={rows} aiReady={aiConfigured()} />
+      <TutorClient topics={rows} aiReady={(await aiConfigured())} />
     </Suspense>
   );
 }

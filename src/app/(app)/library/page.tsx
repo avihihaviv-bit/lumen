@@ -44,7 +44,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
       <PageHeader title="הספרייה האישית" description="כל חומרי הלמידה שלך — מסודרים, ניתנים לחיפוש ולעריכה." icon={<Library className="h-5 w-5" />} />
       <Suspense>
         <LibraryClient
-          aiReady={aiConfigured()}
+          aiReady={(await aiConfigured())}
           folders={fl}
           subjects={subs}
           topics={tps}

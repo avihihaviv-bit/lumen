@@ -20,7 +20,7 @@ export default async function NewPracticePage() {
     <div>
       <PageHeader title="תרגול חדש" description="בחרו נושאים, רמה ומצב — השאלות מותאמות לרמת ההבנה שלך." icon={<ClipboardCheck className="h-5 w-5" />} />
       <Suspense>
-        <NewPractice subjects={subs} topics={tps} aiReady={aiConfigured()} />
+        <NewPractice subjects={subs} topics={tps} aiReady={(await aiConfigured())} />
       </Suspense>
     </div>
   );

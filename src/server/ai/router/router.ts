@@ -153,6 +153,7 @@ export class AIRouter implements AIProvider {
     let attempts = 0;
     let last: ProviderError | null = null;
     let skippedForLimits = false;
+    let skippedForAuth = false;
 
     type Next = "retry" | "nextModel" | "nextKey" | "nextProvider";
     providers: for (const p of candidates) {
@@ -162,6 +163,7 @@ export class AIRouter implements AIProvider {
         const st = this.pool.state(p.adapter.id, key, ki);
         if (!this.pool.usable(st)) {
           skippedForLimits ||= this.pool.status(st) === "cooling";
+          skippedForAuth ||= this.pool.status(st) === "auth_failed";
           continue;
         }
         if (p.dailyLimitPerKey > 0 && this.deps.sink?.countLast24h) {
@@ -202,7 +204,7 @@ export class AIRouter implements AIProvider {
       }
     }
 
-    if (!last) throw new AIError(skippedForLimits ? "rate_limited" : "no_provider");
+    if (!last) throw new AIError(skippedForLimits ? "rate_limited" : skippedForAuth ? "auth" : "no_provider");
     throw new AIError(TO_APP_CODE[last.kind], `all providers failed after ${attempts} attempts; last: ${last.kind} ${last.message}`);
   }
 

@@ -24,7 +24,7 @@ export default async function AttemptPage({ params, searchParams }: { params: Pr
       adaptiveCount={adaptive ? Math.max(1, Math.min(data.questions.length, Number(n) || Math.ceil(data.questions.length / 1.8))) : data.questions.length}
       timeLimitSec={data.quiz.timeLimitSec}
       startedAt={data.attempt.startedAt.toISOString()}
-      aiReady={aiConfigured()}
+      aiReady={(await aiConfigured())}
       // Answers and explanations are intentionally NOT sent to the client.
       questions={data.questions.map((q) => ({ id: q.id, type: q.type, prompt: q.prompt, options: q.options, topicLabel: q.topicLabel, difficulty: q.difficulty, position: q.position }))}
       answers={data.answers.map((a) => ({ questionId: a.questionId, response: a.response, flagged: a.flagged, timeSpentSec: a.timeSpentSec, graded: a.score !== null || a.isCorrect !== null }))}

@@ -40,7 +40,7 @@ export default async function FlashcardsPage({ searchParams }: { searchParams: P
         <StatTile label="שימור (30 ימים)" value={retention === null ? "—" : `${retention}%`} hint={`${rev.n} חזרות`} icon={<Brain className="h-5 w-5" />} />
       </div>
       <FlashcardsClient
-        aiReady={aiConfigured()}
+        aiReady={(await aiConfigured())}
         initialTopic={topic && tps.some((t) => t.id === topic) ? topic : undefined}
         subjects={subs}
         topics={tps}

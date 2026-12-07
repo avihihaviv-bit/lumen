@@ -41,11 +41,11 @@ export default async function RecallPage({ searchParams }: { searchParams: Promi
           <EmptyState
             icon={<Layers className="h-6 w-6" />}
             title="אין כרטיסיות לנושא הזה"
-            description={aiConfigured() ? "צרו כרטיסיות (גם עם AI), או תרגלו שאלות שליפה פתוחות." : "צרו כרטיסיות לנושא, או נסו Blurting — שליפה חופשית של כל מה שזוכרים."}
+            description={(await aiConfigured()) ? "צרו כרטיסיות (גם עם AI), או תרגלו שאלות שליפה פתוחות." : "צרו כרטיסיות לנושא, או נסו Blurting — שליפה חופשית של כל מה שזוכרים."}
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 <LinkButton href={`/flashcards?topic=${t?.id ?? ""}`}>יצירת כרטיסיות</LinkButton>
-                {aiConfigured() && t && (
+                {(await aiConfigured()) && t && (
                   <LinkButton href={`/practice/new?topic=${t.id}&difficulty=easy`} variant="outline">
                     שאלות שליפה
                   </LinkButton>

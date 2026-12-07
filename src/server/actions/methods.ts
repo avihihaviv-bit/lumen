@@ -42,7 +42,7 @@ export const submitBlurting = authedAction(
     const rule = source.trim() ? compareRecall(source, recall) : null;
     let ai: z.infer<typeof BlurtSchema> | null = null;
     let aiError: string | null = null;
-    if (aiConfigured() && (source.trim() || topic)) {
+    if ((await aiConfigured()) && (source.trim() || topic)) {
       try {
         const provider = await getAI(userId);
         const { data, usage } = await provider.structured({

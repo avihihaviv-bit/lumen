@@ -68,7 +68,7 @@ export default async function MaterialPage({ params }: { params: Promise<{ id: s
         </h1>
         <p className="text-xs text-fg-subtle mt-1">עודכן {m.updatedAt.toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" })}</p>
         <div className="mt-4">
-          <MaterialActions draft={draft} subjects={subs} topics={tps} exams={ex} folders={fl} aiReady={aiConfigured()} content={m.content} />
+          <MaterialActions draft={draft} subjects={subs} topics={tps} exams={ex} folders={fl} aiReady={(await aiConfigured())} content={m.content} />
         </div>
       </div>
 

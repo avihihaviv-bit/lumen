@@ -16,7 +16,7 @@ export default async function FeynmanPage({ searchParams }: { searchParams: Prom
   return (
     <div className="max-w-3xl">
       <PageHeader title="טכניקת פיינמן" description="הסבירו בפשטות — וגלו איפה ההבנה עוד לא שלמה." actions={<Suspense><TopicPicker topics={topics} /></Suspense>} />
-      {aiConfigured() ? <FeynmanAI key={t?.id ?? "x"} topicId={t?.id ?? null} topicName={t?.name ?? null} /> : <FeynmanSelf key={t?.id ?? "x"} topicId={t?.id ?? null} topicName={t?.name ?? null} />}
+      {(await aiConfigured()) ? <FeynmanAI key={t?.id ?? "x"} topicId={t?.id ?? null} topicName={t?.name ?? null} /> : <FeynmanSelf key={t?.id ?? "x"} topicId={t?.id ?? null} topicName={t?.name ?? null} />}
     </div>
   );
 }

@@ -674,3 +674,22 @@ export const aiRouterSettings = pgTable("ai_router_settings", {
   disabled: jsonb("disabled").$type<string[]>().notNull().default([]),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * API keys that users add themselves in Settings. Encrypted at rest (AES-256-GCM);
+ * the plaintext key is never sent back to the browser — only its last 4 characters.
+ */
+export const userAiKeys = pgTable(
+  "user_ai_keys",
+  {
+    id: id(),
+    userId: userRef(),
+    provider: text("provider").notNull(),
+    ciphertext: text("ciphertext").notNull(),
+    iv: text("iv").notNull(),
+    tag: text("tag").notNull(),
+    last4: text("last4").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("user_ai_keys_user_provider").on(t.userId, t.provider)],
+);

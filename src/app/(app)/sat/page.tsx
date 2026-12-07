@@ -22,7 +22,7 @@ export default async function SatPage() {
     .where(and(eq(attemptAnswers.userId, user.id), eq(quizzes.track, "sat"), isNotNull(quizAttempts.submittedAt)))
     .groupBy(quizQuestions.topicLabel);
   const stats = new Map(rows.map((r) => [r.label, r]));
-  const ai = aiConfigured();
+  const ai = (await aiConfigured());
   const domains = Object.entries(SAT_DOMAINS) as [SatDomain, (typeof SAT_DOMAINS)[SatDomain]][];
   const withAcc = domains.map(([k, d]) => {
     const s = stats.get(d.he);

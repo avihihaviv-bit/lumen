@@ -105,8 +105,8 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
           </Card>
 
           <Card>
-            <CardHeader title="שיחה עם המאמן" icon={<MessageCircle className="h-4 w-4" />} subtitle={aiConfigured() ? "שאלות חופשיות — המאמן רואה את התוכנית והנתונים" : undefined} />
-            {aiConfigured() ? <CoachChat /> : <Alert tone="warning" title="שיחה חופשית דורשת AI">התשובות שלמעלה מחושבות מהנתונים ופועלות גם בלי AI. לשיחה חופשית יש להגדיר ANTHROPIC_API_KEY.</Alert>}
+            <CardHeader title="שיחה עם המאמן" icon={<MessageCircle className="h-4 w-4" />} subtitle={(await aiConfigured()) ? "שאלות חופשיות — המאמן רואה את התוכנית והנתונים" : undefined} />
+            {(await aiConfigured()) ? <CoachChat /> : <Alert tone="warning" title="שיחה חופשית דורשת AI">התשובות שלמעלה מחושבות מהנתונים ופועלות גם בלי AI. לשיחה חופשית הוסיפו מפתח AI בהגדרות.</Alert>}
           </Card>
         </div>
 

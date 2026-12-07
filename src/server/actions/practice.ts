@@ -66,7 +66,7 @@ export const createPractice = authedAction(
       questions = await questionsFromCards(userId, explicitTopics ? topicIds : [], subj?.id ?? null, input.count);
       if (!questions.length) throw new UserFacingError("אין כרטיסיות בנושאים שנבחרו. צרו כרטיסיות או בחרו יצירה עם AI.");
     } else {
-      if (!aiConfigured()) throw new UserFacingError("יצירת שאלות עם AI אינה זמינה (חסר ANTHROPIC_API_KEY). אפשר לתרגל מתוך הכרטיסיות שלך או לבנות בוחן ידני.");
+      if (!(await aiConfigured())) throw new UserFacingError("יצירת שאלות עם AI אינה זמינה (הוסיפו מפתח AI בהגדרות). אפשר לתרגל מתוך הכרטיסיות שלך או לבנות בוחן ידני.");
       const mastery = topicIds.length ? await db.select().from(topicMastery).where(inArray(topicMastery.topicId, topicIds)) : [];
       const mMap = new Map(mastery.map((m) => [m.topicId, m]));
       const parts = uploadsToParts(input.files);
@@ -283,7 +283,7 @@ export const createFollowUp = authedAction(z.object({ attemptId: uuid }), async 
       questions.push({ type: "open", prompt: it.similarQuestion, options: [], answer: it.similarAnswer, explanation: it.howToAvoid, topicId: src?.topicId ?? null, topicLabel: src?.topicLabel, difficulty: src?.difficulty ?? "medium", cognitiveLevel: "apply" });
   }
   const topicRows = weakIds.length ? await db.select().from(topics).where(inArray(topics.id, weakIds)) : [];
-  if (aiConfigured() && (topicRows.length || data.quiz.track !== "general")) {
+  if ((await aiConfigured()) && (topicRows.length || data.quiz.track !== "general")) {
     try {
       const gen = await generateQuestions(userId, {
         topics: topicRows.length ? topicRows.map((t) => ({ name: t.name })) : [{ name: data.quiz.title }],

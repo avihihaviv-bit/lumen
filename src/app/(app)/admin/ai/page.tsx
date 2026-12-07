@@ -33,7 +33,7 @@ export default async function AIAdminPage() {
 
       {!o.providers.some((p) => p.configured) && (
         <Alert tone="warning" title="לא הוגדר אף מפתח">
-          הגדירו משתני סביבה בשרת, למשל GEMINI_API_KEYS, GROQ_API_KEYS, OPENROUTER_API_KEYS או ANTHROPIC_API_KEY, ופרסו מחדש.
+          הגדירו משתני סביבה בשרת, למשל GEMINI_API_KEYS, GROQ_API_KEYS, OPENROUTER_API_KEYS או ANTHROPIC_API_KEY ופרסו מחדש, או שכל משתמש יוסיף מפתח משלו בהגדרות.
         </Alert>
       )}
 
