@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Brain, CalendarClock, GraduationCap, Layers, LineChart, Search, Sparkles, Timer } from "lucide-react";
 import { getCurrentUser } from "@/server/auth";
+import { databaseUrl } from "@/lib/db-url";
 import { Logo } from "@/components/shell/logo";
 import { LinkButton } from "@/components/ui/button";
 import { GuestButton } from "@/components/auth/guest-button";
@@ -18,7 +19,7 @@ const features = [
 
 export default async function Landing() {
   if (await getCurrentUser()) redirect("/dashboard");
-  if (!process.env.DATABASE_URL) redirect("/api/guest");
+  if (!databaseUrl()) redirect("/api/guest");
   return (
     <div className="min-h-dvh">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">

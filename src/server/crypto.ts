@@ -10,7 +10,7 @@ const g = globalThis as unknown as { __demoSecret?: string };
  * In demo mode (no database configured) a random per-process key is used.
  */
 function masterKey() {
-  const secret = process.env.APP_ENCRYPTION_KEY || process.env.DATABASE_URL || (g.__demoSecret ??= randomBytes(32).toString("hex"));
+  const secret = process.env.APP_ENCRYPTION_KEY || process.env.DATABASE_URL || process.env.POSTGRES_URL || (g.__demoSecret ??= randomBytes(32).toString("hex"));
   return createHash("sha256").update(`lumen-secrets:${secret}`).digest();
 }
 

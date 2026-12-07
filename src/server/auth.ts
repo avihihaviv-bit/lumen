@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { and, eq, gt, lt } from "drizzle-orm";
-import { db } from "@/db";
+import { db, isDemoDb } from "@/db";
 import { preferences, sessions, users } from "@/db/schema";
 
 export const SESSION_COOKIE = "lumen_session";
@@ -21,10 +21,9 @@ export async function verifyPassword(pw: string, hash: string) {
   return bcrypt.compare(pw, hash);
 }
 
-export async function createSession(userId: string) {
-  const token = randomBytes(32).toString("base64url");
+export async function createSession(userId: string, token: string = randomBytes(32).toString("base64url")) {
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5);
-  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt });
+  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt }).onConflictDoNothing();
   // Opportunistic cleanup of this user's expired sessions.
   await db.delete(sessions).where(and(eq(sessions.userId, userId), lt(sessions.expiresAt, new Date())));
   const jar = await cookies();
@@ -57,14 +56,20 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const id = sha256(token);
-  const rows = await db
+  const lookup = () => db
     .select({ s: sessions, u: users, p: preferences })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .leftJoin(preferences, eq(preferences.userId, users.id))
     .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
     .limit(1);
-  const row = rows[0];
+  let row = (await lookup())[0];
+  if (!row && isDemoDb()) {
+    // Demo mode: each server instance keeps its own in-memory database (Vercel runs
+    // several), so a guest created elsewhere is rebuilt here from the cookie alone.
+    const { restoreDemoGuest } = await import("./services/guest");
+    if (await restoreDemoGuest(token)) row = (await lookup())[0];
+  }
   if (!row) return null;
   // Sliding expiration (DB side; cookie is refreshed on next login / mutation).
   if (row.s.expiresAt.getTime() - Date.now() < RENEW_WHEN_DAYS_LEFT * 864e5) {

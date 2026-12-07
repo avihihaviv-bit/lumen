@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 /** Setup diagnostics: reports configuration problems without exposing secrets. */
 export async function GET() {
   const checks: Record<string, string> = {
-    DATABASE_URL: process.env.DATABASE_URL ? "set" : "not set — demo mode (in-memory database, data resets on restart)",
+    DATABASE_URL: process.env.DATABASE_URL ? "set" : process.env.POSTGRES_URL ? "set (POSTGRES_URL)" : "not set — demo mode (in-memory database, data resets on restart)",
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY ? "set" : "not set (AI features disabled)",
   };
   let ok = true;

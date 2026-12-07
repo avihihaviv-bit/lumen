@@ -5,13 +5,14 @@ import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
 import { drizzle as drizzleLite } from "drizzle-orm/pglite";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { databaseUrl, supportsPreparedStatements } from "@/lib/db-url";
 
 type Db = ReturnType<typeof drizzlePg<typeof schema>>;
 
 const g = globalThis as unknown as { __db?: Db; __demo?: boolean };
 
 /** True when running without DATABASE_URL: an in-memory Postgres (PGlite) is used and data resets on restart. */
-export const isDemoDb = () => !process.env.DATABASE_URL;
+export const isDemoDb = () => !databaseUrl();
 
 /**
  * The connection is created on first use, not at import time, so `next build`
@@ -19,12 +20,12 @@ export const isDemoDb = () => !process.env.DATABASE_URL;
  */
 function connect(): Db {
   if (g.__db) return g.__db;
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   if (url) {
     const client = postgres(url, {
       max: process.env.NODE_ENV === "production" ? 5 : 10,
       // Supabase / PgBouncer transaction pooling does not support prepared statements.
-      prepare: process.env.DATABASE_PREPARE !== "false",
+      prepare: supportsPreparedStatements(url),
       onnotice: () => {},
     });
     g.__db = drizzlePg(client, { schema });
