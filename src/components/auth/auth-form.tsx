@@ -6,6 +6,7 @@ import { Field, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/misc";
 import { loginAction, registerAction, type AuthState } from "@/server/actions/auth";
 import { useI18n } from "@/components/providers/i18n";
+import { GuestButton } from "./guest-button";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const { dict, locale } = useI18n();
@@ -15,6 +16,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   useEffect(() => setTz(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   const fe = state?.fieldErrors ?? {};
   return (
+    <div className="space-y-6">
     <form action={action} className="space-y-4" noValidate>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">{mode === "login" ? t.loginTitle : t.registerTitle}</h1>
@@ -44,5 +46,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         </Link>
       </p>
     </form>
+    <div className="flex items-center gap-3 text-xs text-fg-subtle">
+      <span className="h-px flex-1 bg-border" />
+      או
+      <span className="h-px flex-1 bg-border" />
+    </div>
+    <GuestButton />
+    </div>
   );
 }

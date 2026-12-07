@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, count, eq, gte, isNull, lte, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { db, rowsOf } from "@/db";
 import {
   attemptAnswers,
   dailyPlans,
@@ -68,7 +68,7 @@ export async function methodEffectiveness(userId: string): Promise<PlannerInput[
     group by s.method
   `);
   const out: NonNullable<PlannerInput["effectiveness"]> = {};
-  for (const r of rows) out[r.method as MethodKey] = { avg: Number(r.avg), n: Number(r.n) };
+  for (const r of rowsOf<{ method: string; avg: number; n: number }>(rows)) out[r.method as MethodKey] = { avg: Number(r.avg), n: Number(r.n) };
   return out;
 }
 

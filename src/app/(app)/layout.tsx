@@ -1,5 +1,6 @@
 import { requireUser } from "@/server/auth";
 import { AppShell } from "@/components/shell/app-shell";
+import { isDemoDb } from "@/db";
 import { levelFromXp, levelTitle } from "@/lib/domain/gamification";
 import { totalXp } from "@/server/services/xp";
 import { getStreak } from "@/server/services/stats";
@@ -26,6 +27,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         browserPush: user.prefs.notifications.browserPush,
       }}
     >
+      {isDemoDb() && (
+        <div className="mb-4 rounded-xl border border-warning/40 bg-warning-soft px-4 py-2.5 text-sm text-warning" role="status">
+          מצב הדגמה: אין בסיס נתונים מחובר, ולכן הנתונים נשמרים זמנית בלבד ויימחקו כשהשרת יופעל מחדש.
+        </div>
+      )}
       {children}
     </AppShell>
   );

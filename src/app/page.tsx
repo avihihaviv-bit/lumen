@@ -3,6 +3,7 @@ import { Brain, CalendarClock, GraduationCap, Layers, LineChart, Search, Sparkle
 import { getCurrentUser } from "@/server/auth";
 import { Logo } from "@/components/shell/logo";
 import { LinkButton } from "@/components/ui/button";
+import { GuestButton } from "@/components/auth/guest-button";
 
 const features = [
   { icon: Brain, title: "מאמן למידה אישי", body: "תוכנית יומית ריאלית שמתעדפת לפי מבחנים קרובים, רמת הבנה וסיכון שכחה — ומסבירה למה." },
@@ -41,6 +42,7 @@ export default async function Landing() {
           <LinkButton href="/register" size="lg">יצירת חשבון</LinkButton>
           <LinkButton href="/login" size="lg" variant="outline">כבר יש לי חשבון</LinkButton>
         </div>
+        <GuestButton className="mx-auto mt-4 max-w-xs" />
       </section>
       <section className="mx-auto grid max-w-6xl gap-4 px-5 pb-20 sm:grid-cols-2 lg:grid-cols-4">
         {features.map((f) => (
