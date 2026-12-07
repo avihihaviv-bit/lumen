@@ -6,7 +6,15 @@ const PUBLIC = ["/", "/login", "/register"];
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const hasSession = req.cookies.has("lumen_session");
-  if (!hasSession && !PUBLIC.includes(pathname) && !pathname.startsWith("/api/")) {
+  if (pathname.startsWith("/api/")) return NextResponse.next();
+  // Demo mode (no database configured): open straight into the app as a guest — no login screen.
+  if (!hasSession && !process.env.DATABASE_URL) {
+    const url = req.nextUrl.clone();
+    url.pathname = "/api/guest";
+    url.search = PUBLIC.includes(pathname) ? "" : `?next=${encodeURIComponent(pathname + req.nextUrl.search)}`;
+    return NextResponse.redirect(url);
+  }
+  if (!hasSession && !PUBLIC.includes(pathname)) {
     const url = req.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

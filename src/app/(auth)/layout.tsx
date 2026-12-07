@@ -5,6 +5,8 @@ import { Logo } from "@/components/shell/logo";
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   if (await getCurrentUser()) redirect("/dashboard");
+  // Demo mode: no accounts to log into — go straight in as a guest.
+  if (!process.env.DATABASE_URL) redirect("/api/guest");
   return (
     <div className="min-h-dvh grid lg:grid-cols-2">
       <div className="flex flex-col justify-center px-5 py-10 sm:px-10">

@@ -18,6 +18,7 @@ const features = [
 
 export default async function Landing() {
   if (await getCurrentUser()) redirect("/dashboard");
+  if (!process.env.DATABASE_URL) redirect("/api/guest");
   return (
     <div className="min-h-dvh">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
