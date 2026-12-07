@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Demo mode (no DATABASE_URL) runs PGlite and applies ./drizzle/*.sql at startup.
   serverExternalPackages: ["@electric-sql/pglite"],
-  outputFileTracingIncludes: { "/**": ["./drizzle/**/*.sql"] },
+  outputFileTracingIncludes: { "/**": ["./drizzle/**/*.sql", "./node_modules/@electric-sql/pglite/dist/**/*"] },
   experimental: {
     // File uploads (PDF/images up to 8MB as base64) go through server actions.
     serverActions: { bodySizeLimit: "14mb" },
