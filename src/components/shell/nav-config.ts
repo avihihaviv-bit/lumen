@@ -15,6 +15,7 @@ import {
   LineChart,
   Trophy,
   Settings,
+  Heart,
   type LucideIcon,
 } from "lucide-react";
 import type { Dictionary } from "@/i18n";
@@ -37,6 +38,7 @@ export const NAV: NavGroup[] = [
       { href: "/flashcards", key: "flashcards", icon: Layers },
       { href: "/practice", key: "practice", icon: ClipboardCheck },
       { href: "/methods", key: "methods", icon: FlaskConical },
+      { href: "/love-learning", key: "loveLearning", icon: Heart },
       { href: "/library", key: "library", icon: Library },
       { href: "/research", key: "research", icon: Search },
     ],

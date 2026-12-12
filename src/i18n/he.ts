@@ -11,6 +11,7 @@ export const he = {
     practice: "תרגול ומבחנים",
     library: "ספרייה",
     research: "מרכז מחקר",
+    loveLearning: "איך לאהוב ללמוד",
     methods: "שיטות למידה",
     sat: "SAT Academy",
     tricks: "אקדמיית טריקים",
