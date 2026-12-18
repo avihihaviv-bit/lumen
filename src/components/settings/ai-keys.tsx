@@ -14,7 +14,6 @@ const PROVIDERS: { id: Id; name: string; url: string; hint: string; free?: boole
   { id: "gemini", name: "Google Gemini", url: "https://aistudio.google.com/apikey", hint: "מתחיל ב-AIza…", free: true },
   { id: "groq", name: "Groq", url: "https://console.groq.com/keys", hint: "מתחיל ב-gsk_…", free: true },
   { id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/keys", hint: "מתחיל ב-sk-or-…" },
-  { id: "anthropic", name: "Anthropic Claude", url: "https://console.anthropic.com/settings/keys", hint: "מתחיל ב-sk-ant-…" },
 ];
 
 export function AIKeysCard({ saved }: { saved: { provider: string; last4: string }[] }) {
