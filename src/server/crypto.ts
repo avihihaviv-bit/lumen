@@ -7,10 +7,17 @@ const g = globalThis as unknown as { __demoSecret?: string };
  * Encryption key for secrets stored in the database.
  * APP_ENCRYPTION_KEY is preferred. Without it, a key is derived from DATABASE_URL
  * (which is not stored in the database, so a database leak alone doesn't reveal keys).
- * In demo mode (no database configured) a random per-process key is used.
+ * In demo mode (no database) the key must be the same on every server instance, so keys kept in
+ * encrypted cookies can be read anywhere: it is derived from the deployment's project id (set
+ * APP_ENCRYPTION_KEY for a secret of your own). Locally, a random per-process key is used.
  */
 function masterKey() {
-  const secret = process.env.APP_ENCRYPTION_KEY || process.env.DATABASE_URL || process.env.POSTGRES_URL || (g.__demoSecret ??= randomBytes(32).toString("hex"));
+  const secret =
+    process.env.APP_ENCRYPTION_KEY ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    (process.env.VERCEL_PROJECT_ID ? `vercel:${process.env.VERCEL_PROJECT_ID}` : null) ||
+    (g.__demoSecret ??= randomBytes(32).toString("hex"));
   return createHash("sha256").update(`lumen-secrets:${secret}`).digest();
 }
 

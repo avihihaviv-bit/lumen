@@ -1,0 +1,141 @@
+<title>__TITLE__</title>
+<meta name="claude:search" content="__SEARCH__">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f7ff,#0d1330);--card:light-dark(#ffffff,#18204a);--ink:light-dark(#121a3d,#eef1ff);--muted:light-dark(#55608a,#a9b2dc);--brand:light-dark(#2f4bff,#7d92ff);--brand-ink:#fff;--acc:light-dark(#ffcc29,#ffd65c);--line:light-dark(#dde3f7,#2b3566);--ok:light-dark(#11895a,#4ee0a0);--ok-bg:light-dark(#e2f7ee,#123a2c);--bad:light-dark(#c8283e,#ff7d8e);--bad-bg:light-dark(#fde8eb,#44182a);--soft:light-dark(#eef2ff,#222c5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Rubik,"Segoe UI",Arial,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+header{padding:12px max(5vw,16px,env(safe-area-inset-right,0px)) 10px max(5vw,16px,env(safe-area-inset-left,0px));padding-top:calc(12px + env(safe-area-inset-top,0px));background:var(--brand);color:var(--brand-ink);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:700;flex:1}
+#pick{font:inherit;font-size:15px;min-height:40px;border-radius:10px;border:0;padding:4px 10px;background:#fff;color:#121a3d;max-width:100%}
+.mis{display:grid;gap:10px}.mis .card{margin:0}.mis .w{color:var(--bad);text-decoration:line-through;direction:ltr;unicode-bidi:isolate}.mis .r{color:var(--ok);font-weight:700;direction:ltr;unicode-bidi:isolate}.mis .why{color:var(--muted);font-size:15px}
+.score{background:rgba(255,255,255,.18);border-radius:999px;padding:4px 12px;font-size:14px;white-space:nowrap}
+.bar{height:6px;background:var(--line)}.bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+.deck{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;overflow-y:auto;padding:clamp(18px,4vw,48px) max(5vw,16px)}
+.inner{max-width:900px;margin:0 auto}
+.slide h2{font-size:clamp(26px,4.2vw,44px);line-height:1.1;margin:0 0 18px;font-weight:800}
+.kicker{color:var(--brand);font-weight:700;font-size:15px;margin-bottom:6px}
+.title-slide{display:grid;place-items:center;text-align:center;min-height:100%}
+.title-slide .big{font-size:clamp(44px,9vw,96px);font-weight:800;line-height:1;color:var(--brand)}
+.title-slide p{font-size:20px;color:var(--muted);max-width:34ch;margin:16px auto 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin-block:12px}
+.points{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.points li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.note{background:var(--acc);color:#1c1600;border-radius:14px;padding:12px 16px;margin-top:14px;font-weight:500}
+.en{direction:ltr;unicode-bidi:isolate;font-weight:700;color:var(--brand)}
+mark{background:var(--acc);color:#1c1600;border-radius:4px;padding:0 4px}
+.tw{overflow-x:auto;border-radius:14px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;background:var(--card)}
+th,td{padding:10px 14px;text-align:start;border-bottom:1px solid var(--line)}
+th{background:var(--soft);font-weight:700}
+tr:last-child td{border-bottom:0}
+.steps{display:grid;gap:10px;counter-reset:s}
+.step{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px 12px 16px;display:flex;gap:12px;align-items:flex-start}
+.step b.n{flex:none;width:32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center}
+button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px;padding:8px 16px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.primary{background:var(--brand);color:#fff;border-color:transparent;font-weight:700}
+.opts{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+.opts button{text-align:start;padding:12px 16px;font-size:17px}
+.opts button.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:700}
+.opts button.bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.fb{margin-top:12px;border-radius:12px;padding:10px 14px;font-weight:500}
+.fb.ok{background:var(--ok-bg);color:var(--ok)}.fb.bad{background:var(--bad-bg);color:var(--bad)}
+.fill{display:grid;gap:10px}
+.fill .row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;direction:ltr;text-align:left;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fill input{font:inherit;font-size:16px;width:9em;padding:6px 10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.fill input.ok{border-color:var(--ok)}.fill input.bad{border-color:var(--bad)}
+.fill .hint{font-size:14px;color:var(--muted);direction:rtl;width:100%}
+.match{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.match .col{display:grid;gap:8px;align-content:start}
+.match button{direction:ltr}
+.match button.sel{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
+.match button.done{background:var(--ok-bg);color:var(--ok);border-color:var(--ok)}
+.match button.wrong{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.fc{perspective:1000px;height:220px;margin-block:12px;cursor:pointer}
+.fc .in{position:relative;width:100%;height:100%;transition:transform .45s;transform-style:preserve-3d}
+.fc.flip .in{transform:rotateY(180deg)}
+.fc .face{position:absolute;inset:0;backface-visibility:hidden;border-radius:20px;display:grid;place-items:center;text-align:center;padding:16px;font-size:clamp(22px,4vw,34px);font-weight:700}
+.fc .front{background:var(--brand);color:#fff}
+.fc .back{background:var(--card);border:2px solid var(--brand);transform:rotateY(180deg);font-size:clamp(18px,3vw,26px)}
+.rate{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.meta{color:var(--muted);font-size:14px;text-align:center}
+.links a{color:var(--brand);font-weight:700}
+nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px max(5vw,16px);padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--card)}
+nav span{color:var(--muted);font-size:15px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<header><h1 id="t"></h1><select id="pick" aria-label="בחירת שיעור" hidden></select><span class="score" id="score"></span></header>
+<div class="bar"><i id="prog"></i></div>
+<main class="deck" id="deck" tabindex="-1"></main>
+<nav><button id="prev">→ הקודם</button><span id="count"></span><button class="primary" id="next">הבא ←</button></nav>
+<script type="application/json" id="lesson">__LESSON_JSON__</script>
+<script>
+{
+const DATA=JSON.parse(document.getElementById('lesson').textContent);const LESSONS=DATA.lessons||[DATA];let L=LESSONS[0];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Inline markup: **bold**, ==highlight==, [[English text]] (isolated LTR)
+const md=s=>esc(s).replace(/\[\[(.+?)\]\]/g,'<span class="en" dir="ltr">$1</span>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/==(.+?)==/g,'<mark>$1</mark>');
+const norm=s=>String(s).trim().toLowerCase().replace(/\s+/g,' ').replace(/[’']/g,"'");
+let score={ok:0,total:0};let done=new Set();
+const mark=(key,ok)=>{if(done.has(key))return;done.add(key);score.total++;if(ok)score.ok++;showScore()};
+const showScore=()=>{document.getElementById('score').textContent=score.total?`✓ ${score.ok}/${score.total}`:'תרגול'};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const R={
+title:s=>`<div class="title-slide"><div><div class="kicker">${md(s.kicker||'')}</div><div class="big">${md(s.title)}</div><p>${md(s.subtitle||'')}</p></div></div>`,
+concept:s=>`<div class="inner"><div class="kicker">${md(s.kicker||'')}</div><h2>${md(s.title)}</h2>${s.body?`<div class="card">${md(s.body)}</div>`:''}${s.points?`<ul class="points">${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.note?`<div class="note">${md(s.note)}</div>`:''}</div>`,
+table:s=>`<div class="inner"><div class="kicker">${md(s.kicker||'')}</div><h2>${md(s.title)}</h2><div class="tw"><table><thead><tr>${s.headers.map(h=>`<th>${md(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${s.note?`<div class="note">${md(s.note)}</div>`:''}</div>`,
+steps:(s,i)=>`<div class="inner"><div class="kicker">${md(s.kicker||'')}</div><h2>${md(s.title)}</h2><div class="steps" id="st${i}">${s.steps.map((x,j)=>`<div class="step" ${j?'hidden':''}><b class="n">${j+1}</b><div><b>${md(x.label||'')}</b> ${md(x.text)}</div></div>`).join('')}</div><p><button class="primary" data-step="${i}">הצג את השלב הבא</button></p></div>`,
+mcq:(s,i)=>`<div class="inner"><div class="kicker">${md(s.kicker||'שאלה')}</div><h2>${md(s.question)}</h2><div class="opts" id="q${i}">${s.options.map((o,j)=>`<button data-q="${i}" data-o="${j}">${md(o)}</button>`).join('')}</div><div id="fb${i}"></div></div>`,
+fill:(s,i)=>`<div class="inner"><div class="kicker">${md(s.kicker||'השלימו')}</div><h2>${md(s.title)}</h2><div class="fill">${s.items.map((x,j)=>`<div class="row"><span>${esc(x.before)}</span><input id="f${i}_${j}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="תשובה ${j+1}"><span>${esc(x.after||'')}</span>${x.hint?`<span class="hint">רמז: ${md(x.hint)}</span>`:''}<span class="hint" id="fh${i}_${j}"></span></div>`).join('')}</div><p><button class="primary" data-fill="${i}">בדיקה</button></p></div>`,
+match:(s,i)=>{const right=s.pairs.map((p,j)=>[p[1],j]).sort(()=>Math.random()-.5);return `<div class="inner"><div class="kicker">${md(s.kicker||'התאמה')}</div><h2>${md(s.title)}</h2><p class="meta">לחצו על פריט מימין ואז על ההתאמה שלו משמאל</p><div class="match" id="m${i}"><div class="col">${s.pairs.map((p,j)=>`<button data-ml="${i}" data-k="${j}">${esc(p[0])}</button>`).join('')}</div><div class="col">${right.map(([t,j])=>`<button data-mr="${i}" data-k="${j}">${esc(t)}</button>`).join('')}</div></div><div id="mfb${i}"></div></div>`},
+flashcards:(s,i)=>`<div class="inner"><div class="kicker">${md(s.kicker||'כרטיסיות')}</div><h2>${md(s.title)}</h2><div class="fc" id="fc${i}" role="button" tabindex="0" aria-label="הפיכת כרטיסייה"><div class="in"><div class="face front"></div><div class="face back"></div></div></div><p class="meta" id="fcm${i}"></p><div class="rate" id="fcr${i}" hidden><button data-rate="${i}" data-r="hard">קשה 😓</button><button data-rate="${i}" data-r="mid">בינוני</button><button data-rate="${i}" data-r="easy">קל ✓</button></div></div>`,
+video:s=>`<div class="inner"><div class="kicker">${md(s.kicker||'צפייה')}</div><h2>${md(s.title)}</h2>${(s.links||[]).map(l=>`<div class="card links"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>${l.note?`<div class="meta" style="text-align:start">${md(l.note)}</div>`:''}</div>`).join('')}${s.questions?`<div class="card"><b>אחרי הצפייה:</b><ul>${s.questions.map(q=>`<li>${md(q)}</li>`).join('')}</ul></div>`:''}</div>`,
+mistakes:s=>`<div class="inner"><div class="kicker">${md(s.kicker||'טעויות נפוצות')}</div><h2>${md(s.title)}</h2><div class="mis">${s.items.map(x=>`<div class="card"><div>✗ <span class="w">${esc(x.wrong)}</span></div><div>✓ <span class="r">${esc(x.right)}</span></div>${x.why?`<div class="why">${md(x.why)}</div>`:''}</div>`).join('')}</div></div>`,
+summary:s=>`<div class="inner"><div class="kicker">${md(s.kicker||'סיכום')}</div><h2>${md(s.title)}</h2><ul class="points">${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul><div class="note" id="final"></div></div>`
+};
+const deck=document.getElementById('deck');let slides=[],cur=0;
+const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting&&e.intersectionRatio>.6){cur=+e.target.dataset.i;upd()}},{root:deck,threshold:[.6]});
+const go=n=>{n=Math.max(0,Math.min(slides.length-1,n));slides[n].scrollIntoView({behavior:'smooth',block:'nearest',inline:'start'})};
+const upd=()=>{document.getElementById('count').textContent=`${cur+1} מתוך ${slides.length}`;document.getElementById('prog').style.width=`${(cur+1)/slides.length*100}%`;document.getElementById('prev').disabled=cur===0;document.getElementById('next').disabled=cur===slides.length-1;const f=document.getElementById('final');if(f)f.textContent=score.total?`בתרגול ענית נכון על ${score.ok} מתוך ${score.total} — ${score.ok/score.total>=.8?'מצוין!':'כדאי לחזור על השקפים שבהם טעית.'}`:'עוד לא תרגלת — חזרו לשקפי התרגול.'};
+const FC={};
+const pick=document.getElementById('pick');
+function load(k){L=LESSONS[k];score={ok:0,total:0};done=new Set();for(const x in FC)delete FC[x];
+ document.getElementById('t').textContent=LESSONS.length>1?(DATA.title||L.title):L.title;
+ slides.forEach(s=>io.unobserve(s));
+ deck.innerHTML=L.slides.map((s,i)=>`<section class="slide" data-i="${i}">${(R[s.type]||R.concept)(s,i)}</section>`).join('');
+ slides=[...deck.children];cur=0;deck.scrollLeft=0;slides.forEach(s=>io.observe(s));initCards();showScore();upd();}
+document.getElementById('prev').onclick=()=>go(cur-1);document.getElementById('next').onclick=()=>go(cur+1);
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft'){e.preventDefault();go(cur+1)}if(e.key==='ArrowRight'){e.preventDefault();go(cur-1)}});
+// Flashcards: a session queue; "hard" cards come back soon, "mid" later, "easy" leave. Ratings are remembered on this device.
+const fcKey=()=>`lesson:${L.id||L.title}:cards`;
+const fcShow=i=>{const st=FC[i],box=document.getElementById('fc'+i);const c=st.queue[0];box.classList.remove('flip');document.getElementById('fcr'+i).hidden=true;if(!c){box.querySelector('.front').textContent='כל הכרטיסיות נלמדו 🎉';box.querySelector('.back').textContent='';document.getElementById('fcm'+i).textContent='';return}box.querySelector('.front').innerHTML=md(c.front);box.querySelector('.back').innerHTML=md(c.back);document.getElementById('fcm'+i).textContent=`נשארו ${st.queue.length} · לחצו על הכרטיסייה כדי להפוך`};
+function initCards(){L.slides.forEach((s,i)=>{if(s.type!=='flashcards')return;const saved=store.get(fcKey(),{});const q=[...s.cards].sort((a,b)=>({hard:0,mid:1,easy:2}[saved[a.front]]??1)-({hard:0,mid:1,easy:2}[saved[b.front]]??1));FC[i]={queue:q,saved};fcShow(i);const box=document.getElementById('fc'+i);const flip=()=>{if(!FC[i].queue.length)return;box.classList.toggle('flip');document.getElementById('fcr'+i).hidden=!box.classList.contains('flip')};box.onclick=flip;box.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}}})}
+document.addEventListener('click',e=>{
+const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.q!==undefined){const i=+d.q,s=L.slides[i],ok=+d.o===s.answer;const box=document.getElementById('q'+i);if(box.dataset.done)return;
+ if(ok){box.dataset.done=1;b.classList.add('ok');[...box.children].forEach(x=>x.disabled=true);document.getElementById('fb'+i).innerHTML=`<div class="fb ok">נכון! ${md(s.explain||'')}</div>`}
+ else{b.classList.add('bad');b.disabled=true;document.getElementById('fb'+i).innerHTML=`<div class="fb bad">${md(s.hint||'לא בדיוק — נסו שוב.')}</div>`}
+ mark('q'+i,ok)}
+if(d.step!==undefined){const box=document.getElementById('st'+d.step);const h=box.querySelector('.step[hidden]');if(h)h.hidden=false;if(!box.querySelector('.step[hidden]'))b.hidden=true}
+if(d.fill!==undefined){const i=+d.fill,s=L.slides[i];let all=true;s.items.forEach((x,j)=>{const inp=document.getElementById(`f${i}_${j}`),v=norm(inp.value),ans=[].concat(x.answer).map(norm);const ok=ans.includes(v);inp.classList.toggle('ok',ok);inp.classList.toggle('bad',!ok&&!!v);const h=document.getElementById(`fh${i}_${j}`);
+ if(ok)h.textContent='✓';else if(v){inp.dataset.tries=(+inp.dataset.tries||0)+1;h.innerHTML=+inp.dataset.tries>=2?`התשובה: <span class="en" dir="ltr">${esc([].concat(x.answer)[0])}</span>${x.why?' — '+md(x.why):''}`:'לא נכון, נסו שוב'}else h.textContent='';if(!ok)all=false;if(v)mark(`f${i}_${j}`,ok&&!inp.dataset.tries)});if(all)b.textContent='כל הכבוד! ✓'}
+if(d.ml!==undefined){const box=document.getElementById('m'+d.ml);box.querySelectorAll('[data-ml]').forEach(x=>x.classList.remove('sel'));if(!b.classList.contains('done'))b.classList.add('sel')}
+if(d.mr!==undefined){const i=d.mr,box=document.getElementById('m'+i),sel=box.querySelector('[data-ml].sel');if(!sel||b.classList.contains('done'))return;const ok=sel.dataset.k===d.k;mark(`m${i}_${sel.dataset.k}`,ok);
+ if(ok){sel.classList.replace('sel','done');b.classList.add('done');sel.disabled=b.disabled=true;if(!box.querySelector('[data-ml]:not(.done)'))document.getElementById('mfb'+i).innerHTML='<div class="fb ok">כל ההתאמות נכונות! 🎉</div>'}
+ else{b.classList.remove('wrong');void b.offsetWidth;b.classList.add('wrong')}}
+if(d.rate!==undefined){const i=+d.rate,st=FC[i],c=st.queue.shift();st.saved[c.front]=d.r;store.set(fcKey(),st.saved);if(d.r==='hard')st.queue.splice(Math.min(2,st.queue.length),0,c);else if(d.r==='mid')st.queue.push(c);fcShow(i)}
+upd()});
+if(LESSONS.length>1){pick.hidden=false;pick.innerHTML=LESSONS.map((l,k)=>`<option value="${k}">${esc(l.title)}</option>`).join('');pick.onchange=()=>{location.hash=LESSONS[pick.value].id||'';load(+pick.value)}}
+const fromHash=()=>{const k=LESSONS.findIndex(l=>l.id&&'#'+l.id===location.hash);return k<0?0:k};
+addEventListener('hashchange',()=>{const k=fromHash();if(LESSONS[k]!==L){pick.value=k;load(k)}});
+{const k=fromHash();pick.value=k;load(k)}
+}
+</script>

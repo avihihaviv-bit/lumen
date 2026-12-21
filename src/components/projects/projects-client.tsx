@@ -87,7 +87,7 @@ export function ProjectsClient({ projects, aiReady }: { projects: ProjectView[];
           </Field>
           {!aiReady && (
             <Alert tone="warning" title="אין מפתח AI">
-              כדי שה-AI יחלק את הפרויקט צריך מפתח בהגדרות → מפתחות AI. אפשר גם להוסיף שלבים ידנית.
+              כדי שה-AI יחלק את הפרויקט צריך מפתח בעמוד מפתחות AI שבתפריט. אפשר גם להוסיף שלבים ידנית.
             </Alert>
           )}
           <div className="flex flex-wrap gap-2">

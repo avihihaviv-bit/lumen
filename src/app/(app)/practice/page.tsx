@@ -33,7 +33,7 @@ export default async function PracticePage() {
       <PageHeader title="מרכז התרגול" description="תרגול עם משוב מיידי, סימולציות מבחן וניתוח טעויות." icon={<ClipboardCheck className="h-5 w-5" />} actions={<LinkButton href="/practice/new">+ תרגול חדש</LinkButton>} />
       {!(await aiConfigured()) && (
         <Alert tone="warning" title="יצירת שאלות עם AI אינה זמינה" className="mb-5">
-          אפשר לתרגל מתוך הכרטיסיות שלך, לבנות בוחן ידני או לתרגל ב-SAT Academy ובאקדמיית הטריקים. להפעלת AI הוסיפו מפתח בהגדרות → מפתחות AI.
+          אפשר לתרגל מתוך הכרטיסיות שלך, לבנות בוחן ידני או לתרגל ב-SAT Academy ובאקדמיית הטריקים. להפעלת AI הוסיפו מפתח בעמוד מפתחות AI שבתפריט.
         </Alert>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mb-8">

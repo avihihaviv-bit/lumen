@@ -13,6 +13,7 @@ export const he = {
     research: "מרכז מחקר",
     loveLearning: "איך לאהוב ללמוד",
     projects: "פרויקטים",
+    aiKeys: "מפתחות AI",
     methods: "שיטות למידה",
     sat: "SAT Academy",
     tricks: "אקדמיית טריקים",

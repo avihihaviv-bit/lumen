@@ -76,7 +76,7 @@ export function AIGenerateModal({ subjects, topics, aiReady, onClose, defaults }
         )
       }
     >
-      {!aiReady && <Alert tone="warning" title="תכונות ה-AI אינן מוגדרות" className="mb-4">הוסיפו מפתח AI בהגדרות → מפתחות AI. בינתיים אפשר ליצור כרטיסיות ידנית.</Alert>}
+      {!aiReady && <Alert tone="warning" title="תכונות ה-AI אינן מוגדרות" className="mb-4">הוסיפו מפתח AI בעמוד מפתחות AI שבתפריט. בינתיים אפשר ליצור כרטיסיות ידנית.</Alert>}
       {error && <Alert tone="danger" title={error} className="mb-4" />}
       {drafts ? (
         <div className="space-y-3">

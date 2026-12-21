@@ -16,6 +16,7 @@ import {
   Trophy,
   Settings,
   Heart,
+  KeyRound,
   FolderKanban,
   type LucideIcon,
 } from "lucide-react";
@@ -65,6 +66,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/analytics", key: "analytics", icon: LineChart },
       { href: "/achievements", key: "achievements", icon: Trophy },
+      { href: "/ai-keys", key: "aiKeys", icon: KeyRound },
       { href: "/settings", key: "settings", icon: Settings },
     ],
   },

@@ -19,7 +19,7 @@ const PlanSchema = z.object({ title: z.string(), steps: z.array(z.object({ title
 export const draftProject = authedAction(
   z.object({ request: z.string().trim().min(5, "תארו את הפרויקט בכמה מילים").max(4000), dueDate: isoDate.nullish() }),
   async ({ request, dueDate }, userId) => {
-    if (!(await aiConfigured())) throw new UserFacingError("כדי שה-AI יתכנן את הפרויקט צריך מפתח AI (הגדרות → מפתחות AI). אפשר גם להוסיף שלבים ידנית.");
+    if (!(await aiConfigured())) throw new UserFacingError("כדי שה-AI יתכנן את הפרויקט צריך מפתח AI (עמוד מפתחות AI שבתפריט). אפשר גם להוסיף שלבים ידנית.");
     const ai = await getAI(userId);
     const { data, usage } = await ai.structured({
       system: "אתה מתכנן פרויקטים לימודיים לתלמידי תיכון. מפרק פרויקט לשלבים מעשיים וקצרים, בעברית.",

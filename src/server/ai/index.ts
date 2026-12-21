@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { aiRouterSettings, aiUsage, userAiKeys } from "@/db/schema";
 import { getCurrentUser } from "../auth";
 import { decryptSecret } from "../crypto";
+import { keyCookies } from "../key-cookies";
 import { AIError } from "./errors";
 import { AIRouter } from "./router/router";
 import { buildProviders, keysFor, PROVIDER_IDS } from "./router/config";
@@ -42,6 +43,13 @@ export const router: AIRouter = (g.__aiRouter ??= new AIRouter({
   sink: dbSink,
 }));
 
+/** Which providers the user saved a key for, with the last 4 characters only (for the UI). */
+export async function savedKeyList(userId: string) {
+  const rows = await db.select({ provider: userAiKeys.provider, last4: userAiKeys.last4 }).from(userAiKeys).where(eq(userAiKeys.userId, userId));
+  for (const [provider, c] of Object.entries(await keyCookies(PROVIDER_IDS))) if (!rows.some((r) => r.provider === provider)) rows.push({ provider, last4: c.last4 });
+  return rows;
+}
+
 /** The user's own keys (decrypted, server-side only), cached per request. */
 export const userKeys = cache(async (userId: string): Promise<Partial<Record<string, string>>> => {
   try {
@@ -51,6 +59,8 @@ export const userKeys = cache(async (userId: string): Promise<Partial<Record<str
       const k = decryptSecret(r);
       if (k) out[r.provider] = k;
     }
+    // Demo mode: keys also live in encrypted cookies, because each server instance has its own memory.
+    for (const [p, c] of Object.entries(await keyCookies(PROVIDER_IDS))) out[p] ??= c.key;
     return out;
   } catch {
     return {};

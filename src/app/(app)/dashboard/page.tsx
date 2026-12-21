@@ -31,6 +31,7 @@ import { getT } from "@/server/i18n";
 import { db } from "@/db";
 import { subjects as subjectsT, topics as topicsT } from "@/db/schema";
 import { TaskCheck } from "./task-check";
+import { aiConfigured } from "@/server/ai";
 
 export const metadata = { title: "לוח בקרה" };
 
@@ -58,6 +59,15 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {!(await aiConfigured()) && (
+        <div className="card flex flex-col sm:flex-row sm:items-center gap-3 border-primary/30 bg-primary-soft/40 p-4">
+          <Icons.KeyRound className="h-5 w-5 text-primary shrink-0" />
+          <p className="text-sm flex-1">כדי שהמורה, המאמן והמחקר יעבדו — הוסיפו מפתח AI (Gemini, Groq או OpenRouter). לוקח דקה.</p>
+          <LinkButton href="/ai-keys" size="sm">
+            להוספת מפתח
+          </LinkButton>
+        </div>
+      )}
       {!user.prefs.onboardingCompleted && (
         <div className="card flex flex-col sm:flex-row sm:items-center gap-3 border-primary/30 bg-primary-soft/40 p-4">
           <Sparkles className="h-5 w-5 text-primary shrink-0" />

@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { userAiKeys } from "@/db/schema";
 import { authedAction, UserFacingError } from "../action";
 import { encryptSecret } from "../crypto";
+import { deleteKeyCookie, setKeyCookie } from "../key-cookies";
 import { router, userKeys } from "../ai";
 import { AIRouter } from "../ai/router/router";
 import { buildProviders, PROVIDER_IDS } from "../ai/router/config";
@@ -26,13 +27,17 @@ export const saveMyKey = authedAction(
     const enc = encryptSecret(key);
     const values = { userId, provider, ...enc, last4: key.slice(-4) };
     await db.insert(userAiKeys).values(values).onConflictDoUpdate({ target: [userAiKeys.userId, userAiKeys.provider], set: { ...enc, last4: key.slice(-4), createdAt: new Date() } });
+    await setKeyCookie(provider, key);
     revalidatePath("/settings");
+    revalidatePath("/ai-keys");
   },
 );
 
 export const deleteMyKey = authedAction(z.object({ provider }), async ({ provider }, userId) => {
   await db.delete(userAiKeys).where(and(eq(userAiKeys.userId, userId), eq(userAiKeys.provider, provider)));
+  await deleteKeyCookie(provider);
   revalidatePath("/settings");
+  revalidatePath("/ai-keys");
 });
 
 /** Sends one tiny fixed prompt (no user data) with the user's own key for that provider only. */
