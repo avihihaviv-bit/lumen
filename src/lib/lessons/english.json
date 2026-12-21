@@ -1,0 +1,1733 @@
+{
+ "lessons": [
+  {
+   "id": "english-v3",
+   "title": "V3 · הצורה השלישית",
+   "slides": [
+    {
+     "type": "title",
+     "kicker": "אנגלית · דקדוק",
+     "title": "V3",
+     "subtitle": "הצורה השלישית של הפועל ([[Past Participle]]) — מה היא, איך יוצרים אותה ומתי משתמשים בה"
+    },
+    {
+     "type": "table",
+     "kicker": "בסיס",
+     "title": "לכל פועל באנגלית יש 3 צורות",
+     "headers": [
+      "צורה",
+      "שם",
+      "דוגמה"
+     ],
+     "rows": [
+      [
+       "V1",
+       "צורת הבסיס",
+       "[[go]] — ללכת"
+      ],
+      [
+       "V2",
+       "[[Past Simple]] — עבר פשוט",
+       "[[went]] — הלכתי"
+      ],
+      [
+       "V3",
+       "[[Past Participle]]",
+       "[[gone]] — (have) gone"
+      ]
+     ],
+     "note": "V3 כמעט אף פעם לא עומד לבד — הוא תמיד בא אחרי מילת עזר: [[have / has / had]] או [[be]]."
+    },
+    {
+     "type": "concept",
+     "kicker": "פעלים רגילים",
+     "title": "הדרך הקלה: מוסיפים ed",
+     "body": "בפעלים רגילים V2 ו-V3 זהים: [[play → played → played]]",
+     "points": [
+      "נגמר ב-e? מוסיפים רק d: [[live → lived]]",
+      "עיצור + y? ה-y הופך ל-ied: [[study → studied]]",
+      "מילה קצרה שנגמרת בעיצור-תנועה-עיצור? מכפילים: [[stop → stopped]]",
+      "תנועה + y? מוסיפים ed רגיל: [[play → played]]"
+     ]
+    },
+    {
+     "type": "mcq",
+     "kicker": "בדיקה מהירה",
+     "question": "מה ה-V3 של [[study]]?",
+     "options": [
+      "[[studyed]]",
+      "[[studied]]",
+      "[[studdied]]",
+      "[[studying]]"
+     ],
+     "answer": 1,
+     "explain": "עיצור (d) + y ← ied.",
+     "hint": "שימו לב למה שבא לפני ה-y."
+    },
+    {
+     "type": "concept",
+     "kicker": "פעלים לא רגילים",
+     "title": "4 משפחות — במקום רשימה אחת ארוכה",
+     "points": [
+      "**AAA** — שלוש צורות זהות: [[put → put → put]]",
+      "**ABB** — V2 ו-V3 זהים: [[buy → bought → bought]]",
+      "**ABA** — V3 חוזר להיות כמו V1: [[come → came → come]]",
+      "**ABC** — שלוש צורות שונות: [[go → went → gone]]"
+     ],
+     "note": "טיפ: ללמוד לפי משפחות קל הרבה יותר מלשנן רשימה לפי א״ב."
+    },
+    {
+     "type": "table",
+     "kicker": "משפחת ABC",
+     "title": "שלוש צורות שונות",
+     "headers": [
+      "V1",
+      "V2",
+      "V3",
+      "פירוש"
+     ],
+     "rows": [
+      [
+       "[[go]]",
+       "[[went]]",
+       "[[gone]]",
+       "ללכת"
+      ],
+      [
+       "[[see]]",
+       "[[saw]]",
+       "[[seen]]",
+       "לראות"
+      ],
+      [
+       "[[eat]]",
+       "[[ate]]",
+       "[[eaten]]",
+       "לאכול"
+      ],
+      [
+       "[[write]]",
+       "[[wrote]]",
+       "[[written]]",
+       "לכתוב"
+      ],
+      [
+       "[[take]]",
+       "[[took]]",
+       "[[taken]]",
+       "לקחת"
+      ],
+      [
+       "[[do]]",
+       "[[did]]",
+       "[[done]]",
+       "לעשות"
+      ],
+      [
+       "[[give]]",
+       "[[gave]]",
+       "[[given]]",
+       "לתת"
+      ],
+      [
+       "[[speak]]",
+       "[[spoke]]",
+       "[[spoken]]",
+       "לדבר"
+      ],
+      [
+       "[[break]]",
+       "[[broke]]",
+       "[[broken]]",
+       "לשבור"
+      ],
+      [
+       "[[choose]]",
+       "[[chose]]",
+       "[[chosen]]",
+       "לבחור"
+      ],
+      [
+       "[[forget]]",
+       "[[forgot]]",
+       "[[forgotten]]",
+       "לשכוח"
+      ],
+      [
+       "[[know]]",
+       "[[knew]]",
+       "[[known]]",
+       "לדעת"
+      ],
+      [
+       "[[fly]]",
+       "[[flew]]",
+       "[[flown]]",
+       "לעוף"
+      ]
+     ],
+     "note": "הרבה מהם נגמרים ב-n ב-V3: [[seen, eaten, written, taken, given, known]]."
+    },
+    {
+     "type": "table",
+     "kicker": "משפחות AAA · ABB · ABA",
+     "title": "פחות לשנן ממה שנראה",
+     "headers": [
+      "V1",
+      "V2",
+      "V3",
+      "משפחה"
+     ],
+     "rows": [
+      [
+       "[[put]]",
+       "[[put]]",
+       "[[put]]",
+       "AAA"
+      ],
+      [
+       "[[cut]]",
+       "[[cut]]",
+       "[[cut]]",
+       "AAA"
+      ],
+      [
+       "[[read]]",
+       "[[read]]",
+       "[[read]]",
+       "AAA (נכתב זהה, V2/V3 נהגים \"רֶד\")"
+      ],
+      [
+       "[[buy]]",
+       "[[bought]]",
+       "[[bought]]",
+       "ABB"
+      ],
+      [
+       "[[think]]",
+       "[[thought]]",
+       "[[thought]]",
+       "ABB"
+      ],
+      [
+       "[[teach]]",
+       "[[taught]]",
+       "[[taught]]",
+       "ABB"
+      ],
+      [
+       "[[make]]",
+       "[[made]]",
+       "[[made]]",
+       "ABB"
+      ],
+      [
+       "[[find]]",
+       "[[found]]",
+       "[[found]]",
+       "ABB"
+      ],
+      [
+       "[[sleep]]",
+       "[[slept]]",
+       "[[slept]]",
+       "ABB"
+      ],
+      [
+       "[[lose]]",
+       "[[lost]]",
+       "[[lost]]",
+       "ABB"
+      ],
+      [
+       "[[come]]",
+       "[[came]]",
+       "[[come]]",
+       "ABA"
+      ],
+      [
+       "[[run]]",
+       "[[ran]]",
+       "[[run]]",
+       "ABA"
+      ],
+      [
+       "[[become]]",
+       "[[became]]",
+       "[[become]]",
+       "ABA"
+      ]
+     ]
+    },
+    {
+     "type": "table",
+     "kicker": "דפוס צלילים",
+     "title": "i → a → u",
+     "headers": [
+      "V1",
+      "V2",
+      "V3",
+      "פירוש"
+     ],
+     "rows": [
+      [
+       "[[drink]]",
+       "[[drank]]",
+       "[[drunk]]",
+       "לשתות"
+      ],
+      [
+       "[[swim]]",
+       "[[swam]]",
+       "[[swum]]",
+       "לשחות"
+      ],
+      [
+       "[[sing]]",
+       "[[sang]]",
+       "[[sung]]",
+       "לשיר"
+      ],
+      [
+       "[[begin]]",
+       "[[began]]",
+       "[[begun]]",
+       "להתחיל"
+      ],
+      [
+       "[[ring]]",
+       "[[rang]]",
+       "[[rung]]",
+       "לצלצל"
+      ]
+     ],
+     "note": "אחרי [[have]] תמיד ה-u: [[I have swum]], לא [[I have swam]]."
+    },
+    {
+     "type": "match",
+     "kicker": "תרגול",
+     "title": "התאימו כל פועל ל-V3 שלו",
+     "pairs": [
+      [
+       "go",
+       "gone"
+      ],
+      [
+       "eat",
+       "eaten"
+      ],
+      [
+       "buy",
+       "bought"
+      ],
+      [
+       "swim",
+       "swum"
+      ],
+      [
+       "write",
+       "written"
+      ],
+      [
+       "come",
+       "come"
+      ]
+     ]
+    },
+    {
+     "type": "flashcards",
+     "kicker": "כרטיסיות",
+     "title": "מה ה-V2 וה-V3?",
+     "cards": [
+      {
+       "front": "[[go]]",
+       "back": "[[went → gone]]"
+      },
+      {
+       "front": "[[see]]",
+       "back": "[[saw → seen]]"
+      },
+      {
+       "front": "[[eat]]",
+       "back": "[[ate → eaten]]"
+      },
+      {
+       "front": "[[write]]",
+       "back": "[[wrote → written]]"
+      },
+      {
+       "front": "[[take]]",
+       "back": "[[took → taken]]"
+      },
+      {
+       "front": "[[do]]",
+       "back": "[[did → done]]"
+      },
+      {
+       "front": "[[break]]",
+       "back": "[[broke → broken]]"
+      },
+      {
+       "front": "[[forget]]",
+       "back": "[[forgot → forgotten]]"
+      },
+      {
+       "front": "[[buy]]",
+       "back": "[[bought → bought]]"
+      },
+      {
+       "front": "[[think]]",
+       "back": "[[thought → thought]]"
+      },
+      {
+       "front": "[[teach]]",
+       "back": "[[taught → taught]]"
+      },
+      {
+       "front": "[[come]]",
+       "back": "[[came → come]]"
+      },
+      {
+       "front": "[[run]]",
+       "back": "[[ran → run]]"
+      },
+      {
+       "front": "[[swim]]",
+       "back": "[[swam → swum]]"
+      },
+      {
+       "front": "[[begin]]",
+       "back": "[[began → begun]]"
+      },
+      {
+       "front": "[[know]]",
+       "back": "[[knew → known]]"
+      }
+     ]
+    },
+    {
+     "type": "concept",
+     "kicker": "שימושים",
+     "title": "מתי משתמשים ב-V3?",
+     "points": [
+      "**[[Present Perfect]]** — [[have/has + V3]]: [[I have seen this movie.]] (ראיתי, לא חשוב מתי)",
+      "**[[Past Perfect]]** — [[had + V3]]: [[The movie had started when we arrived.]] (קרה לפני משהו אחר בעבר)",
+      "**[[Passive]]** — [[be + V3]]: [[The window was broken.]] (מתמקדים במה שקרה, לא במי שעשה)",
+      "**כתואר** — [[a broken phone, a written test]]"
+     ]
+    },
+    {
+     "type": "steps",
+     "kicker": "צעד אחר צעד",
+     "title": "בונים משפט ב-Present Perfect",
+     "steps": [
+      {
+       "label": "נושא:",
+       "text": "[[She]]"
+      },
+      {
+       "label": "מילת עזר:",
+       "text": "[[has]] (עם [[he/she/it]]) או [[have]] (עם כל השאר)"
+      },
+      {
+       "label": "V3:",
+       "text": "[[eaten]]"
+      },
+      {
+       "label": "משפט:",
+       "text": "[[She has eaten lunch.]]"
+      },
+      {
+       "label": "שלילה:",
+       "text": "[[She hasn't eaten lunch.]]"
+      },
+      {
+       "label": "שאלה:",
+       "text": "[[Has she eaten lunch?]]"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "kicker": "ההבדל החשוב",
+     "title": "V2 או V3?",
+     "headers": [
+      "V2 — עומד לבד",
+      "V3 — תמיד עם עוזר"
+     ],
+     "rows": [
+      [
+       "[[I saw that movie yesterday.]]",
+       "[[I have seen that movie.]]"
+      ],
+      [
+       "[[She wrote a letter.]]",
+       "[[The letter was written by her.]]"
+      ],
+      [
+       "[[They ate pizza.]]",
+       "[[They had eaten before we came.]]"
+      ]
+     ],
+     "note": "יש זמן מוגדר בעבר ([[yesterday, last week]])? ← V2. יש [[have/has/had]] או [[be]]? ← V3."
+    },
+    {
+     "type": "mcq",
+     "kicker": "תרגול",
+     "question": "[[She has ___ a letter to her friend.]]",
+     "options": [
+      "[[wrote]]",
+      "[[write]]",
+      "[[written]]",
+      "[[writed]]"
+     ],
+     "answer": 2,
+     "explain": "אחרי [[has]] בא V3: [[written]].",
+     "hint": "יש כאן [[has]] — איזו צורה באה אחריו?"
+    },
+    {
+     "type": "mcq",
+     "kicker": "מלכודת!",
+     "question": "[[Yesterday we ___ to the beach.]]",
+     "options": [
+      "[[gone]]",
+      "[[went]]",
+      "[[have gone]]",
+      "[[goed]]"
+     ],
+     "answer": 1,
+     "explain": "[[yesterday]] = זמן מוגדר בעבר, ואין מילת עזר ← V2: [[went]].",
+     "hint": "יש כאן [[have]]? יש מילת זמן מוגדרת?"
+    },
+    {
+     "type": "fill",
+     "kicker": "השלימו",
+     "title": "כתבו את ה-V3 של הפועל שבסוגריים",
+     "items": [
+      {
+       "before": "I have never",
+       "answer": "eaten",
+       "after": "sushi. (eat)"
+      },
+      {
+       "before": "They have",
+       "answer": "bought",
+       "after": "a new car. (buy)"
+      },
+      {
+       "before": "The letter was",
+       "answer": "written",
+       "after": "by Dan. (write)"
+      },
+      {
+       "before": "Has he",
+       "answer": "done",
+       "after": "his homework? (do)"
+      },
+      {
+       "before": "The movie had already",
+       "answer": "begun",
+       "after": "when we arrived. (begin)",
+       "why": "דפוס i → a → u"
+      },
+      {
+       "before": "My phone was",
+       "answer": "made",
+       "after": "in China. (make)"
+      },
+      {
+       "before": "She has",
+       "answer": "swum",
+       "after": "in the sea many times. (swim)",
+       "why": "אחרי has תמיד ה-u"
+      },
+      {
+       "before": "Oh no! I have",
+       "answer": "lost",
+       "after": "my keys! (lose)"
+      }
+     ]
+    },
+    {
+     "type": "mcq",
+     "kicker": "סביל",
+     "question": "[[This song ___ by millions of people.]]",
+     "options": [
+      "[[is love]]",
+      "[[is loved]]",
+      "[[is loving]]",
+      "[[loved is]]"
+     ],
+     "answer": 1,
+     "explain": "סביל = [[be + V3]]: [[is loved]].",
+     "hint": "סביל = [[be]] + איזו צורה?"
+    },
+    {
+     "type": "mcq",
+     "kicker": "מצאו את המשפט הנכון",
+     "question": "איזה משפט נכון?",
+     "options": [
+      "[[I have went home.]]",
+      "[[I have gone home.]]",
+      "[[I have go home.]]",
+      "[[I gone home.]]"
+     ],
+     "answer": 1,
+     "explain": "[[have + V3]] — ה-V3 של [[go]] הוא [[gone]].",
+     "hint": "[[went]] הוא V2 — הוא לא בא אחרי [[have]]."
+    },
+    {
+     "type": "video",
+     "kicker": "להעמקה",
+     "title": "צפייה והאזנה",
+     "links": [
+      {
+       "label": "חיפוש ב-YouTube: irregular verbs past participle",
+       "url": "https://www.youtube.com/results?search_query=irregular+verbs+past+participle+for+kids",
+       "note": "זה קישור לחיפוש, לא לסרטון מסוים. בחרו סרטון מערוץ מוכר כמו BBC Learning English."
+      },
+      {
+       "label": "חיפוש ב-YouTube: present perfect BBC Learning English",
+       "url": "https://www.youtube.com/results?search_query=BBC+Learning+English+present+perfect",
+       "note": "סרטון על השימוש הכי נפוץ ב-V3."
+      }
+     ],
+     "questions": [
+      "אילו פעלים מהשיעור הופיעו בסרטון?",
+      "כתבו 3 משפטים משלכם עם [[have/has + V3]]."
+     ]
+    },
+    {
+     "type": "concept",
+     "kicker": "דף טיפים",
+     "title": "איך לזכור V3",
+     "points": [
+      "למדו לפי **משפחות** (AAA, ABB, ABA, ABC) — לא לפי א״ב",
+      "רואים [[have / has / had]] או [[be]]? ← הפועל אחריו ב-V3",
+      "רואים מילת זמן מוגדרת ([[yesterday, ago, last…]]) בלי עוזר? ← V2",
+      "הרבה V3 נגמרים ב-[[n]]: [[seen, taken, given, written]]",
+      "בדפוס i-a-u, אחרי [[have]] תמיד ה-u: [[drunk, swum, sung]]"
+     ],
+     "note": "5 דקות כרטיסיות ביום עדיפות על שעה אחת לפני המבחן."
+    },
+    {
+     "type": "mistakes",
+     "title": "טעויות שכדאי להכיר",
+     "items": [
+      {
+       "wrong": "I have went home.",
+       "right": "I have gone home.",
+       "why": "אחרי [[have]] בא V3 ([[gone]]), לא V2 ([[went]])."
+      },
+      {
+       "wrong": "She has wrote a letter.",
+       "right": "She has written a letter.",
+       "why": "[[write → wrote → written]]"
+      },
+      {
+       "wrong": "I have swam in the sea.",
+       "right": "I have swum in the sea.",
+       "why": "i-a-u: [[swim → swam → swum]]"
+      },
+      {
+       "wrong": "The window was broke.",
+       "right": "The window was broken.",
+       "why": "סביל = [[be + V3]]"
+      },
+      {
+       "wrong": "I seen that movie.",
+       "right": "I saw that movie. / I have seen that movie.",
+       "why": "V3 לא עומד לבד — צריך [[have]]."
+      },
+      {
+       "wrong": "Yesterday I have eaten pizza.",
+       "right": "Yesterday I ate pizza.",
+       "why": "[[yesterday]] = זמן מוגדר ← Past Simple."
+      },
+      {
+       "wrong": "He has came late.",
+       "right": "He has come late.",
+       "why": "ABA: [[come → came → come]]"
+      },
+      {
+       "wrong": "I have studyed.",
+       "right": "I have studied.",
+       "why": "עיצור + y ← ied"
+      }
+     ]
+    },
+    {
+     "type": "summary",
+     "title": "מה למדנו",
+     "points": [
+      "לכל פועל 3 צורות: V1 · V2 · V3",
+      "פעלים רגילים: V3 = V2 = +ed (עם כללי כתיב)",
+      "פעלים לא רגילים: 4 משפחות — AAA, ABB, ABA, ABC",
+      "V3 תמיד עם עוזר: [[have/has/had]] (Perfect) או [[be]] (סביל)",
+      "זמן מוגדר בעבר בלי עוזר ← V2, לא V3"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "simple-tenses",
+   "title": "זמני Simple",
+   "slides": [
+    {
+     "type": "title",
+     "kicker": "אנגלית · דקדוק",
+     "title": "Simple",
+     "subtitle": "[[Present Simple · Past Simple · Future Simple]] — שלושת הזמנים הבסיסיים"
+    },
+    {
+     "type": "table",
+     "kicker": "מבט על",
+     "title": "שלושת זמני ה-Simple",
+     "headers": [
+      "זמן",
+      "חיוב",
+      "שלילה",
+      "שאלה",
+      "מילות זמן"
+     ],
+     "rows": [
+      [
+       "[[Present Simple]]",
+       "[[I play / She plays]]",
+       "[[I don't play / She doesn't play]]",
+       "[[Do you play? / Does she play?]]",
+       "[[every day, usually, always, never]]"
+      ],
+      [
+       "[[Past Simple]]",
+       "[[I played / I went]]",
+       "[[I didn't play]]",
+       "[[Did you play?]]",
+       "[[yesterday, last week, ago, in 2020]]"
+      ],
+      [
+       "[[Future Simple]]",
+       "[[I will play]]",
+       "[[I won't play]]",
+       "[[Will you play?]]",
+       "[[tomorrow, next week, soon]]"
+      ]
+     ],
+     "note": "בשלילה ובשאלה, מילת העזר ([[do/does/did/will]]) לוקחת את הזמן — והפועל חוזר ל-V1."
+    },
+    {
+     "type": "concept",
+     "kicker": "Present Simple",
+     "title": "הרגלים, עובדות ולוחות זמנים",
+     "points": [
+      "הרגל: [[I play football every Monday.]]",
+      "עובדה: [[Water boils at 100°C.]]",
+      "לוח זמנים: [[The bus leaves at 8.]]",
+      "עם [[he / she / it]] מוסיפים **s**: [[she plays]], [[watch → watches]], [[study → studies]], [[go → goes]], [[have → has]]"
+     ],
+     "note": "[[He, she, it — s חייב להיות!]]"
+    },
+    {
+     "type": "mcq",
+     "kicker": "בדיקה מהירה",
+     "question": "[[She ___ to school by bus every day.]]",
+     "options": [
+      "[[go]]",
+      "[[goes]]",
+      "[[going]]",
+      "[[is go]]"
+     ],
+     "answer": 1,
+     "explain": "[[she]] + הרגל ← [[goes]].",
+     "hint": "מי הנושא? מה קורה לפועל עם [[she]]?"
+    },
+    {
+     "type": "concept",
+     "kicker": "Past Simple",
+     "title": "פעולה שהסתיימה בזמן מוגדר בעבר",
+     "points": [
+      "פועל רגיל: [[+ed]] — [[visit → visited]]",
+      "פועל לא רגיל: V2 — [[go → went]], [[see → saw]], [[buy → bought]]",
+      "שלילה ושאלה עם [[did]] — והפועל חוזר ל-V1: [[I didn't go]], [[Did you see?]]"
+     ],
+     "note": "[[did]] כבר אומר \"עבר\" — אז הפועל אחריו בבסיס."
+    },
+    {
+     "type": "mcq",
+     "kicker": "בדיקה מהירה",
+     "question": "[[Did you ___ the movie yesterday?]]",
+     "options": [
+      "[[saw]]",
+      "[[see]]",
+      "[[seen]]",
+      "[[sees]]"
+     ],
+     "answer": 1,
+     "explain": "אחרי [[did]] ← V1: [[see]].",
+     "hint": "מה מילת העזר כאן? מה קורה לפועל אחריה?"
+    },
+    {
+     "type": "concept",
+     "kicker": "Future Simple",
+     "title": "will + V1",
+     "points": [
+      "תחזית: [[I think it will be hot tomorrow.]]",
+      "הבטחה: [[I will call you tonight.]]",
+      "החלטה של הרגע: [[I'm thirsty — I will get some water.]]",
+      "שלילה: [[won't = will not]]"
+     ],
+     "note": "לתוכנית שכבר החלטתם עליה משתמשים לרוב ב-[[going to]]: [[I'm going to visit Grandma on Friday.]]"
+    },
+    {
+     "type": "steps",
+     "kicker": "צעד אחר צעד",
+     "title": "הופכים משפט לשלילה ולשאלה",
+     "steps": [
+      {
+       "label": "משפט:",
+       "text": "[[She likes pizza.]]"
+      },
+      {
+       "label": "מילת עזר:",
+       "text": "[[she]] בהווה ← [[does]]"
+      },
+      {
+       "label": "שלילה:",
+       "text": "[[She doesn't like pizza.]] — ה-s עבר ל-[[does]]"
+      },
+      {
+       "label": "שאלה:",
+       "text": "[[Does she like pizza?]]"
+      },
+      {
+       "label": "בעבר:",
+       "text": "[[She liked pizza.]] ← [[She didn't like pizza.]] ← [[Did she like pizza?]]"
+      }
+     ]
+    },
+    {
+     "type": "concept",
+     "kicker": "דף טיפים",
+     "title": "איך בוחרים את הזמן הנכון",
+     "points": [
+      "חפשו **מילת זמן**: [[every / usually]] ← הווה, [[yesterday / ago / last]] ← עבר, [[tomorrow / next]] ← עתיד",
+      "**מילת העזר היא הבוס**: היא לוקחת את הזמן ואת ה-s, והפועל חוזר ל-V1",
+      "[[he / she / it]] בהווה? בדקו שיש s (או [[does]])",
+      "בעבר: אם יש [[did]] — אין V2"
+     ]
+    },
+    {
+     "type": "mistakes",
+     "title": "טעויות נפוצות",
+     "items": [
+      {
+       "wrong": "She don't like pizza.",
+       "right": "She doesn't like pizza.",
+       "why": "[[she]] ← [[does]]"
+      },
+      {
+       "wrong": "He play football.",
+       "right": "He plays football.",
+       "why": "[[he/she/it]] בהווה ← s"
+      },
+      {
+       "wrong": "Does he plays?",
+       "right": "Does he play?",
+       "why": "ה-s כבר ב-[[does]]."
+      },
+      {
+       "wrong": "Did you went?",
+       "right": "Did you go?",
+       "why": "אחרי [[did]] ← V1."
+      },
+      {
+       "wrong": "I didn't saw him.",
+       "right": "I didn't see him.",
+       "why": "אחרי [[didn't]] ← V1."
+      },
+      {
+       "wrong": "Yesterday I go to the park.",
+       "right": "Yesterday I went to the park.",
+       "why": "[[yesterday]] ← Past Simple."
+      },
+      {
+       "wrong": "I will to go.",
+       "right": "I will go.",
+       "why": "אחרי [[will]] בא V1 בלי [[to]]."
+      },
+      {
+       "wrong": "I will going.",
+       "right": "I will go.",
+       "why": "[[will + V1]], לא [[ing]]."
+      }
+     ]
+    },
+    {
+     "type": "match",
+     "kicker": "תרגול",
+     "title": "הוסיפו s ל-he/she/it",
+     "pairs": [
+      [
+       "watch",
+       "watches"
+      ],
+      [
+       "study",
+       "studies"
+      ],
+      [
+       "play",
+       "plays"
+      ],
+      [
+       "go",
+       "goes"
+      ],
+      [
+       "have",
+       "has"
+      ],
+      [
+       "fix",
+       "fixes"
+      ]
+     ]
+    },
+    {
+     "type": "fill",
+     "kicker": "השלימו",
+     "title": "כתבו את הפועל בזמן הנכון",
+     "items": [
+      {
+       "before": "My brother",
+       "answer": "watches",
+       "after": "TV every evening. (watch)"
+      },
+      {
+       "before": "We",
+       "answer": "visited",
+       "after": "Grandma last Saturday. (visit)"
+      },
+      {
+       "before": "I think it",
+       "answer": [
+        "will rain",
+        "'ll rain"
+       ],
+       "after": "tomorrow. (rain)"
+      },
+      {
+       "before": "She",
+       "answer": [
+        "doesn't like",
+        "does not like"
+       ],
+       "after": "pizza. (not / like)"
+      },
+      {
+       "before": "They",
+       "answer": [
+        "didn't go",
+        "did not go"
+       ],
+       "after": "to school yesterday. (not / go)"
+      },
+      {
+       "before": "The sun",
+       "answer": "rises",
+       "after": "in the east. (rise)"
+      },
+      {
+       "before": "I promise I",
+       "answer": "will call",
+       "after": "you tonight. (call)"
+      },
+      {
+       "before": "Columbus",
+       "answer": "sailed",
+       "after": "to America in 1492. (sail)"
+      }
+     ]
+    },
+    {
+     "type": "mcq",
+     "kicker": "תרגול",
+     "question": "[[Wait, I ___ you with that heavy bag!]]",
+     "options": [
+      "[[help]]",
+      "[[helped]]",
+      "[[will help]]",
+      "[[helps]]"
+     ],
+     "answer": 2,
+     "explain": "החלטה של הרגע ← [[will help]].",
+     "hint": "מתי הוא מחליט לעזור?"
+    },
+    {
+     "type": "mcq",
+     "kicker": "מצאו את המשפט הנכון",
+     "question": "איזה משפט נכון?",
+     "options": [
+      "[[He didn't went home.]]",
+      "[[He didn't go home.]]",
+      "[[He not went home.]]",
+      "[[He don't went home.]]"
+     ],
+     "answer": 1,
+     "explain": "[[didn't + V1]].",
+     "hint": "מה בא אחרי [[didn't]]?"
+    },
+    {
+     "type": "flashcards",
+     "title": "חזרה מהירה",
+     "cards": [
+      {
+       "front": "Present Simple ✓",
+       "back": "[[I play / She plays]]"
+      },
+      {
+       "front": "Present Simple ✗",
+       "back": "[[I don't play / She doesn't play]]"
+      },
+      {
+       "front": "Present Simple ?",
+       "back": "[[Do you play? / Does she play?]]"
+      },
+      {
+       "front": "Past Simple ✓",
+       "back": "[[I played / I went]]"
+      },
+      {
+       "front": "Past Simple ✗",
+       "back": "[[I didn't play]]"
+      },
+      {
+       "front": "Past Simple ?",
+       "back": "[[Did you play?]]"
+      },
+      {
+       "front": "Future Simple ✓",
+       "back": "[[I will play]]"
+      },
+      {
+       "front": "Future Simple ✗",
+       "back": "[[I won't play]]"
+      },
+      {
+       "front": "Future Simple ?",
+       "back": "[[Will you play?]]"
+      }
+     ]
+    },
+    {
+     "type": "summary",
+     "title": "מה למדנו",
+     "points": [
+      "[[Present Simple]] — הרגלים ועובדות; [[he/she/it]] + s",
+      "[[Past Simple]] — עבר מוגדר; +ed או V2",
+      "[[Future Simple]] — [[will + V1]]",
+      "בשלילה ובשאלה: [[do/does/did/will]] + V1",
+      "מילות הזמן עוזרות לבחור את הזמן"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "conditionals",
+   "title": "Conditionals 0 · 1 · 2",
+   "slides": [
+    {
+     "type": "title",
+     "kicker": "אנגלית · דקדוק",
+     "title": "[[If…]]",
+     "subtitle": "משפטי תנאי — [[Zero, First, Second Conditional]]"
+    },
+    {
+     "type": "table",
+     "kicker": "מבט על",
+     "title": "3 סוגי משפטי תנאי",
+     "headers": [
+      "סוג",
+      "חלק ה-if",
+      "החלק השני",
+      "מתי",
+      "דוגמה"
+     ],
+     "rows": [
+      [
+       "0",
+       "[[If + Present Simple]]",
+       "[[Present Simple]]",
+       "עובדה — תמיד נכון",
+       "[[If you heat ice, it melts.]]"
+      ],
+      [
+       "1",
+       "[[If + Present Simple]]",
+       "[[will + V1]]",
+       "אפשרי ואמיתי בעתיד",
+       "[[If it rains, we will stay home.]]"
+      ],
+      [
+       "2",
+       "[[If + Past Simple]]",
+       "[[would + V1]]",
+       "דמיוני / לא סביר",
+       "[[If I had a million dollars, I would travel the world.]]"
+      ]
+     ]
+    },
+    {
+     "type": "concept",
+     "kicker": "Zero Conditional",
+     "title": "עובדות שתמיד נכונות",
+     "body": "[[If + Present, Present]]",
+     "points": [
+      "[[If you heat water to 100°C, it boils.]]",
+      "[[If plants don't get water, they die.]]"
+     ],
+     "note": "טריק: אם אפשר להחליף את [[if]] ב-[[when]] והמשמעות לא משתנה — זה כנראה סוג 0."
+    },
+    {
+     "type": "concept",
+     "kicker": "First Conditional",
+     "title": "מצב אמיתי שיכול לקרות",
+     "body": "[[If + Present, will + V1]]",
+     "points": [
+      "[[If you study, you will pass the test.]]",
+      "[[If it rains tomorrow, we will cancel the trip.]]"
+     ],
+     "note": "אף פעם לא [[will]] בחלק של ה-[[if]]!"
+    },
+    {
+     "type": "concept",
+     "kicker": "Second Conditional",
+     "title": "מצב דמיוני או לא סביר",
+     "body": "[[If + Past Simple, would + V1]]",
+     "points": [
+      "[[If I were a bird, I would fly.]]",
+      "[[If I had more time, I would learn guitar.]]",
+      "הצורה בעבר, אבל המשמעות **לא** עבר — היא \"מה היה קורה אילו…\""
+     ],
+     "note": "[[If I were you, …]] — עם [[be]] משתמשים ב-[[were]] לכל הגופים (בשפה יומיומית שומעים גם [[was]])."
+    },
+    {
+     "type": "steps",
+     "kicker": "פיסוק",
+     "title": "מתי שמים פסיק?",
+     "steps": [
+      {
+       "label": "if בהתחלה ← פסיק:",
+       "text": "[[If it rains, we will stay home.]]"
+      },
+      {
+       "label": "if באמצע ← בלי פסיק:",
+       "text": "[[We will stay home if it rains.]]"
+      },
+      {
+       "label": "המשמעות:",
+       "text": "זהה בשני המקרים!"
+      }
+     ]
+    },
+    {
+     "type": "mcq",
+     "kicker": "סוג 0",
+     "question": "[[If you mix red and blue, you ___ purple.]]",
+     "options": [
+      "[[get]]",
+      "[[got]]",
+      "[[would get]]",
+      "[[getting]]"
+     ],
+     "answer": 0,
+     "explain": "עובדה ← [[Present, Present]].",
+     "hint": "זה תמיד נכון או דמיוני?"
+    },
+    {
+     "type": "mcq",
+     "kicker": "סוג 1",
+     "question": "[[If it ___ tomorrow, we will cancel the trip.]]",
+     "options": [
+      "[[will rain]]",
+      "[[rains]]",
+      "[[rained]]",
+      "[[raining]]"
+     ],
+     "answer": 1,
+     "explain": "בחלק של ה-[[if]] ← [[Present Simple]].",
+     "hint": "מה אסור לשים בחלק של ה-[[if]]?"
+    },
+    {
+     "type": "mcq",
+     "kicker": "סוג 2",
+     "question": "[[If I ___ a bird, I would fly to school.]]",
+     "options": [
+      "[[am]]",
+      "[[were]]",
+      "[[will be]]",
+      "[[be]]"
+     ],
+     "answer": 1,
+     "explain": "דמיוני ← [[If + Past]]: [[were]].",
+     "hint": "יש [[would]] — אז איזה זמן בחלק של ה-[[if]]?"
+    },
+    {
+     "type": "concept",
+     "kicker": "דף טיפים",
+     "title": "איך בוחרים סוג",
+     "points": [
+      "תמיד נכון / חוק טבע? ← **0**",
+      "יכול באמת לקרות? ← **1** ([[will]])",
+      "דמיוני, לא סביר או לא אמיתי עכשיו? ← **2** ([[would]])",
+      "[[will]] ו-[[would]] — רק בחלק **בלי** ה-[[if]]",
+      "[[If I were you]] — הדרך הקלאסית לתת עצה"
+     ]
+    },
+    {
+     "type": "mistakes",
+     "title": "טעויות נפוצות",
+     "items": [
+      {
+       "wrong": "If it will rain, we will stay home.",
+       "right": "If it rains, we will stay home.",
+       "why": "אין [[will]] בחלק של ה-[[if]]."
+      },
+      {
+       "wrong": "If I would have money, I would buy it.",
+       "right": "If I had money, I would buy it.",
+       "why": "אין [[would]] בחלק של ה-[[if]]."
+      },
+      {
+       "wrong": "If I had a car, I will drive to Eilat.",
+       "right": "If I had a car, I would drive to Eilat.",
+       "why": "סוג 2: [[had]] ← [[would]]"
+      },
+      {
+       "wrong": "If I win, I would buy a bike.",
+       "right": "If I win, I will buy a bike.",
+       "why": "סוג 1: [[win]] ← [[will]]"
+      },
+      {
+       "wrong": "If I am you, I would apologize.",
+       "right": "If I were you, I would apologize.",
+       "why": "מצב דמיוני ← [[were]]"
+      },
+      {
+       "wrong": "We will stay home, if it rains.",
+       "right": "We will stay home if it rains.",
+       "why": "[[if]] באמצע ← בלי פסיק"
+      }
+     ]
+    },
+    {
+     "type": "match",
+     "kicker": "תרגול",
+     "title": "חברו את שני החלקים",
+     "pairs": [
+      [
+       "If you heat ice,",
+       "it melts."
+      ],
+      [
+       "If it rains tomorrow,",
+       "we will stay home."
+      ],
+      [
+       "If I were taller,",
+       "I would play basketball."
+      ],
+      [
+       "If you don't water plants,",
+       "they die."
+      ],
+      [
+       "If you study hard,",
+       "you will pass the test."
+      ],
+      [
+       "If I had wings,",
+       "I would fly to school."
+      ]
+     ]
+    },
+    {
+     "type": "fill",
+     "kicker": "השלימו",
+     "title": "כתבו את הפועל בצורה הנכונה",
+     "items": [
+      {
+       "before": "If you",
+       "answer": "freeze",
+       "after": "water, it turns into ice. (freeze)"
+      },
+      {
+       "before": "If she",
+       "answer": "studies",
+       "after": ", she will pass. (study)"
+      },
+      {
+       "before": "If I",
+       "answer": "had",
+       "after": "a dog, I would walk it every day. (have)"
+      },
+      {
+       "before": "If we hurry, we",
+       "answer": [
+        "will catch",
+        "'ll catch"
+       ],
+       "after": "the bus. (catch)"
+      },
+      {
+       "before": "If I won the lottery, I",
+       "answer": [
+        "would buy",
+        "'d buy"
+       ],
+       "after": "a house. (buy)"
+      },
+      {
+       "before": "If you press this button, the machine",
+       "answer": "stops",
+       "after": ". (stop)"
+      },
+      {
+       "before": "If he",
+       "answer": [
+        "doesn't come",
+        "does not come"
+       ],
+       "after": ", we will start without him. (not / come)"
+      },
+      {
+       "before": "If I",
+       "answer": [
+        "were",
+        "was"
+       ],
+       "after": "you, I would say sorry. (be)",
+       "why": "[[were]] היא הצורה המומלצת."
+      }
+     ]
+    },
+    {
+     "type": "mcq",
+     "kicker": "זהו את הסוג",
+     "question": "[[If I were the principal, I would cancel homework.]]",
+     "options": [
+      "סוג 0",
+      "סוג 1",
+      "סוג 2"
+     ],
+     "answer": 2,
+     "explain": "[[were … would]] ← דמיוני ← סוג 2.",
+     "hint": "חפשו [[will]] או [[would]]."
+    },
+    {
+     "type": "flashcards",
+     "title": "חזרה מהירה",
+     "cards": [
+      {
+       "front": "Zero Conditional",
+       "back": "[[If + Present, Present]] — עובדות"
+      },
+      {
+       "front": "First Conditional",
+       "back": "[[If + Present, will + V1]] — אפשרי"
+      },
+      {
+       "front": "Second Conditional",
+       "back": "[[If + Past, would + V1]] — דמיוני"
+      },
+      {
+       "front": "[[If you heat ice, …]]",
+       "back": "[[it melts.]] (0)"
+      },
+      {
+       "front": "[[If it rains, …]]",
+       "back": "[[we will stay home.]] (1)"
+      },
+      {
+       "front": "[[If I were you, …]]",
+       "back": "[[I would apologize.]] (2)"
+      }
+     ]
+    },
+    {
+     "type": "summary",
+     "title": "מה למדנו",
+     "points": [
+      "0 — [[If + Present, Present]] — עובדות",
+      "1 — [[If + Present, will + V1]] — אפשרי",
+      "2 — [[If + Past, would + V1]] — דמיוני",
+      "אין [[will]]/[[would]] בחלק של ה-[[if]]",
+      "[[if]] בהתחלה ← פסיק"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "argumentative-essay",
+   "title": "כתיבה טיעונית",
+   "slides": [
+    {
+     "type": "title",
+     "kicker": "אנגלית · כתיבה",
+     "title": "Argumentative Essay",
+     "subtitle": "איך כותבים חיבור טיעוני שמשכנע"
+    },
+    {
+     "type": "concept",
+     "kicker": "מה זה",
+     "title": "חיבור טיעוני = לשכנע",
+     "points": [
+      "בוחרים **צד אחד** ואומרים אותו בבירור",
+      "מביאים **סיבות** ו**דוגמאות**",
+      "מתייחסים ל**צד השני** ומסבירים למה הוא פחות משכנע",
+      "מסיימים בחיזוק הדעה"
+     ],
+     "note": "השופט שלכם הוא הקורא: כל משפט צריך לעזור לשכנע אותו."
+    },
+    {
+     "type": "table",
+     "kicker": "המבנה",
+     "title": "5 פסקאות",
+     "headers": [
+      "פסקה",
+      "מה כותבים",
+      "ביטויים שימושיים"
+     ],
+     "rows": [
+      [
+       "מבוא",
+       "פתיח מעניין + רקע + **טענה מרכזית** (thesis)",
+       "[[Nowadays, … / In my opinion, … / I strongly believe that …]]"
+      ],
+      [
+       "גוף 1",
+       "טיעון ראשון + הסבר + דוגמה",
+       "[[Firstly, … / For example, …]]"
+      ],
+      [
+       "גוף 2",
+       "טיעון שני + הסבר + דוגמה",
+       "[[Secondly, … / In addition, … / Moreover, …]]"
+      ],
+      [
+       "טיעון נגדי",
+       "הצד השני + למה הוא חלש יותר",
+       "[[Some people argue that … However, …]]"
+      ],
+      [
+       "סיכום",
+       "הטענה במילים חדשות + סיכום + מחשבה אחרונה",
+       "[[In conclusion, … / To sum up, …]]"
+      ]
+     ],
+     "note": "בסיכום לא מביאים טיעון חדש."
+    },
+    {
+     "type": "concept",
+     "kicker": "Thesis statement",
+     "title": "הטענה המרכזית — משפט אחד ברור",
+     "body": "[[I believe schools should start later because students would sleep better and focus more in class.]]",
+     "points": [
+      "אומרת **מה** אתם חושבים",
+      "מרמזת **למה** (הסיבות שיבואו בגוף)",
+      "מופיעה בסוף המבוא"
+     ]
+    },
+    {
+     "type": "mcq",
+     "kicker": "בדיקה",
+     "question": "איזה משפט הוא ה-thesis הכי טוב?",
+     "options": [
+      "[[School is interesting.]]",
+      "[[In this essay I will write about school.]]",
+      "[[I believe schools should start later because students need more sleep and would focus better.]]",
+      "[[Some schools start at 8 o'clock.]]"
+     ],
+     "answer": 2,
+     "explain": "יש עמדה ברורה וגם סיבות.",
+     "hint": "חפשו משפט עם דעה וגם סיבה."
+    },
+    {
+     "type": "steps",
+     "kicker": "PEEL",
+     "title": "בונים פסקת גוף",
+     "steps": [
+      {
+       "label": "P — Point:",
+       "text": "[[Firstly, starting school later would help students sleep more.]]"
+      },
+      {
+       "label": "E — Explain:",
+       "text": "[[Teenagers' body clocks make it hard for them to fall asleep early.]]"
+      },
+      {
+       "label": "E — Example:",
+       "text": "[[For example, a student who goes to bed at 11 p.m. and wakes up at 6:30 a.m. sleeps less than eight hours.]]"
+      },
+      {
+       "label": "L — Link:",
+       "text": "[[Therefore, a later start would make students more alert in class.]]"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "kicker": "מילות קישור",
+     "title": "מחברים רעיונות",
+     "headers": [
+      "תפקיד",
+      "מילים"
+     ],
+     "rows": [
+      [
+       "להוסיף",
+       "[[In addition, Moreover, Furthermore, Also]]"
+      ],
+      [
+       "לנגד",
+       "[[However, On the other hand, Although]]"
+      ],
+      [
+       "דוגמה",
+       "[[For example, For instance, such as]]"
+      ],
+      [
+       "תוצאה",
+       "[[Therefore, As a result, So]]"
+      ],
+      [
+       "דעה",
+       "[[In my opinion, I believe, From my point of view]]"
+      ],
+      [
+       "סיום",
+       "[[In conclusion, To sum up, All in all]]"
+      ]
+     ]
+    },
+    {
+     "type": "concept",
+     "kicker": "דוגמה",
+     "title": "מבוא וסיכום לדוגמה",
+     "points": [
+      "**מבוא:** [[Many students arrive at school tired. Most schools start early in the morning. I believe schools should start later because students would sleep better and focus more in class.]]",
+      "**סיכום:** [[In conclusion, a later start time would give students more sleep and help them learn. Although it may be harder for some parents, the benefits for students are greater. Schools should make this change.]]"
+     ]
+    },
+    {
+     "type": "concept",
+     "kicker": "דף טיפים",
+     "title": "לפני ותוך כדי כתיבה",
+     "points": [
+      "**5 דקות תכנון**: thesis + 2 טיעונים + טיעון נגדי",
+      "רעיון מרכזי אחד בכל פסקה, וכל פסקת גוף לפי PEEL",
+      "השתמשו במילים מהשאלה בתוך ה-thesis",
+      "שפה רשמית: [[do not]] במקום [[don't]], [[children]] במקום [[kids]]",
+      "בסוף: בדקו זמנים, [[s]] ב-[[he/she/it]], פסיקים ומספר מילים"
+     ]
+    },
+    {
+     "type": "mistakes",
+     "title": "טעויות נפוצות",
+     "items": [
+      {
+       "wrong": "School is good and bad.",
+       "right": "I believe homework should be limited because…",
+       "why": "צריך עמדה ברורה."
+      },
+      {
+       "wrong": "In my opinion I think that I believe…",
+       "right": "In my opinion, …",
+       "why": "ביטוי דעה אחד מספיק."
+      },
+      {
+       "wrong": "Kids are gonna love it.",
+       "right": "Children are going to enjoy it.",
+       "why": "שפה רשמית, בלי סלנג."
+      },
+      {
+       "wrong": "Because it is healthy.",
+       "right": "This is important because it is healthy.",
+       "why": "משפט שמתחיל ב-[[Because]] צריך חלק ראשי."
+      },
+      {
+       "wrong": "In the other hand, …",
+       "right": "On the other hand, …",
+       "why": "הביטוי הוא [[On the other hand]]."
+      },
+      {
+       "wrong": "In conclusion, another reason is…",
+       "right": "In conclusion, (restate your opinion)…",
+       "why": "אין טיעון חדש בסיכום."
+      }
+     ]
+    },
+    {
+     "type": "match",
+     "kicker": "תרגול",
+     "title": "חברו מילת קישור לתפקיד שלה",
+     "pairs": [
+      [
+       "However",
+       "contrast"
+      ],
+      [
+       "For example",
+       "example"
+      ],
+      [
+       "Moreover",
+       "adding"
+      ],
+      [
+       "Therefore",
+       "result"
+      ],
+      [
+       "In conclusion",
+       "ending"
+      ],
+      [
+       "In my opinion",
+       "opinion"
+      ]
+     ]
+    },
+    {
+     "type": "fill",
+     "kicker": "השלימו",
+     "title": "הוסיפו מילת קישור מתאימה",
+     "items": [
+      {
+       "before": "Some people think phones are dangerous.",
+       "answer": [
+        "However",
+        "On the other hand"
+       ],
+       "after": ", they can be very useful."
+      },
+      {
+       "before": "Sport is healthy.",
+       "answer": [
+        "Moreover",
+        "In addition",
+        "Furthermore",
+        "Also"
+       ],
+       "after": ", it is fun."
+      },
+      {
+       "before": "Many fruits are healthy,",
+       "answer": [
+        "such as",
+        "for example",
+        "like"
+       ],
+       "after": "apples and bananas."
+      },
+      {
+       "before": "The students were tired.",
+       "answer": [
+        "As a result",
+        "Therefore"
+       ],
+       "after": ", they could not focus."
+      },
+      {
+       "before": "",
+       "answer": [
+        "In conclusion",
+        "To sum up",
+        "All in all"
+       ],
+       "after": ", schools should start later."
+      }
+     ]
+    },
+    {
+     "type": "mcq",
+     "kicker": "מבנה",
+     "question": "איפה כותבים את הטיעון הנגדי?",
+     "options": [
+      "בפתיח, לפני הדעה שלי",
+      "בפסקה לפני הסיכום",
+      "בסיכום",
+      "לא כותבים אותו"
+     ],
+     "answer": 1,
+     "explain": "אחרי הטיעונים שלכם ולפני הסיכום — כך מסיימים בצד שלכם.",
+     "hint": "באיזה צד אתם רוצים לסיים?"
+    },
+    {
+     "type": "flashcards",
+     "title": "ביטויים שכדאי לזכור",
+     "cards": [
+      {
+       "front": "להביע דעה",
+       "back": "[[In my opinion, / I strongly believe that]]"
+      },
+      {
+       "front": "להוסיף טיעון",
+       "back": "[[Moreover, / In addition, / Furthermore,]]"
+      },
+      {
+       "front": "לתת דוגמה",
+       "back": "[[For example, / For instance, / such as]]"
+      },
+      {
+       "front": "להציג את הצד השני",
+       "back": "[[Some people argue that …]]"
+      },
+      {
+       "front": "להפריך",
+       "back": "[[However, … / On the other hand, …]]"
+      },
+      {
+       "front": "תוצאה",
+       "back": "[[Therefore, / As a result,]]"
+      },
+      {
+       "front": "לסכם",
+       "back": "[[In conclusion, / To sum up,]]"
+      },
+      {
+       "front": "PEEL",
+       "back": "[[Point · Explain · Example · Link]]"
+      }
+     ]
+    },
+    {
+     "type": "video",
+     "title": "להעמקה",
+     "links": [
+      {
+       "label": "חיפוש ב-YouTube: how to write an argumentative essay",
+       "url": "https://www.youtube.com/results?search_query=how+to+write+an+argumentative+essay+for+students",
+       "note": "זה קישור לחיפוש, לא לסרטון מסוים."
+      }
+     ],
+     "questions": [
+      "כתבו thesis לנושא: [[Should students wear school uniforms?]]",
+      "כתבו פסקת גוף אחת לפי PEEL."
+     ]
+    },
+    {
+     "type": "summary",
+     "title": "מה למדנו",
+     "points": [
+      "מבוא ← 2 פסקאות גוף ← טיעון נגדי ← סיכום",
+      "thesis: עמדה ברורה + סיבות",
+      "כל פסקת גוף לפי PEEL",
+      "מילות קישור מחברות בין רעיונות",
+      "שפה רשמית ובלי טיעון חדש בסיכום"
+     ]
+    }
+   ]
+  }
+ ]
+}

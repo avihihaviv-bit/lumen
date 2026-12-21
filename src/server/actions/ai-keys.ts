@@ -46,7 +46,7 @@ export const testMyKey = authedAction(z.object({ provider }), async ({ provider 
   if (!key) throw new UserFacingError("לא נשמר מפתח לספק הזה");
   const p = buildProviders().find((c) => c.adapter.id === provider);
   if (!p) throw new UserFacingError("ספק לא מוכר");
-  const single = new AIRouter({ providers: () => [{ ...p, keys: [key], dailyLimitPerKey: 0 }], pool: router.pool, sink: dbSink, limits: { maxAttempts: 3 } });
+  const single = new AIRouter({ providers: () => [{ ...p, keys: [key], dailyLimitPerKey: 0 }], pool: router.pool, sink: dbSink, limits: { maxAttempts: 6 } });
   router.pool.reset(); // a fresh test shouldn't be blocked by an earlier cool-down
   const t0 = Date.now();
   try {
@@ -59,6 +59,8 @@ export const testMyKey = authedAction(z.object({ provider }), async ({ provider 
       rate_limited: "המפתח תקין אבל הגיע למגבלת קצב או מכסה. נסו שוב מאוחר יותר.",
       unavailable: "הספק לא זמין כרגע. נסו שוב בעוד רגע.",
     };
-    return { ok: false, message: msg[code] ?? (e instanceof Error ? e.message.slice(0, 160) : "הבדיקה נכשלה") };
+    // The provider's own error (never contains the key) helps tell a retired model from an outage.
+    const detail = e instanceof Error ? (e.message.split("last: ")[1] ?? e.message).replace(/\s+/g, " ").slice(0, 200) : "";
+    return { ok: false, message: msg[code] ? `${msg[code]}${detail ? ` (${detail})` : ""}` : detail || "הבדיקה נכשלה" };
   }
 });

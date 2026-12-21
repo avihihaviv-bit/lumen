@@ -51,6 +51,8 @@ export interface ProviderAdapter {
   complete(ctx: CallContext, opts: CompleteOptions): Promise<{ text: string; usage: Usage }>;
   stream(ctx: CallContext, opts: CompleteOptions, onText: (d: string) => void): Promise<{ text: string; usage: Usage }>;
   structured<T>(ctx: CallContext, opts: StructuredOpts<T>): Promise<{ data: T; usage: Usage }>;
+  /** Models this key can use right now (used when every configured model is gone). */
+  listModels?(apiKey: string): Promise<string[]>;
   research?(ctx: CallContext, opts: ResearchOpts): Promise<{ text: string; sources: ResearchSource[]; searches: number; searchAvailable?: boolean; usage: Usage }>;
 }
 

@@ -310,3 +310,30 @@ describe("error classification", () => {
     expect(backoffDelay(3, 400, 8000, () => 0)).toBe(0);
   });
 });
+
+describe("retired models", () => {
+  it("asks the provider for its live models when every configured model is gone, then remembers the one that works", async () => {
+    const calls: Call[] = [];
+    const a = fake("gemini-test", ["model_unavailable", "ok", "ok"], calls);
+    a.models = { small: ["old-model"], medium: ["old-model"], large: ["old-model"] };
+    let listed = 0;
+    a.listModels = async () => {
+      listed++;
+      return ["text-embedding-9", "new-chat-model"];
+    };
+    const r = new AIRouter({ providers: () => [cfg(a)], pool: new KeyPool(), sleep: async () => {} });
+    expect((await r.complete(opts)).text).toBe("gemini-test:new-chat-model");
+    expect(calls.map((c) => c.model)).toEqual(["old-model", "new-chat-model"]);
+    expect(listed).toBe(1);
+    await r.complete(opts);
+    expect(calls.at(-1)!.model).toBe("new-chat-model"); // tried first now, no second listing
+    expect(listed).toBe(1);
+  });
+
+  it("picks current Gemini chat models and skips non-chat ones", async () => {
+    const { pickModels } = await import("@/server/ai/router/discover");
+    const live = ["embedding-001", "gemini-2.0-flash", "gemini-3.0-flash", "gemini-3.0-pro", "gemini-3.0-flash-preview-tts", "imagen-4"];
+    expect(pickModels("gemini", live, "medium", [])[0]).toBe("gemini-3.0-flash");
+    expect(pickModels("gemini", live, "large", [])[0]).toBe("gemini-3.0-pro");
+  });
+});

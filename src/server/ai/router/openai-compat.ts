@@ -72,6 +72,11 @@ export function openAICompatAdapter(cfg: {
     label: cfg.label,
     capabilities: cfg.capabilities,
     models: cfg.models,
+    async listModels(apiKey) {
+      const res = await request(f, `${cfg.baseUrl}/models`, { headers: headers(apiKey) }, 20_000);
+      const j = (await res.json()) as { data?: { id: string; active?: boolean }[] };
+      return (j.data ?? []).filter((m) => m.active !== false).map((m) => m.id);
+    },
     complete: (ctx, opts) => complete(ctx, opts),
     async stream(ctx, opts, onText) {
       const res = await request(

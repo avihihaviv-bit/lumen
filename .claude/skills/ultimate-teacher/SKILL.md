@@ -64,3 +64,10 @@ Inline markup in any text: `**bold**`, `==highlight==`, `[[English text]]` (show
 - **Exam prep** (student names a test): list the material → split into lessons → one deck per major topic → a final `mcq`/`fill`-heavy exam deck mixing all topics → after the student reports results, a targeted review deck on the mistakes. Read `references/exam-prep.md`.
 - **Flashcards only / quiz only:** a short deck with just `title` + `flashcards` or practice slides + `summary`.
 - **Explain one question:** answer in chat with steps; offer a deck only if the topic needs more.
+
+## Deck features (built into the template, nothing to add in the JSON)
+- Header buttons: slide list (☰), background music (🎵, off by default, generated with Web Audio, no files), sound effects (🔔), full screen (⛶), live score.
+- Tap any `[[English]]` text to hear it read aloud (speechSynthesis, en-US) where the browser supports it.
+- Confetti and sounds on correct answers; "continue where you stopped" on the title slide; a level ring on the summary slide.
+- When the deck is embedded in Lumen it posts `{type:"lumen-lesson", id, ok, total, finished}` to the parent page (same origin only), which saves the real result as the student's level. `ok/total` count only what the student actually answered.
+- After editing the template or `examples/english-lessons.json`, run `scripts/build-lessons.sh` in the app repo to copy them into the app.

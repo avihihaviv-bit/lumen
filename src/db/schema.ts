@@ -316,6 +316,9 @@ export type MaterialData = {
     uncertain?: string[];
   };
   conversationId?: string;
+  /** An interactive lesson deck (ultimate-teacher format) and the level it was requested at. */
+  deck?: { id: string; title: string; slides: { type: string; [k: string]: unknown }[] };
+  deckLevel?: string;
 };
 
 export const materials = pgTable(

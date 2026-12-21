@@ -1,0 +1,13 @@
+import english from "./english.json";
+import type { Lesson } from "./types";
+
+export const BUILTIN_LESSONS = (english as { lessons: Lesson[] }).lessons;
+export const builtinLesson = (id: string) => BUILTIN_LESSONS.find((l) => l.id === id) ?? null;
+
+/** Lesson cards on the English page; titles match the seeded English topics. */
+export const ENGLISH_LESSONS = [
+  { id: "english-v3", title: "V3 · הצורה השלישית", desc: "Past Participle, פעלים לא רגילים לפי משפחות" },
+  { id: "simple-tenses", title: "זמני Simple", desc: "Present · Past · Future Simple" },
+  { id: "conditionals", title: "Conditionals 0 · 1 · 2", desc: "משפטי תנאי: מתי ואיך" },
+  { id: "argumentative-essay", title: "כתיבה טיעונית", desc: "מבנה, thesis, PEEL ומילות קישור" },
+];

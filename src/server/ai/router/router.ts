@@ -3,6 +3,7 @@ import type { AIProvider, CompleteOptions, ResearchResult, Usage } from "../type
 import { backoffDelay, sleep as defaultSleep } from "./backoff";
 import { classifyTier, requiredMedia } from "./complexity";
 import { KeyPool } from "./keys";
+import { pickModels } from "./discover";
 import { ProviderError, type CallContext, type EventSink, type FailureKind, type Op, type ProviderAdapter, type ProviderConfig, type ResearchOpts, type StructuredOpts } from "./types";
 
 export type RouterLimits = {
@@ -19,6 +20,9 @@ export type RouterLimits = {
   /** Max time we'll wait in place for a Retry-After before moving on instead. */
   maxInlineWaitMs: number;
 };
+
+/** Replacement models found at runtime, per provider and tier (per server instance). */
+const learnedModels = new Map<string, string[]>();
 
 export const DEFAULT_LIMITS: RouterLimits = {
   maxAttempts: 8,
@@ -175,7 +179,10 @@ export class AIRouter implements AIProvider {
             continue;
           }
         }
-        for (const model of models) {
+        const queue = [...new Set([...(learnedModels.get(`${p.adapter.id}:${tier}`) ?? []), ...models])];
+        let discovered = false;
+        for (let mi = 0; mi < queue.length; mi++) {
+          const model = queue[mi];
           for (let retry = 0; ; retry++) {
             if (attempts >= this.limits.maxAttempts || this.now() - started > this.limits.deadlineMs) break providers;
             attempts++;
@@ -185,6 +192,7 @@ export class AIRouter implements AIProvider {
               const r = await call(p.adapter, { apiKey: key, model });
               const latencyMs = this.now() - t0;
               this.pool.success(st, latencyMs);
+              if (!models.includes(model)) learnedModels.set(`${p.adapter.id}:${tier}`, [model]);
               await this.emit({ op, provider: p.adapter.id, keyId: st.id, model, tier, ok: true, latencyMs, attempt: attempts, usage: (r as { usage?: Usage }).usage });
               return r;
             } catch (e) {
@@ -196,7 +204,19 @@ export class AIRouter implements AIProvider {
               next = await this.decide(err, st, retry);
             }
             if (next === "retry") continue;
-            if (next === "nextModel") break;
+            if (next === "nextModel") {
+              // Every configured model is gone (providers retire models): ask the provider what this key can use now.
+              if (mi === queue.length - 1 && !discovered && p.adapter.listModels) {
+                discovered = true;
+                try {
+                  const live = await p.adapter.listModels(key);
+                  queue.push(...pickModels(p.adapter.id, live, tier, queue));
+                } catch (e) {
+                  last = toProviderError(e);
+                }
+              }
+              break;
+            }
             if (next === "nextKey") continue keys;
             continue providers;
           }

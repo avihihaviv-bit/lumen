@@ -1,0 +1,58 @@
+/** Lesson decks: the same format as the ultimate-teacher skill (see .claude/skills/ultimate-teacher/SKILL.md). */
+export type Slide = { type: string; [k: string]: unknown };
+export type Lesson = { id: string; title: string; slides: Slide[] };
+
+const REQUIRED: Record<string, string[]> = {
+  title: ["title"],
+  concept: ["title"],
+  table: ["title", "headers", "rows"],
+  steps: ["title", "steps"],
+  mcq: ["question", "options", "answer"],
+  fill: ["title", "items"],
+  match: ["title", "pairs"],
+  flashcards: ["title", "cards"],
+  video: ["title"],
+  mistakes: ["title", "items"],
+  summary: ["title", "points"],
+};
+export const PRACTICE_TYPES = ["mcq", "fill", "match", "flashcards"];
+
+const strArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/** Returns the problems with one slide, or [] when it will render and work. */
+export function slideProblems(s: Slide): string[] {
+  const t = s.type;
+  if (!(t in REQUIRED)) return [`unknown type ${t}`];
+  const out = REQUIRED[t].filter((k) => s[k] === undefined || s[k] === null || s[k] === "").map((k) => `missing ${k}`);
+  if (out.length) return out;
+  if (t === "mcq") {
+    if (!strArr(s.options) || s.options.length < 2) out.push("options");
+    else if (typeof s.answer !== "number" || s.answer < 0 || s.answer >= s.options.length) out.push("answer index");
+  }
+  if (t === "table") {
+    if (!strArr(s.headers) || !Array.isArray(s.rows) || !(s.rows as unknown[]).every((r) => strArr(r) && r.length === (s.headers as string[]).length)) out.push("table rows");
+  }
+  if (t === "fill" && !(Array.isArray(s.items) && (s.items as Record<string, unknown>[]).every((x) => typeof x.before === "string" && (typeof x.answer === "string" || strArr(x.answer))))) out.push("fill items");
+  if (t === "match") {
+    const p = s.pairs as unknown[];
+    if (!Array.isArray(p) || p.length < 2 || !p.every((x) => strArr(x) && x.length === 2) || new Set(p.map((x) => (x as string[])[1])).size !== p.length) out.push("pairs");
+  }
+  if (t === "mistakes" && !(Array.isArray(s.items) && (s.items as Record<string, unknown>[]).every((x) => typeof x.wrong === "string" && typeof x.right === "string"))) out.push("mistake items");
+  if (t === "flashcards" && !(Array.isArray(s.cards) && (s.cards as Record<string, unknown>[]).every((c) => typeof c.front === "string" && typeof c.back === "string"))) out.push("cards");
+  if ((t === "concept" || t === "summary") && s.points !== undefined && !strArr(s.points)) out.push("points");
+  if (t === "steps" && !(Array.isArray(s.steps) && (s.steps as Record<string, unknown>[]).every((x) => typeof x.text === "string"))) out.push("steps");
+  if (t === "video") {
+    // Only search links are allowed from generated lessons: a made-up video URL would look real.
+    const links = (s.links as { url?: string }[] | undefined) ?? [];
+    if (links.some((l) => !String(l.url ?? "").startsWith("https://www.youtube.com/results?search_query="))) out.push("video links must be YouTube searches");
+  }
+  return out;
+}
+
+/** Keeps only slides that work; returns null if what remains isn't a real lesson. */
+export function sanitizeLesson(l: Lesson): Lesson | null {
+  const slides = l.slides.filter((s) => slideProblems(s).length === 0);
+  const has = (t: string) => slides.some((s) => s.type === t);
+  if (slides.length < 6 || !has("mistakes") || !slides.some((s) => PRACTICE_TYPES.includes(s.type))) return null;
+  return { ...l, slides };
+}

@@ -62,6 +62,11 @@ export function geminiAdapter(cfg: { models: Record<Tier, string[]>; baseUrl?: s
     label: "Google Gemini",
     capabilities: { stream: true, structured: true, images: true, pdf: true, webSearch: true },
     models: cfg.models,
+    async listModels(apiKey) {
+      const res = await request(f, `${BASE}/models?pageSize=1000`, { headers: headers(apiKey) }, 20_000);
+      const j = (await res.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+      return (j.models ?? []).filter((m) => m.supportedGenerationMethods?.includes("generateContent")).map((m) => m.name.replace(/^models\//, ""));
+    },
     async complete(ctx, opts) {
       const r = await generate(ctx, body(opts));
       const text = textOf(r);
