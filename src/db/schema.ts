@@ -170,6 +170,21 @@ export const topicMastery = pgTable(
   (t) => [index("mastery_user_idx").on(t.userId)],
 );
 
+// ───────────────────────── Projects ─────────────────────────
+/** A multi-step project broken into tasks per subject, with weekly study hours placed in the timetable. */
+export const projects = pgTable(
+  "projects",
+  {
+    id: id(),
+    userId: userRef(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    dueDate: date("due_date"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("projects_user_idx").on(t.userId)],
+);
+
 // ───────────────────────── Schedule ─────────────────────────
 export const timetableSlots = pgTable(
   "timetable_slots",
@@ -184,6 +199,7 @@ export const timetableSlots = pgTable(
     /** school | study | commitment */
     kind: text("kind").notNull().default("school"),
     location: text("location").notNull().default(""),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (t) => [index("slots_user_idx").on(t.userId)],
@@ -225,6 +241,7 @@ export const tasks = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     /** manual | plan */
     source: text("source").notNull().default("manual"),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (t) => [index("tasks_user_idx").on(t.userId)],

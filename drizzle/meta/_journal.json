@@ -22,6 +22,13 @@
       "when": 1796674543300,
       "tag": "0002_user_ai_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797871172176,
+      "tag": "0003_projects",
+      "breakpoints": true
     }
   ]
 }

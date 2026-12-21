@@ -16,6 +16,7 @@ import {
   Trophy,
   Settings,
   Heart,
+  FolderKanban,
   type LucideIcon,
 } from "lucide-react";
 import type { Dictionary } from "@/i18n";
@@ -48,6 +49,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/subjects", key: "subjects", icon: BookOpen },
       { href: "/schedule", key: "schedule", icon: CalendarDays },
+      { href: "/projects", key: "projects", icon: FolderKanban },
     ],
   },
   {
