@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { db } from "@/db";
+import { db, isDemoDb } from "@/db";
 import { preferences, sessions, users } from "@/db/schema";
 import { createSession, hashPassword } from "../auth";
 import { seedGuest } from "./demo-seed";
@@ -27,11 +27,12 @@ async function ensureGuest(token: string) {
     .returning({ id: users.id });
   if (inserted.length) {
     await db.insert(preferences).values({ userId: id, onboardingCompleted: true }).onConflictDoNothing();
-    await seedGuest(id, "Asia/Jerusalem");
+    // Example content only for the in-memory demo; with a real database the user starts clean.
+    if (isDemoDb()) await seedGuest(id, "Asia/Jerusalem");
   }
   await db
     .insert(sessions)
-    .values({ id: createHash("sha256").update(token).digest("hex"), userId: id, expiresAt: new Date(Date.now() + 30 * 864e5) })
+    .values({ id: createHash("sha256").update(token).digest("hex"), userId: id, expiresAt: new Date(Date.now() + 400 * 864e5) })
     .onConflictDoNothing();
   return id;
 }

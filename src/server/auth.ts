@@ -9,7 +9,7 @@ import { db, isDemoDb } from "@/db";
 import { preferences, sessions, users } from "@/db/schema";
 
 export const SESSION_COOKIE = "lumen_session";
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 400;
 const RENEW_WHEN_DAYS_LEFT = 15;
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");

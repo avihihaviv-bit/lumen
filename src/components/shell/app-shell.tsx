@@ -2,14 +2,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Flame, LogOut, MoreHorizontal, X } from "lucide-react";
+import { Flame, MoreHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/components/providers/i18n";
 import { NAV, MOBILE_TABS } from "./nav-config";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 import { NotificationsBell } from "./notifications-bell";
-import { logoutAction } from "@/server/actions/auth";
 import { ScrolyReminder } from "@/components/scroly/scroly-reminder";
 import type { ScrolySettings } from "@/db/schema";
 
@@ -102,11 +101,6 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             </Link>
             <NotificationsBell initialUnread={user.unread} />
             <ThemeToggle initial={user.theme} />
-            <form action={logoutAction} className="hidden lg:block">
-              <button type="submit" className="grid h-9 w-9 place-items-center rounded-lg text-fg-muted hover:bg-subtle" aria-label={dict.common.logout} title={dict.common.logout}>
-                <LogOut className="h-[18px] w-[18px]" />
-              </button>
-            </form>
           </div>
         </header>
 
@@ -160,11 +154,6 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                 </Link>
               ))}
             </div>
-            <form action={logoutAction} className="mt-4">
-              <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm text-danger hover:bg-danger-soft">
-                <LogOut className="h-4 w-4" /> {dict.common.logout}
-              </button>
-            </form>
           </div>
         </div>
       )}
