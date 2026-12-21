@@ -18,7 +18,11 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "14mb" },
   },
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [
+      { source: "/(.*)", headers: securityHeaders },
+      // Lesson decks are shown inside the app's own pages.
+      { source: "/lessons/:path*", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
+    ];
   },
 };
 

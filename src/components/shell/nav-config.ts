@@ -16,6 +16,7 @@ import {
   Trophy,
   Settings,
   Heart,
+  Languages,
   KeyRound,
   FolderKanban,
   type LucideIcon,
@@ -56,6 +57,7 @@ export const NAV: NavGroup[] = [
   {
     key: "groupAcademies",
     items: [
+      { href: "/english", key: "english", icon: Languages },
       { href: "/sat", key: "sat", icon: GraduationCap },
       { href: "/tricks", key: "tricks", icon: Wand2 },
       { href: "/scroly", key: "scroly", icon: Smartphone },

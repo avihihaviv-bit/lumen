@@ -79,6 +79,7 @@ nav span{color:var(--muted);font-size:15px}
 <script type="application/json" id="lesson">__LESSON_JSON__</script>
 <script>
 {
+try{const th=new URLSearchParams(location.search).get('theme');if(th==='dark'||th==='light')document.documentElement.dataset.theme=th}catch{}
 const DATA=JSON.parse(document.getElementById('lesson').textContent);const LESSONS=DATA.lessons||[DATA];let L=LESSONS[0];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Inline markup: **bold**, ==highlight==, [[English text]] (isolated LTR)
@@ -108,7 +109,7 @@ const upd=()=>{document.getElementById('count').textContent=`${cur+1} מתוך $
 const FC={};
 const pick=document.getElementById('pick');
 function load(k){L=LESSONS[k];score={ok:0,total:0};done=new Set();for(const x in FC)delete FC[x];
- document.getElementById('t').textContent=LESSONS.length>1?(DATA.title||L.title):L.title;
+ document.getElementById('t').textContent=LESSONS.length>1&&window.top===window.self?(DATA.title||L.title):L.title;
  slides.forEach(s=>io.unobserve(s));
  deck.innerHTML=L.slides.map((s,i)=>`<section class="slide" data-i="${i}">${(R[s.type]||R.concept)(s,i)}</section>`).join('');
  slides=[...deck.children];cur=0;deck.scrollLeft=0;slides.forEach(s=>io.observe(s));initCards();showScore();upd();}
@@ -133,7 +134,7 @@ if(d.mr!==undefined){const i=d.mr,box=document.getElementById('m'+i),sel=box.que
  else{b.classList.remove('wrong');void b.offsetWidth;b.classList.add('wrong')}}
 if(d.rate!==undefined){const i=+d.rate,st=FC[i],c=st.queue.shift();st.saved[c.front]=d.r;store.set(fcKey(),st.saved);if(d.r==='hard')st.queue.splice(Math.min(2,st.queue.length),0,c);else if(d.r==='mid')st.queue.push(c);fcShow(i)}
 upd()});
-if(LESSONS.length>1){pick.hidden=false;pick.innerHTML=LESSONS.map((l,k)=>`<option value="${k}">${esc(l.title)}</option>`).join('');pick.onchange=()=>{location.hash=LESSONS[pick.value].id||'';load(+pick.value)}}
+const embedded=(()=>{try{return window.top!==window.self}catch{return true}})();if(LESSONS.length>1&&!embedded){pick.hidden=false;pick.innerHTML=LESSONS.map((l,k)=>`<option value="${k}">${esc(l.title)}</option>`).join('');pick.onchange=()=>{location.hash=LESSONS[pick.value].id||'';load(+pick.value)}}
 const fromHash=()=>{const k=LESSONS.findIndex(l=>l.id&&'#'+l.id===location.hash);return k<0?0:k};
 addEventListener('hashchange',()=>{const k=fromHash();if(LESSONS[k]!==L){pick.value=k;load(k)}});
 {const k=fromHash();pick.value=k;load(k)}

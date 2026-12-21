@@ -18,6 +18,7 @@ export const en: DeepPartial<Dictionary> = {
     loveLearning: "Loving to learn",
     projects: "Projects",
     aiKeys: "AI keys",
+    english: "English",
     methods: "Learning methods",
     sat: "SAT Academy",
     tricks: "Math tricks",
