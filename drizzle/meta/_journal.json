@@ -29,6 +29,13 @@
       "when": 1797871172176,
       "tag": "0003_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797916263277,
+      "tag": "0004_mastery_partial_scores",
+      "breakpoints": true
     }
   ]
 }

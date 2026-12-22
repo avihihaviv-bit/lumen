@@ -232,7 +232,7 @@ describe("selection", () => {
   it("skips providers that can't handle attachments", async () => {
     const pdfOpts = { system: "s", messages: [{ role: "user" as const, content: [{ type: "pdf" as const, data: "x" }, { type: "text" as const, text: "sum" }] }] };
     const r = mk([cfg(fake("groq", ["ok"], calls, { pdf: false })), cfg(fake("gemini", ["ok"], calls))]);
-    expect((await r.complete(pdfOpts)).text).toBe("gemini:l1"); // media → large tier
+    expect((await r.complete(pdfOpts)).text).toBe("gemini:m1"); // files stay on the fast tier
     expect(calls.map((c) => c.provider)).toEqual(["gemini"]);
   });
 
@@ -254,7 +254,7 @@ describe("selection", () => {
     expect(classifyTier("complete", opts)).toBe("medium");
     expect(classifyTier("structured", { ...opts, effort: "high" })).toBe("large");
     expect(classifyTier("research", opts)).toBe("large");
-    expect(classifyTier("complete", { system: "x".repeat(30_000), messages: [] })).toBe("large");
+    expect(classifyTier("complete", { system: "x".repeat(30_000), messages: [] })).toBe("medium");
   });
 
   it("never runs the same request on two providers at once", async () => {
@@ -354,5 +354,37 @@ describe("YouTube input", () => {
     expect(out.text).toBe("# notes");
     expect(calls).toHaveLength(0);
     expect(JSON.stringify(sent)).toContain('"file_data":{"file_uri":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}');
+  });
+});
+
+describe("speed", () => {
+  it("keeps files and long texts on the fast tier; only research and hard tasks use the large one", async () => {
+    const { classifyTier } = await import("@/server/ai/router/complexity");
+    const pdf = { system: "s", messages: [{ role: "user" as const, content: [{ type: "pdf" as const, data: "x" }, { type: "text" as const, text: "sum" }] }] };
+    expect(classifyTier("complete", pdf)).toBe("medium");
+    expect(classifyTier("complete", { system: "s", messages: [{ role: "user", content: "x".repeat(50_000) }] })).toBe("medium");
+    expect(classifyTier("structured", { ...pdf, effort: "high" })).toBe("large");
+    expect(classifyTier("research", pdf)).toBe("large");
+  });
+  it("limits Gemini thinking by effort", async () => {
+    const { thinkingConfig } = await import("@/server/ai/router/gemini");
+    expect(thinkingConfig("gemini-2.5-flash", "low")).toEqual({ thinkingBudget: 0 });
+    expect(thinkingConfig("gemini-2.5-flash", undefined)).toEqual({ thinkingBudget: 1024 });
+    expect(thinkingConfig("gemini-3.0-flash", "medium")).toEqual({ thinkingLevel: "low" });
+    expect(thinkingConfig("gemini-2.5-flash-lite", "low")).toEqual({ thinkingBudget: 0 });
+    expect(thinkingConfig("gemma-3", "low")).toBeNull();
+  });
+  it("retries a Gemini request without the thinking setting if the model rejects it", async () => {
+    const { geminiAdapter } = await import("@/server/ai/router/gemini");
+    const bodies: string[] = [];
+    const fetchImpl = (async (_u: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      if (String(init.body).includes("thinkingConfig")) return new Response(JSON.stringify({ error: { message: "thinking_budget is not supported" } }), { status: 400 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "ok" }] }, finishReason: "STOP" }] }), { status: 200 });
+    }) as typeof fetch;
+    const g = geminiAdapter({ models: { small: ["g"], medium: ["g"], large: ["g"] }, fetchImpl });
+    const r = await g.complete({ apiKey: "k", model: "gemini-2.5-flash" }, { system: "s", messages: [{ role: "user", content: "hi" }] });
+    expect(r.text).toBe("ok");
+    expect(bodies).toHaveLength(2);
   });
 });

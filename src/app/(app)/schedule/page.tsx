@@ -7,21 +7,25 @@ import { exams, subjects, tasks, timetableSlots, topics } from "@/db/schema";
 import { PageHeader } from "@/components/ui/misc";
 import { localDateISO } from "@/lib/dates";
 import { ScheduleClient } from "./schedule-client";
+import { SchoolImport } from "@/components/school/school-import";
+import { aiConfigured } from "@/server/ai";
 
 export const metadata = { title: "מערכת ולוח מבחנים" };
 
 export default async function SchedulePage() {
   const user = await requireUser();
-  const [subs, tps, slots, ex, ts] = await Promise.all([
+  const [subs, tps, slots, ex, ts, aiReady] = await Promise.all([
     db.select({ id: subjects.id, name: subjects.name, color: subjects.color }).from(subjects).where(eq(subjects.userId, user.id)),
     db.select({ id: topics.id, name: topics.name, subjectId: topics.subjectId }).from(topics).where(eq(topics.userId, user.id)).orderBy(asc(topics.position)),
     db.select().from(timetableSlots).where(eq(timetableSlots.userId, user.id)),
     db.select().from(exams).where(eq(exams.userId, user.id)),
     db.select().from(tasks).where(eq(tasks.userId, user.id)),
+    aiConfigured(),
   ]);
   return (
     <div>
       <PageHeader title="מערכת שעות, מבחנים ומשימות" description="כל מה שמזין את התוכנית היומית — במקום אחד." icon={<CalendarDays className="h-5 w-5" />} />
+      <SchoolImport subjects={subs.map((s) => ({ id: s.id, name: s.name }))} aiReady={aiReady} />
       <Suspense>
         <ScheduleClient
           today={localDateISO(new Date(), user.prefs.timezone)}

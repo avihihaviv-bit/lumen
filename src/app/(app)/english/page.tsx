@@ -7,6 +7,7 @@ import { aiConfigured } from "@/server/ai";
 import { PageHeader } from "@/components/ui/misc";
 import { ENGLISH_LESSONS } from "@/lib/lessons/builtin";
 import { EnglishClient, type LessonCard, type LessonStats } from "@/components/english/english-client";
+import { loadEnglishLevel } from "@/server/services/english-level";
 
 export const metadata = { title: "אנגלית" };
 
@@ -14,7 +15,7 @@ export const metadata = { title: "אנגלית" };
 export default async function EnglishPage({ searchParams }: { searchParams: Promise<{ l?: string }> }) {
   const user = await requireUser();
   const { l } = await searchParams;
-  const [mine, results, aiReady] = await Promise.all([
+  const [mine, results, aiReady, level] = await Promise.all([
     db
       .select({ id: materials.id, title: materials.title, data: materials.data })
       .from(materials)
@@ -26,6 +27,7 @@ export default async function EnglishPage({ searchParams }: { searchParams: Prom
       .where(and(eq(methodSessions.userId, user.id), eq(methodSessions.method, "lesson")))
       .orderBy(desc(methodSessions.createdAt)),
     aiConfigured(),
+    loadEnglishLevel(user.id),
   ]);
 
   const lessons: LessonCard[] = [
@@ -43,7 +45,7 @@ export default async function EnglishPage({ searchParams }: { searchParams: Prom
   return (
     <div>
       <PageHeader title="אנגלית" description="בכל שיעור: מצגת, דף טיפים וטעויות נפוצות, ותרגילים עם משוב מיידי. אפשר גם לבקש שיעור חדש." icon={<Languages className="h-5 w-5" />} />
-      <EnglishClient lessons={lessons} stats={stats} currentId={lessons.some((x) => x.id === l) ? l! : lessons[0].id} theme={theme} aiReady={aiReady} />
+      <EnglishClient lessons={lessons} stats={stats} currentId={lessons.some((x) => x.id === l) ? l! : lessons[0].id} theme={theme} aiReady={aiReady} level={level} />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { daysBetween, localDateISO } from "@/lib/dates";
 import { retention, teachingStep, TEACHING_STEP_LABEL } from "@/lib/domain/mastery";
 import type { CurrentUser } from "../auth";
 import { loadTopicsWithMastery } from "../services/plan";
+import { levelForPrompt, loadEnglishLevel } from "../services/english-level";
 
 const LEVEL_HE: Record<string, string> = { none: "טרם נבדק", recall: "זוכר", understand: "מבין", apply: "מיישם", transfer: "פותר בעיות חדשות" };
 const MISTAKE_HE: Record<string, string> = {
@@ -25,7 +26,7 @@ const MISTAKE_HE: Record<string, string> = {
 export async function buildStudentContext(user: CurrentUser, focusTopicId?: string | null): Promise<string> {
   const tz = user.prefs.timezone;
   const today = localDateISO(new Date(), tz);
-  const [tps, ex, recent] = await Promise.all([
+  const [tps, ex, recent, english] = await Promise.all([
     loadTopicsWithMastery(user.id),
     db.select().from(exams).where(and(eq(exams.userId, user.id), gte(exams.date, today))),
     db
@@ -36,6 +37,7 @@ export async function buildStudentContext(user: CurrentUser, focusTopicId?: stri
       .where(and(eq(attemptAnswers.userId, user.id), isNotNull(quizAttempts.submittedAt), eq(attemptAnswers.isCorrect, false)))
       .orderBy(desc(quizAttempts.submittedAt))
       .limit(8),
+    loadEnglishLevel(user.id),
   ]);
   const now = new Date();
   const lines: string[] = [];
@@ -43,6 +45,7 @@ export async function buildStudentContext(user: CurrentUser, focusTopicId?: stri
   if (user.prefs.learningGoals) lines.push(`יעדים: ${user.prefs.learningGoals}`);
   if (user.prefs.learningStyle) lines.push(`העדפות למידה: ${user.prefs.learningStyle}`);
   lines.push(`יעד יומי: ${user.prefs.dailyGoalMinutes} דקות.`);
+  lines.push(levelForPrompt(english));
 
   if (tps.length) {
     lines.push("\nנושאים (הבנה%, רמה, זיכרון משוער, טעויות ברצף):");

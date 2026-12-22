@@ -147,7 +147,8 @@ export const topicMastery = pgTable(
     /** 0..100 blended estimate of understanding */
     understanding: real("understanding").notNull().default(0),
     attempts: integer("attempts").notNull().default(0),
-    correct: integer("correct").notNull().default(0),
+    /** Sum of event scores (0..1 each), so partial results count. */
+    correct: real("correct").notNull().default(0),
     /** Exponentially weighted recent accuracy 0..1 */
     recentAccuracy: real("recent_accuracy").notNull().default(0),
     /** Self-reported confidence 0..100 (from flashcard ratings / quiz confidence) */

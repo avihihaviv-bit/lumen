@@ -7,6 +7,8 @@ import { Field, Input, Select } from "@/components/ui/form";
 import { Alert, Badge } from "@/components/ui/misc";
 import { Spinner } from "@/components/ui/spinner";
 import { deleteLesson, requestLesson, saveLessonResult } from "@/server/actions/lessons";
+import { FilePicker, type PickedFile } from "@/components/ui/file-picker";
+import { LevelCard, type LevelView } from "./level-card";
 
 export type LessonCard = { id: string; title: string; desc: string; mine?: boolean; level?: string };
 export type LessonStats = Record<string, { last: number; best: number; count: number }>;
@@ -21,7 +23,7 @@ export function levelLabel(pct: number) {
   return { text: "כדאי לחזור", tone: "danger" as const };
 }
 
-export function EnglishClient({ lessons, stats, currentId, theme, aiReady }: { lessons: LessonCard[]; stats: LessonStats; currentId: string; theme: string; aiReady: boolean }) {
+export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level }: { lessons: LessonCard[]; stats: LessonStats; currentId: string; theme: string; aiReady: boolean; level: LevelView }) {
   const router = useRouter();
   const current = lessons.find((l) => l.id === currentId) ?? lessons[0];
   const saved = useRef<string>("");
@@ -50,6 +52,7 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady }: { l
 
   return (
     <div className="space-y-4">
+      <LevelCard view={level} onStudy={go} />
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {lessons.map((x) => {
           const s = stats[x.id];
@@ -110,7 +113,7 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady }: { l
         className="card h-[calc(100dvh-14rem)] min-h-[600px] w-full overflow-hidden p-0"
       />
 
-      <RequestLesson aiReady={aiReady} onCreated={go} />
+      <RequestLesson aiReady={aiReady} onCreated={go} known={level.level} />
     </div>
   );
 }
@@ -135,9 +138,10 @@ function DeleteButton({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
-function RequestLesson({ aiReady, onCreated }: { aiReady: boolean; onCreated: (id: string) => void }) {
+function RequestLesson({ aiReady, onCreated, known }: { aiReady: boolean; onCreated: (id: string) => void; known: string | null }) {
   const [topic, setTopic] = useState("");
-  const [level, setLevel] = useState<"beginner" | "intermediate" | "advanced">("intermediate");
+  const [level, setLevel] = useState<"auto" | "beginner" | "intermediate" | "advanced">("auto");
+  const [files, setFiles] = useState<PickedFile[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | undefined>();
@@ -146,15 +150,16 @@ function RequestLesson({ aiReady, onCreated }: { aiReady: boolean; onCreated: (i
     e.preventDefault();
     setError(null);
     setFieldError(undefined);
-    if (topic.trim().length < 2) return setFieldError("כתבו על מה השיעור");
+    if (topic.trim().length < 2 && !files.length) return setFieldError("כתבו על מה השיעור, או צרפו קובץ או תמונה");
     setBusy(true);
-    const r = await requestLesson({ topic, level });
+    const r = await requestLesson({ topic, level, files });
     setBusy(false);
     if (!r.ok) {
       setFieldError(r.fieldErrors?.topic?.[0]);
       return setError(r.error);
     }
     setTopic("");
+    setFiles([]);
     onCreated(r.data.id);
   };
 
@@ -164,7 +169,7 @@ function RequestLesson({ aiReady, onCreated }: { aiReady: boolean; onCreated: (i
         <Sparkles className="h-4 w-4 text-primary" /> בקשת קובץ לימוד
       </h2>
       <p className="mt-1 text-sm text-fg-muted">
-        כתבו נושא באנגלית שתרצו ללמוד, ובחרו רמה. ה-AI יכין שיעור מלא: מצגת, טיפים, טעויות נפוצות ותרגילים. הוא יופיע למעלה עם הרמה שלכם, ואפשר להוריד אותו כקובץ.
+        כתבו נושא, או צלמו דף עבודה או עמוד מהספר וצרפו אותו. ה-AI יכין שיעור מלא ברמה שלכם: הסבר צעד אחר צעד, טיפים, טעויות נפוצות ותרגילים. הוא יופיע למעלה, ואפשר להוריד אותו כקובץ.
       </p>
       {!aiReady && (
         <Alert tone="warning" className="mt-3">
@@ -176,18 +181,22 @@ function RequestLesson({ aiReady, onCreated }: { aiReady: boolean; onCreated: (i
           </span>
         </Alert>
       )}
-      <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+      <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-[1fr_13rem_auto] sm:items-end">
         <Field label="נושא" htmlFor="req-topic" error={fieldError}>
           <Input id="req-topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="למשל: Present Perfect, a/an/the, Passive voice" maxLength={300} />
         </Field>
         <Field label="רמה" htmlFor="req-level">
           <Select id="req-level" value={level} onChange={(e) => setLevel(e.target.value as typeof level)}>
+            <option value="auto">{known ? `לפי הרמה שלי (${LEVEL_NAMES[known]})` : "אוטומטי"}</option>
             <option value="beginner">מתחיל</option>
             <option value="intermediate">בינוני</option>
             <option value="advanced">מתקדם</option>
           </Select>
         </Field>
-        <Button type="submit" disabled={busy || !aiReady}>
+        <div className="sm:col-span-3">
+          <FilePicker files={files} onChange={setFiles} max={3} />
+        </div>
+        <Button type="submit" disabled={busy || !aiReady} className="sm:col-start-3 sm:row-start-1">
           {busy ? <Spinner /> : <Sparkles className="h-4 w-4" />} {busy ? "מכין שיעור…" : "הכנת שיעור"}
         </Button>
       </form>

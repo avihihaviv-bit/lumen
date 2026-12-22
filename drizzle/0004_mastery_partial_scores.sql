@@ -1,0 +1,1 @@
+ALTER TABLE "topic_mastery" ALTER COLUMN "correct" SET DATA TYPE real;

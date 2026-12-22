@@ -12,6 +12,10 @@ import { XP_RULES } from "@/lib/domain/gamification";
 import { builtinLesson } from "@/lib/lessons/builtin";
 import { sanitizeLesson, type Slide } from "@/lib/lessons/types";
 import { localDateISO } from "@/lib/dates";
+import { LEVEL_TOPICS, PLACEMENT, scorePlacement } from "@/lib/domain/english-level";
+import { levelForPrompt, loadEnglishLevel } from "../services/english-level";
+import { uploadSchema, uploadsToParts } from "../uploads";
+import type { AIContentPart } from "../ai/types";
 
 const lessonId = z.string().trim().min(1).max(80).regex(/^[a-z0-9-]+$/i);
 
@@ -39,6 +43,21 @@ export const saveLessonResult = authedAction(
   },
 );
 
+/** The quick level check: scored on the server from the student's real answers. */
+export const savePlacement = authedAction(z.object({ answers: z.array(z.number().int().min(-1).max(9)).length(PLACEMENT.length) }), async ({ answers }, userId) => {
+  const r = scorePlacement(answers);
+  await db.insert(methodSessions).values({ userId, method: "placement", input: "english", score: r.pct, result: { byTopic: r.byTopic, answers } });
+  const mine = await db.select({ id: topics.id, name: topics.name }).from(topics).where(eq(topics.userId, userId));
+  for (const t of LEVEL_TOPICS) {
+    const topic = mine.find((x) => x.name === t.name);
+    const pct = r.byTopic[t.id];
+    if (topic && typeof pct === "number") await recordMasteryEvent(userId, topic.id, { score: pct / 100, level: "understand" });
+  }
+  await grantXp(userId, "placement", localDateISO(new Date(), "Asia/Jerusalem"), XP_RULES.methodSession);
+  revalidatePath("/english");
+  return r;
+});
+
 const LEVELS = { beginner: "מתחיל", intermediate: "בינוני", advanced: "מתקדם" } as const;
 
 const SlideSchema = z.looseObject({ type: z.string() });
@@ -59,9 +78,17 @@ Inline marks in any text: **bold**, ==highlight==, [[English text]] (wrap EVERY 
 
 /** The student asks for a study file on a topic; the AI writes a full lesson deck at the level they chose. */
 export const requestLesson = authedAction(
-  z.object({ topic: z.string().trim().min(2, "כתבו על מה השיעור").max(300), level: z.enum(["beginner", "intermediate", "advanced"]) }),
-  async ({ topic, level }, userId) => {
+  z.object({
+    topic: z.string().trim().max(300).default(""),
+    level: z.enum(["auto", "beginner", "intermediate", "advanced"]).default("auto"),
+    files: z.array(uploadSchema).max(3).default([]),
+  }),
+  async ({ topic, level: asked, files }, userId) => {
+    if (topic.length < 2 && !files.length) throw new UserFacingError("כתבו על מה השיעור, או צרפו דף עבודה או תמונה");
     if (!(await aiConfigured())) throw new UserFacingError("כדי לבקש קובץ לימוד צריך מפתח AI (עמוד מפתחות AI שבתפריט).");
+    const known = await loadEnglishLevel(userId);
+    const level = asked === "auto" ? (known.level ?? "intermediate") : asked;
+    const parts: AIContentPart[] = uploadsToParts(files);
     const ai = await getAI(userId);
     const { data, usage } = await ai.structured({
       system:
@@ -69,14 +96,32 @@ export const requestLesson = authedAction(
       messages: [
         {
           role: "user",
-          content: `Write an interactive English lesson about: """${topic}"""\nStudent level: ${LEVELS[level]} (${level}).\n\nStructure, 12-18 slides: a title slide; 3-6 teaching slides (concept / table / steps) built up step by step; one concept slide with kicker "טיפים" holding practical tips; one "mistakes" slide with 3-5 common mistakes; practice: at least 2 mcq, 1 fill (4-6 items), 1 match and 1 flashcards slide, mixed between the teaching slides; finish with a summary slide. Make the difficulty fit the level.\n\n${FORMAT}`,
+          content: [
+            ...parts,
+            {
+              type: "text",
+              text: `Write an interactive English lesson about: """${topic || "the attached material"}"""${files.length ? "\nBase the lesson on the attached worksheet/photo/file: teach exactly what it practices, and reuse its kind of exercises (with new sentences)." : ""}
+Student level: ${LEVELS[level]} (${level}). ${levelForPrompt(known)}
+
+How to teach (this matters most):
+- Start from what the student already knows; one idea per slide; build up step by step.
+- Explain in short, simple Hebrew, then show 2-3 English examples with the Hebrew meaning.
+- Use an everyday analogy or a memory trick when it helps.
+- For beginner: smaller steps, more examples, easy vocabulary. For advanced: exceptions, harder sentences, transfer to new contexts.
+- If a topic score above is low, spend more slides and practice on it.
+
+Structure, 12-18 slides: a title slide; 3-6 teaching slides (concept / table / steps); after every 2 teaching slides, a quick mcq that checks exactly what was just taught (with a clear "explain"); one concept slide with kicker "טיפים" holding practical tips; one "mistakes" slide with 3-5 mistakes Israeli students really make; practice: 1 fill (4-6 items), 1 match and 1 flashcards slide; finish with a summary slide.
+
+${FORMAT}`,
+            },
+          ],
         },
       ],
       schema: DeckSchema,
       schemaName: "lesson_deck",
     });
     await recordUsage(userId, "lesson", usage);
-    const lesson = sanitizeLesson({ id: "ai", title: data.title.trim().slice(0, 120) || topic.slice(0, 80), slides: data.slides.slice(0, 30) as Slide[] });
+    const lesson = sanitizeLesson({ id: "ai", title: data.title.trim().slice(0, 120) || topic.slice(0, 80) || "שיעור מהקובץ", slides: data.slides.slice(0, 30) as Slide[] });
     if (!lesson) throw new UserFacingError("ה-AI לא החזיר שיעור שלם (עם טעויות נפוצות ותרגול). נסו שוב או נסחו אחרת.");
 
     const mine = await db.select().from(subjects).where(eq(subjects.userId, userId)).orderBy(asc(subjects.createdAt));
@@ -86,7 +131,7 @@ export const requestLesson = authedAction(
     const outline = lesson.slides.filter((s) => typeof s.title === "string").map((s) => `- ${s.title}`).join("\n");
     const [m] = await db
       .insert(materials)
-      .values({ userId, type: "lesson", title: lesson.title, content: `# ${lesson.title}\n\nרמה: ${LEVELS[level]}\n\n${outline}`, data: { deck: lesson, deckLevel: level }, origin: "ai", subjectId })
+      .values({ userId, type: "lesson", title: lesson.title, content: `# ${lesson.title}\n\nרמה: ${LEVELS[level]}${files.length ? `\nמבוסס על: ${files.map((f) => f.name).join(", ")}` : ""}\n\n${outline}`, data: { deck: lesson, deckLevel: level }, origin: "ai", subjectId })
       .returning({ id: materials.id });
     revalidatePath("/english");
     revalidatePath("/library");

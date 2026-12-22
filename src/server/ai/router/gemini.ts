@@ -44,6 +44,18 @@ function textOf(r: GResponse) {
 
 const usageOf = (r: GResponse): Usage => ({ inputTokens: r.usageMetadata?.promptTokenCount ?? 0, outputTokens: r.usageMetadata?.candidatesTokenCount ?? 0 });
 
+/**
+ * How long the model may think before answering. Thinking is what makes Gemini slow: everyday study
+ * tasks get a small budget, only high-effort work (research, hard questions) thinks freely.
+ */
+export function thinkingConfig(model: string, effort?: CompleteOptions["effort"]): Record<string, unknown> | null {
+  const m = model.toLowerCase();
+  if (/gemini-2\.5-flash/.test(m)) return { thinkingBudget: effort === "high" ? -1 : effort === "low" ? 0 : 1024 };
+  if (/gemini-2\.5-pro/.test(m)) return { thinkingBudget: effort === "high" ? -1 : 1024 };
+  if (/gemini-[3-9]/.test(m)) return { thinkingLevel: effort === "high" ? "high" : "low" };
+  return null;
+}
+
 export function geminiAdapter(cfg: { models: Record<Tier, string[]>; baseUrl?: string; fetchImpl?: FetchLike; timeoutMs?: number }): ProviderAdapter {
   const BASE = cfg.baseUrl ?? DEFAULT_BASE;
   const f = cfg.fetchImpl ?? fetch;
@@ -58,8 +70,17 @@ export function geminiAdapter(cfg: { models: Record<Tier, string[]>; baseUrl?: s
   });
   const url = (model: string, method: string) => `${BASE}/models/${encodeURIComponent(model)}:${method}`;
 
-  async function generate(ctx: CallContext, b: unknown) {
-    const res = await request(f, url(ctx.model, "generateContent"), { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(b) }, timeout);
+  async function generate(ctx: CallContext, b: Record<string, unknown>, effort?: CompleteOptions["effort"]) {
+    const thinking = thinkingConfig(ctx.model, effort);
+    const withThinking = thinking ? { ...b, generationConfig: { ...(b.generationConfig as object), thinkingConfig: thinking } } : b;
+    let res: Response;
+    try {
+      res = await request(f, url(ctx.model, "generateContent"), { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(withThinking) }, timeout);
+    } catch (e) {
+      // A model that doesn't accept this thinking setting: send the plain request instead of failing.
+      if (!thinking || !(e instanceof ProviderError) || e.kind !== "bad_request" || !/thinking/i.test(e.message)) throw e;
+      res = await request(f, url(ctx.model, "generateContent"), { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(b) }, timeout);
+    }
     return (await res.json()) as GResponse;
   }
 
@@ -74,13 +95,13 @@ export function geminiAdapter(cfg: { models: Record<Tier, string[]>; baseUrl?: s
       return (j.models ?? []).filter((m) => m.supportedGenerationMethods?.includes("generateContent")).map((m) => m.name.replace(/^models\//, ""));
     },
     async complete(ctx, opts) {
-      const r = await generate(ctx, body(opts));
+      const r = await generate(ctx, body(opts), opts.effort);
       const text = textOf(r);
       if (!text.trim()) throw new ProviderError("invalid_response", "empty response");
       return { text, usage: usageOf(r) };
     },
     async stream(ctx, opts, onText) {
-      const res = await request(f, `${url(ctx.model, "streamGenerateContent")}?alt=sse`, { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(body(opts)) }, timeout);
+      const res = await request(f, `${url(ctx.model, "streamGenerateContent")}?alt=sse`, { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(/gemini-2\.5-flash/i.test(ctx.model) ? body(opts, {}, { thinkingConfig: thinkingConfig(ctx.model, opts.effort) }) : body(opts)) }, timeout);
       let text = "";
       let usage: Usage = { inputTokens: 0, outputTokens: 0 };
       for await (const data of sseData(res)) {
@@ -102,7 +123,7 @@ export function geminiAdapter(cfg: { models: Record<Tier, string[]>; baseUrl?: s
       return { text, usage };
     },
     async structured<T>(ctx: CallContext, opts: StructuredOpts<T>) {
-      const r = await generate(ctx, body({ ...opts, system: opts.system + schemaInstruction(opts.schema, opts.schemaName) }, {}, { responseMimeType: "application/json" }));
+      const r = await generate(ctx, body({ ...opts, system: opts.system + schemaInstruction(opts.schema, opts.schemaName) }, {}, { responseMimeType: "application/json" }), opts.effort);
       return { data: parseStructured(opts.schema, textOf(r), opts.schemaName), usage: usageOf(r) };
     },
     async research(ctx: CallContext, opts: ResearchOpts) {

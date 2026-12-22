@@ -9,13 +9,13 @@ function textLength(opts: CompleteOptions) {
 
 /**
  * Chooses a model tier from the request itself (no content is sent anywhere to decide):
- * research and high-effort / long / multimodal requests → large; low-effort short requests → small.
+ * research and high-effort requests → large; low-effort short requests → small; everything else → medium.
  */
 export function classifyTier(op: Op, opts: CompleteOptions): Tier {
   const len = textLength(opts);
-  const hasMedia = opts.messages.some((m) => typeof m.content !== "string" && m.content.some((p) => p.type !== "text"));
-  if (op === "research") return "large";
-  if (opts.effort === "high" || len > 24_000 || hasMedia) return "large";
+  // Files, images and long texts go to the fast tier too: today's fast models read them well and
+  // the large tier is several times slower. Only research and explicitly hard tasks use it.
+  if (op === "research" || opts.effort === "high") return "large";
   if (opts.effort === "low" && len < 4_000 && op !== "structured") return "small";
   return "medium";
 }

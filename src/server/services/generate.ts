@@ -117,7 +117,8 @@ ${opts.source ? "- התבסס על חומר המקור המצורף בלבד." :
     messages: [{ role: "user", content: [...sourceParts(opts.source), { type: "text", text: instruction }] }],
     schema: QuestionsSchema,
     schemaName: "questions",
-    effort: "high",
+    // Medium tier with a thinking budget: correct answers, without the slow large model.
+    effort: "medium",
   });
   await recordUsage(userId, "questions", usage);
   return data.questions
@@ -208,7 +209,7 @@ export async function analyzeMistakes(
     ],
     schema: MistakeSchema,
     schemaName: "mistakes",
-    effort: "high",
+    effort: "medium",
   });
   await recordUsage(userId, "analysis", usage);
   return data;
