@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BookmarkPlus, History, MessageCircle, Plus, Trash2, Sparkles, Lightbulb, ListChecks, FileText, Baby, PenLine } from "lucide-react";
+import Link from "next/link";
+import { BookmarkPlus, History, MessageCircle, Plus, Trash2, Sparkles, Lightbulb, ListChecks, FileText, Baby, PenLine, Languages, Presentation, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/form";
 import { Alert } from "@/components/ui/misc";
@@ -17,15 +18,23 @@ const MODES = [
   { v: "steps", label: "שלב-שלב", hint: "שלב אחד בכל פעם עם מיני-תרגיל" },
   { v: "practice", label: "תרגול", hint: "תרגיל, בדיקה, ועוד תרגיל" },
   { v: "exam", label: "מבחן", hint: "שאלות ברמת מבחן, ציון בסוף" },
+  { v: "conversation", label: "שיחה באנגלית", hint: "מדברים באנגלית ברמה שלכם, ומקבלים תיקונים בעברית (אפשר גם בקול 🎤)" },
 ];
 
 const QUICK = [
-  { icon: Baby, label: "הסבר פשוט יותר", text: "תוכל להסביר את זה בצורה פשוטה יותר, כאילו אני בכיתה ו׳?" },
-  { icon: Lightbulb, label: "דוגמה", text: "תן לי דוגמה נוספת, בבקשה." },
-  { icon: PenLine, label: "תרגיל", text: "תן לי תרגיל לבדיקה עצמית בנושא הזה." },
+  { icon: Baby, label: "הסבר פשוט יותר", text: "תוכל להסביר את זה בצורה פשוטה יותר, עם דוגמה מהחיים שלי?" },
+  { icon: Lightbulb, label: "עוד דוגמה", text: "תן לי עוד 2 דוגמאות באנגלית, עם התרגום." },
+  { icon: Target, label: "בחן אותי", text: "בחן אותי: 3 שאלות קצרות על מה שלמדנו, אחת בכל פעם. אל תגלה את התשובה לפני שאני עונה." },
+  { icon: PenLine, label: "תרגיל", text: "תן לי תרגיל אחד לבדיקה עצמית בנושא הזה." },
+  { icon: Languages, label: "תרגום", text: "תרגם לעברית את המשפטים באנגלית מההודעה האחרונה שלך." },
   { icon: ListChecks, label: "שלבי פתרון", text: "תראה לי פתרון מלא שלב אחר שלב." },
-  { icon: FileText, label: "סיכום", text: "סכם לי את מה שלמדנו בנקודות קצרות." },
+  { icon: FileText, label: "סיכום", text: "סכם לי את מה שלמדנו בנקודות קצרות, עם הכלל והדוגמה לכל נקודה." },
 ];
+
+const SUGGEST = {
+  default: ["מה ההבדל בין Past Simple ל-Present Perfect?", "תסביר לי את משפטי התנאי (if)", "בדוק לי את המשפט: I have went to school yesterday", "איך כותבים פסקת טיעון באנגלית?"],
+  conversation: ["Hi! Let's talk about my weekend", "Can we talk about football?", "I want to practice ordering food", "Ask me about my favorite movie"],
+};
 
 type Opt = { id: string; name: string; subjectName?: string };
 
@@ -40,6 +49,23 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
   const [history, setHistory] = useState<{ id: string; title: string; updatedAt: string }[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const { messages, setMessages, send, streaming, stop, error, setError } = useChatStream({ kind: "tutor", mode, topicId, conversationId: convId, onConversation: setConvId });
+
+  // "לא הבנתי" from a lesson deck: the slide text waits in sessionStorage and is sent once.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !aiReady || sp.get("ask") !== "1") return;
+    asked.current = true;
+    let q: string | null = null;
+    try {
+      q = sessionStorage.getItem("lumen:ask");
+      sessionStorage.removeItem("lumen:ask");
+    } catch {}
+    router.replace("/tutor");
+    if (q) {
+      setMode("guided");
+      void send(q);
+    }
+  }, [aiReady, sp, router, send]);
 
   const refreshHistory = async () => {
     const r = await listConversations({ kind: "tutor" });
@@ -77,6 +103,7 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
   };
 
   const topicName = topics.find((t) => t.id === topicId)?.name;
+  const chatTitle = history.find((h) => h.id === convId)?.title || messages.find((m) => m.role === "user")?.content || "";
   const initialQ = sp.get("q") ?? "";
 
   return (
@@ -103,6 +130,11 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
           <Button variant="ghost" size="sm" onClick={() => setShowHistory((s) => !s)} className="lg:hidden">
             <History className="h-4 w-4" />
           </Button>
+          {convId && chatTitle && (
+            <Link href={`/english?topic=${encodeURIComponent((topicName ?? chatTitle).slice(0, 120))}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-fg-muted hover:bg-subtle hover:text-fg" title="מצגת לימוד על הנושא של השיחה">
+              <Presentation className="h-4 w-4" /> <span className="hidden sm:inline">למצגת</span>
+            </Link>
+          )}
           {convId && (
             <Button variant="ghost" size="sm" onClick={save} title="שמירה בספרייה">
               <BookmarkPlus className="h-4 w-4" /> <span className="hidden sm:inline">שמירה</span>
@@ -129,12 +161,16 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
                     <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl hero-gradient text-white shadow-md">
                       <MessageCircle className="h-7 w-7" />
                     </span>
-                    <h2 className="mt-4 text-lg font-semibold">{topicName ? `על מה ב"${topicName}" נלמד היום?` : "מה נלמד היום?"}</h2>
-                    <p className="mt-1 text-sm text-fg-muted max-w-md">שאלו כל שאלה, צרפו דף עבודה או תמונה של תרגיל. המורה מכיר את ההתקדמות שלכם ויתאים את ההסבר.</p>
+                    <h2 className="mt-4 text-lg font-semibold">{mode === "conversation" ? "Let's talk! 👋" : topicName ? `על מה ב"${topicName}" נלמד היום?` : "מה נלמד היום?"}</h2>
+                    <p className="mt-1 text-sm text-fg-muted max-w-md">
+                      {mode === "conversation"
+                        ? "כתבו או דברו באנגלית (🎤). המורה עונה ברמה שלכם ומתקן טעויות בעברית. כתבו \"סיום\" לסיכום."
+                        : "שאלו כל שאלה, צרפו דף עבודה או תמונה של תרגיל. המורה מכיר את הרמה שלכם ויתאים את ההסבר. אפשר גם לדבר 🎤 ולשמוע תשובה 🔊."}
+                    </p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2">
                       {(topicName
                         ? [`הסבר לי את ${topicName} מההתחלה`, `מה הטעויות הנפוצות ב${topicName}?`, `תן לי תרגיל ב${topicName}`]
-                        : ["הסבר לי משוואות ריבועיות", "איך כותבים חיבור טוב באנגלית?", "מה ההבדל בין מיטוזה למיוזה?"]
+                        : mode === "conversation" ? SUGGEST.conversation : SUGGEST.default
                       ).map((s) => (
                         <button key={s} onClick={() => send(s)} className="rounded-full border border-border px-3.5 py-1.5 text-sm hover:border-primary hover:text-primary">
                           {s}
@@ -150,7 +186,7 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
 
         <div className="pt-3">
           <ChatError error={error} onClose={() => setError(null)} />
-          {messages.length > 0 && !streaming && (
+          {messages.length > 0 && !streaming && mode !== "conversation" && (
             <div className="mb-2 flex gap-1.5 overflow-x-auto scrollbar-thin">
               {QUICK.map((q) => (
                 <button key={q.label} onClick={() => send(q.text)} className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-subtle px-3 py-1.5 text-xs hover:bg-muted">
@@ -159,7 +195,7 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
               ))}
             </div>
           )}
-          {aiReady && <ChatComposer onSend={send} streaming={streaming} onStop={stop} initial={initialQ} placeholder="שאלה, תרגיל, או 'בדוק לי את התשובה הזו…'" />}
+          {aiReady && <ChatComposer onSend={send} streaming={streaming} onStop={stop} initial={initialQ} speechLang={mode === "conversation" ? "en-US" : "he-IL"} placeholder={mode === "conversation" ? "Write in English…" : "שאלה, תרגיל, או 'בדוק לי את המשפט הזה…'"} />}
           <p className="mt-1.5 text-center text-[11px] text-fg-subtle">
             <Sparkles className="inline h-3 w-3" /> AI עלול לטעות. בדקו מידע חשוב.
           </p>

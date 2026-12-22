@@ -1084,9 +1084,10 @@
      "body": "[[If + Present, Present]]",
      "points": [
       "[[If you heat water to 100°C, it boils.]]",
-      "[[If plants don't get water, they die.]]"
+      "[[If plants don't get water, they die.]]",
+      "גם **הרגלים** שחוזרים על עצמם: [[If I'm tired, I usually go to bed early.]]"
      ],
-     "note": "טריק: אם אפשר להחליף את [[if]] ב-[[when]] והמשמעות לא משתנה — זה כנראה סוג 0."
+     "note": "טריק: אם אפשר להחליף את [[if]] ב-[[when]] והמשמעות לא משתנה — זה כנראה סוג 0. מילים כמו [[usually / always / often]] הן רמז טוב לסוג 0."
     },
     {
      "type": "concept",
@@ -1177,7 +1178,7 @@
      "kicker": "דף טיפים",
      "title": "איך בוחרים סוג",
      "points": [
-      "תמיד נכון / חוק טבע? ← **0**",
+      "תמיד נכון / חוק טבע / הרגל ([[usually, always]])? ← **0**",
       "יכול באמת לקרות? ← **1** ([[will]])",
       "דמיוני, לא סביר או לא אמיתי עכשיו? ← **2** ([[would]])",
       "[[will]] ו-[[would]] — רק בחלק **בלי** ה-[[if]]",
@@ -1314,6 +1315,19 @@
     {
      "type": "mcq",
      "kicker": "זהו את הסוג",
+     "question": "[[If I'm hungry after school, I usually eat a sandwich.]]",
+     "options": [
+      "סוג 0",
+      "סוג 1",
+      "סוג 2"
+     ],
+     "answer": 0,
+     "explain": "הרגל שחוזר על עצמו + [[usually]], והווה בשני החלקים ← סוג 0.",
+     "hint": "יש פה [[will]] או [[would]]? ואיזו מילה מראה שזה קורה כל פעם?"
+    },
+    {
+     "type": "mcq",
+     "kicker": "זהו את הסוג",
      "question": "[[If I were the principal, I would cancel homework.]]",
      "options": [
       "סוג 0",
@@ -1358,7 +1372,7 @@
      "type": "summary",
      "title": "מה למדנו",
      "points": [
-      "0 — [[If + Present, Present]] — עובדות",
+      "0 — [[If + Present, Present]] — עובדות והרגלים ([[usually, always]])",
       "1 — [[If + Present, will + V1]] — אפשרי",
       "2 — [[If + Past, would + V1]] — דמיוני",
       "אין [[will]]/[[would]] בחלק של ה-[[if]]",

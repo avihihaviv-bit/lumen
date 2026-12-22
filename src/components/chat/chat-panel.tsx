@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Bot, Paperclip, Square, User } from "lucide-react";
+import { ArrowUp, Bot, Check, Copy, Mic, Paperclip, Square, User, Volume2, VolumeX } from "lucide-react";
+import { canSpeak, recognitionCtor, speakMixed, stopSpeaking, type Rec } from "@/lib/speech";
 import { Markdown } from "@/components/markdown";
 import { FilePicker, type PickedFile } from "@/components/ui/file-picker";
 import { Alert } from "@/components/ui/misc";
@@ -115,7 +116,10 @@ export function ChatMessages({ messages, streaming, empty, assistantName = "Lume
                 {m.content}
               </p>
             ) : m.content ? (
-              <Markdown text={m.content} />
+              <>
+                <Markdown text={m.content} />
+                {!(streaming && i === messages.length - 1) && !m.error && <MessageActions text={m.content} />}
+              </>
             ) : streaming && i === messages.length - 1 ? (
               <span className="flex items-center gap-2 text-sm text-fg-muted">
                 <Spinner className="h-4 w-4" /> חושב…
@@ -139,7 +143,98 @@ export function ChatMessages({ messages, streaming, empty, assistantName = "Lume
   );
 }
 
-export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFiles = true, initial = "" }: { onSend: (text: string, files: PickedFile[]) => Promise<boolean>; streaming: boolean; onStop: () => void; placeholder?: string; allowFiles?: boolean; initial?: string }) {
+/** Copy and read-aloud (Hebrew and English parts each in their own voice) under an answer. */
+function MessageActions({ text }: { text: string }) {
+  const [speaking, setSpeaking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [speech, setSpeech] = useState(false);
+  useEffect(() => {
+    setSpeech(canSpeak());
+    return () => stopSpeaking();
+  }, []);
+  const btn = "inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-fg-muted hover:bg-subtle hover:text-fg";
+  return (
+    <div className="mt-2 -mb-1 flex gap-1 border-t border-border/60 pt-1.5">
+      {speech && (
+        <button
+          className={btn}
+          onClick={() => {
+            if (speaking) {
+              stopSpeaking();
+              setSpeaking(false);
+              return;
+            }
+            setSpeaking(true);
+            speakMixed(text, () => setSpeaking(false));
+          }}
+          aria-pressed={speaking}
+        >
+          {speaking ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />} {speaking ? "עצירה" : "הקראה"}
+        </button>
+      )}
+      <button
+        className={btn}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          } catch {}
+        }}
+      >
+        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copied ? "הועתק" : "העתקה"}
+      </button>
+    </div>
+  );
+}
+
+/** Dictation button: speech → text in the composer (browser speech recognition, where supported). */
+function MicButton({ lang, onText }: { lang: string; onText: (t: string) => void }) {
+  const [on, setOn] = useState(false);
+  const [ok, setOk] = useState(false);
+  const rec = useRef<Rec | null>(null);
+  useEffect(() => {
+    setOk(!!recognitionCtor());
+    return () => rec.current?.stop();
+  }, []);
+  if (!ok) return null;
+  const toggle = () => {
+    if (on) {
+      rec.current?.stop();
+      return;
+    }
+    const C = recognitionCtor();
+    if (!C) return;
+    const r = new C();
+    r.lang = lang;
+    r.continuous = false;
+    r.interimResults = false;
+    r.onresult = (e) => {
+      let t = "";
+      for (let k = e.resultIndex; k < e.results.length; k++) if (e.results[k].isFinal) t += e.results[k][0].transcript;
+      if (t.trim()) onText(t.trim());
+    };
+    r.onend = () => setOn(false);
+    r.onerror = () => setOn(false);
+    rec.current = r;
+    setOn(true);
+    r.start();
+  };
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", on ? "bg-danger text-white animate-pulse" : "text-fg-muted hover:bg-subtle hover:text-fg")}
+      aria-label={on ? "עצירת הקלטה" : lang.startsWith("en") ? "הקלטה באנגלית" : "הקלטה בקול"}
+      aria-pressed={on}
+      title={lang.startsWith("en") ? "דברו באנגלית" : "דברו במקום להקליד"}
+    >
+      <Mic className="h-[18px] w-[18px]" />
+    </button>
+  );
+}
+
+export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFiles = true, initial = "", speechLang = "he-IL" }: { onSend: (text: string, files: PickedFile[]) => Promise<boolean>; streaming: boolean; onStop: () => void; placeholder?: string; allowFiles?: boolean; initial?: string; speechLang?: string }) {
   const [text, setText] = useState(initial);
   const [files, setFiles] = useState<PickedFile[]>([]);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -186,6 +281,7 @@ export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFile
           dir="auto"
           aria-label="הודעה"
         />
+        {!streaming && <MicButton lang={speechLang} onText={(t) => setText((cur) => (cur.trim() ? cur.trimEnd() + " " : "") + t)} />}
         {streaming ? (
           <button onClick={onStop} className="grid h-9 w-9 place-items-center rounded-lg bg-subtle text-fg" aria-label="עצירה">
             <Square className="h-4 w-4" />

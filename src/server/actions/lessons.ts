@@ -10,7 +10,7 @@ import { grantXp } from "../services/xp";
 import { recordMasteryEvent } from "../services/mastery";
 import { XP_RULES } from "@/lib/domain/gamification";
 import { builtinLesson } from "@/lib/lessons/builtin";
-import { sanitizeLesson, type Slide } from "@/lib/lessons/types";
+import { normalizeSlide, sanitizeLesson, slideProblems, type Lesson, type Slide } from "@/lib/lessons/types";
 import { localDateISO } from "@/lib/dates";
 import { LEVEL_TOPICS, PLACEMENT, scorePlacement } from "@/lib/domain/english-level";
 import { levelForPrompt, loadEnglishLevel } from "../services/english-level";
@@ -63,18 +63,18 @@ const LEVELS = { beginner: "מתחיל", intermediate: "בינוני", advanced:
 const SlideSchema = z.looseObject({ type: z.string() });
 const DeckSchema = z.object({ title: z.string(), slides: z.array(SlideSchema) });
 
-const FORMAT = `Return JSON: {"title": string (Hebrew), "slides": Slide[]}. Slide types (fields):
-- title {type, title, subtitle?}
-- concept {type, kicker?, title, body?, points?: string[], tip?, example?: {en, he}}
-- table {type, title, headers: string[], rows: string[][] (same length as headers), note?}
-- steps {type, title, steps: [{text, example?}]}
-- mcq {type, title?, question, options: string[], answer: number (0-based index), explain}
-- fill {type, title, items: [{before, answer: string | string[], after?, hint?}]}
-- match {type, title, pairs: [[left, right], ...] (3-6 pairs, every right side different)}
-- flashcards {type, title, cards: [{front, back}]}
-- mistakes {type, title, items: [{wrong, right, why}]}
-- summary {type, title, points: string[]}
-Inline marks in any text: **bold**, ==highlight==, [[English text]] (wrap EVERY English word or sentence inside Hebrew text in [[...]]).`;
+const FORMAT = `Return JSON: {"title": string (Hebrew), "slides": Slide[]}. Use EXACTLY these fields (others are not shown):
+- title {type:"title", kicker?, title, subtitle?}
+- concept {type:"concept", kicker?, title, body?, points?: string[], note?} (note = a tip or memory trick shown in a box)
+- table {type:"table", kicker?, title, headers: string[], rows: string[][] (every row as long as headers), note?}
+- steps {type:"steps", kicker?, title, steps: [{label?, text}]} (revealed one by one)
+- mcq {type:"mcq", kicker?, question, options: string[] (3-4), answer: number (0-based), explain (why it's right), hint (a nudge shown after a wrong try, without the answer)}
+- fill {type:"fill", kicker?, title, items: [{before, answer: string | string[] (all accepted forms, e.g. contractions), after?, hint?, why?}]}
+- match {type:"match", kicker?, title, pairs: [[left, right], ...] (4-6 pairs, every right side different)}
+- flashcards {type:"flashcards", title, cards: [{front, back}] (6-10)}
+- mistakes {type:"mistakes", title, items: [{wrong, right, why}]} (wrong/right are plain English sentences)
+- summary {type:"summary", title, points: string[]}
+Inline marks in any Hebrew text: **bold**, ==highlight==, [[English text]] (wrap EVERY English word or sentence inside Hebrew text in [[...]]; it becomes tap-to-hear).`;
 
 /** The student asks for a study file on a topic; the AI writes a full lesson deck at the level they chose. */
 export const requestLesson = authedAction(
@@ -109,6 +109,8 @@ How to teach (this matters most):
 - Use an everyday analogy or a memory trick when it helps.
 - For beginner: smaller steps, more examples, easy vocabulary. For advanced: exceptions, harder sentences, transfer to new contexts.
 - If a topic score above is low, spend more slides and practice on it.
+- Include at least one "which one is it?" question that makes the student tell similar forms apart.
+- Before you answer, check every mcq answer index, every fill answer (and its accepted variants) and every match pair. A wrong answer key is the worst possible mistake.
 
 Structure, 12-18 slides: a title slide; 3-6 teaching slides (concept / table / steps); after every 2 teaching slides, a quick mcq that checks exactly what was just taught (with a clear "explain"); one concept slide with kicker "טיפים" holding practical tips; one "mistakes" slide with 3-5 mistakes Israeli students really make; practice: 1 fill (4-6 items), 1 match and 1 flashcards slide; finish with a summary slide.
 
@@ -121,7 +123,27 @@ ${FORMAT}`,
       schemaName: "lesson_deck",
     });
     await recordUsage(userId, "lesson", usage);
-    const lesson = sanitizeLesson({ id: "ai", title: data.title.trim().slice(0, 120) || topic.slice(0, 80) || "שיעור מהקובץ", slides: data.slides.slice(0, 30) as Slide[] });
+    const title = (t: string) => t.trim().slice(0, 120) || topic.slice(0, 80) || "שיעור מהקובץ";
+    const raw: Lesson = { id: "ai", title: title(data.title), slides: (data.slides as Slide[]).slice(0, 30).map(normalizeSlide) };
+    let lesson = sanitizeLesson(raw);
+    const broken = raw.slides.map((s, i) => ({ i, p: slideProblems(s) })).filter((x) => x.p.length);
+    // One repair round (sequential, only when needed): send the exact problems back instead of dropping content.
+    if (!lesson || broken.length > 2) {
+      const fix = await ai.structured({
+        system: "You fix lesson decks so they follow the format exactly. Keep the teaching content; change only what is broken or missing.",
+        messages: [
+          {
+            role: "user",
+            content: `${FORMAT}\n\nThis deck has problems:\n${broken.map((x) => `- slide ${x.i + 1} (${raw.slides[x.i].type}): ${x.p.join(", ")}`).join("\n") || "- no slide fails, but it lacks a mistakes slide or practice"}\nRules: a mistakes slide and at least one fill/match/mcq are required.\nReturn the whole corrected deck.\n\n${JSON.stringify({ title: raw.title, slides: raw.slides })}`,
+          },
+        ],
+        schema: DeckSchema,
+        schemaName: "lesson_deck",
+      });
+      await recordUsage(userId, "lesson", fix.usage);
+      const fixed = sanitizeLesson({ id: "ai", title: title(fix.data.title), slides: (fix.data.slides as Slide[]).slice(0, 30) });
+      if (fixed && (!lesson || fixed.slides.length >= lesson.slides.length)) lesson = fixed;
+    }
     if (!lesson) throw new UserFacingError("ה-AI לא החזיר שיעור שלם (עם טעויות נפוצות ותרגול). נסו שוב או נסחו אחרת.");
 
     const mine = await db.select().from(subjects).where(eq(subjects.userId, userId)).orderBy(asc(subjects.createdAt));

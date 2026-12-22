@@ -11,6 +11,8 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Rubik,"Segoe UI",Arial,sans-serif;overflow:hidden;display:flex;flex-direction:column}
 header{padding:10px max(4vw,16px);padding-top:calc(10px + env(safe-area-inset-top,0px));background:linear-gradient(90deg,var(--brand),var(--brand2));color:#fff;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 header h1{font-size:17px;margin:0;font-weight:700;flex:1 1 140px}
+.rvw{margin-top:14px;display:flex;flex-direction:column;gap:8px;text-align:start}
+.rvw button.rv{text-align:start;background:var(--soft);border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px;min-height:44px}
 .hb{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:999px;min-height:40px;min-width:40px;padding:6px 12px;font-size:14px;display:inline-flex;align-items:center;gap:6px}
 .hb[aria-pressed=true]{background:#fff;color:var(--brand)}
 .score{background:rgba(255,255,255,.16);border-radius:999px;padding:8px 12px;font-size:14px;white-space:nowrap}
@@ -109,6 +111,7 @@ nav .keys{font-size:12px}
 <header>
 <h1 id="t"></h1>
 <select id="pick" aria-label="בחירת שיעור" hidden></select>
+<button class="hb" id="ask" hidden aria-label="לא הבנתי — לשאול את המורה על השקף הזה">🙋 <span class="lbl">לא הבנתי</span></button>
 <button class="hb" id="tocb" aria-label="רשימת השקפים">☰ <span class="lbl">שקפים</span></button>
 <button class="hb" id="mus" aria-pressed="false" aria-label="מוזיקת רקע">🎵 <span class="lbl">מוזיקה</span></button>
 <button class="hb" id="sfx" aria-pressed="true" aria-label="צלילי משוב">🔔 <span class="lbl">צלילים</span></button>
@@ -166,11 +169,11 @@ const speak=el=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtteran
 // ── Confetti ──
 const confetti=(n=60)=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const box=$('confetti'),cols=['#2f4bff','#ffcc29','#11895a','#ff5c8a','#7a3cff'];for(let i=0;i<n;i++){const p=document.createElement('i');p.style.left=Math.random()*100+'vw';p.style.background=cols[i%cols.length];p.style.setProperty('--x',(Math.random()*160-80)+'px');p.style.setProperty('--r',(Math.random()*720-360)+'deg');p.style.animationDelay=Math.random()*.3+'s';box.appendChild(p);setTimeout(()=>p.remove(),2200)}};
 
-let score={ok:0,total:0};let done=new Set();
+let score={ok:0,total:0};let done=new Set();let wrong=new Set();
 const pct=()=>score.total?Math.round(score.ok/score.total*100):0;
 const levelOf=p=>p>=90?'מצוין':p>=75?'טוב מאוד':p>=50?'בדרך הנכונה':'כדאי לחזור על השיעור';
 const report=(finished)=>{if(!embedded)return;try{parent.postMessage({type:'lumen-lesson',id:L.id,ok:score.ok,total:score.total,finished:!!finished},location.origin)}catch{}};
-const mark=(key,ok)=>{if(done.has(key))return;done.add(key);score.total++;if(ok)score.ok++;showScore();report(false)};
+const mark=(key,ok)=>{if(done.has(key))return;done.add(key);score.total++;if(ok)score.ok++;else wrong.add(parseInt(key.slice(1)));showScore();report(false)};
 const showScore=()=>{$('score').textContent=score.total?`✓ ${score.ok}/${score.total}`:'✏️ תרגול'};
 const kick=(s,def)=>`<div class="kicker${PRACTICE.includes(s.type)?' practice':''}">${ICON[s.type]||''} ${md(s.kicker||def||'')}</div>`;
 const R={
@@ -184,13 +187,13 @@ match:(s,i)=>{const right=s.pairs.map((p,j)=>[p[1],j]).sort(()=>Math.random()-.5
 flashcards:(s,i)=>`<div class="inner">${kick(s,'כרטיסיות')}<h2>${md(s.title)}</h2><div class="fc" id="fc${i}" role="button" tabindex="0" aria-label="הפיכת כרטיסייה"><div class="in"><div class="face front"></div><div class="face back"></div></div></div><p class="meta" id="fcm${i}"></p><div class="rate" id="fcr${i}" hidden><button data-rate="${i}" data-r="hard">😓 קשה</button><button data-rate="${i}" data-r="mid">🙂 בינוני</button><button data-rate="${i}" data-r="easy">😎 קל</button></div></div>`,
 video:s=>`<div class="inner">${kick(s,'צפייה')}<h2>${md(s.title)}</h2>${(s.links||[]).map(l=>`<div class="card links"><a href="${esc(l.url)}" target="_blank" rel="noopener">▶ ${esc(l.label)}</a>${l.note?`<div class="meta" style="text-align:start">${md(l.note)}</div>`:''}</div>`).join('')}${s.questions?`<div class="card"><b>אחרי הצפייה:</b><ul>${s.questions.map(q=>`<li>${md(q)}</li>`).join('')}</ul></div>`:''}</div>`,
 mistakes:s=>`<div class="inner">${kick(s,'טעויות נפוצות')}<h2>${md(s.title)}</h2><div class="mis">${s.items.map(x=>`<div class="card"><div>❌ <span class="w">${esc(x.wrong)}</span></div><div>✅ <span class="r">${esc(x.right)}</span></div>${x.why?`<div class="why">${md(x.why)}</div>`:''}</div>`).join('')}</div></div>`,
-summary:s=>`<div class="inner">${kick(s,'סיכום')}<h2>${md(s.title)}</h2><ul class="points">${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul><div class="level"><div class="ring" id="ring">–</div><div><b>הרמה שלך בשיעור</b><div id="final" class="meta" style="text-align:start"></div></div></div></div>`
+summary:s=>`<div class="inner">${kick(s,'סיכום')}<h2>${md(s.title)}</h2><ul class="points">${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul><div class="level"><div class="ring" id="ring">–</div><div><b>הרמה שלך בשיעור</b><div id="final" class="meta" style="text-align:start"></div></div></div><div id="review"></div></div>`
 };
 
 const deck=$('deck');let slides=[],cur=-1;
 const resumeKey=()=>`lesson:${L.id||L.title}:slide`;
 const upd=()=>{const n=slides.length;$('count').textContent=`${cur+1} מתוך ${n}`;$('prog').style.width=`${(cur+1)/n*100}%`;$('prev').disabled=cur===0;$('next').disabled=cur===n-1;
- const f=$('final');if(f){const p=pct();f.textContent=score.total?`ענית נכון על ${score.ok} מתוך ${score.total} (${p}%) — ${levelOf(p)}`:'עוד לא תרגלת — חזרו לשקפי התרגול (מסומנים בצהוב).';const r=$('ring');r.style.setProperty('--p',p);r.textContent=score.total?p+'%':'–'}};
+ const f=$('final');if(f){const p=pct();f.textContent=score.total?`ענית נכון על ${score.ok} מתוך ${score.total} (${p}%) — ${levelOf(p)}`:'עוד לא תרגלת — חזרו לשקפי התרגול (מסומנים בצהוב).';const r=$('ring');r.style.setProperty('--p',p);r.textContent=score.total?p+'%':'–';const rv=$('review');if(rv)rv.innerHTML=wrong.size?`<div class="card rvw"><b>🔁 כדאי לחזור על מה שטעיתם בו:</b>${[...wrong].sort((a,b)=>a-b).map(i=>`<button class="resume rv" data-go="${i}">${ICON[L.slides[i].type]||''} ${esc(plain(L.slides[i].title||L.slides[i].question||'').slice(0,60))}</button>`).join('')}</div>`:''}};
 const activate=i=>{if(i===cur)return;cur=i;slides.forEach((s,j)=>s.classList.toggle('active',j===i));store.set(resumeKey(),i);upd();
  if(L.slides[i].type==='summary'){report(true);if(score.total&&pct()>=80){confetti(80);A.play('win')}}};
 const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting&&e.intersectionRatio>.6)activate(+e.target.dataset.i)},{root:deck,threshold:[.6]});
@@ -201,10 +204,11 @@ const fcKey=()=>`lesson:${L.id||L.title}:cards`;
 const fcShow=i=>{const st=FC[i],box=$('fc'+i);const c=st.queue[0];box.classList.remove('flip');$('fcr'+i).hidden=true;if(!c){box.querySelector('.front').textContent='כל הכרטיסיות נלמדו 🎉';box.querySelector('.back').textContent='';$('fcm'+i).textContent='';return}box.querySelector('.front').innerHTML=md(c.front);box.querySelector('.back').innerHTML=md(c.back);$('fcm'+i).textContent=`נשארו ${st.queue.length} · לחצו על הכרטיסייה כדי להפוך`};
 function initCards(){L.slides.forEach((s,i)=>{if(s.type!=='flashcards')return;const saved=store.get(fcKey(),{});const q=[...s.cards].sort((a,b)=>({hard:0,mid:1,easy:2}[saved[a.front]]??1)-({hard:0,mid:1,easy:2}[saved[b.front]]??1));FC[i]={queue:q,saved};fcShow(i);const box=$('fc'+i);const flip=e=>{if(e&&e.target.closest('.en'))return;if(!FC[i].queue.length)return;box.classList.toggle('flip');A.play('flip');$('fcr'+i).hidden=!box.classList.contains('flip')};box.onclick=flip;box.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}}})}
 const tocList=()=>{$('tocl').innerHTML=L.slides.map((s,i)=>{const t=plain(s.title||s.question||'');const fin=PRACTICE.includes(s.type)&&[...done].some(k=>k.startsWith(({mcq:'q',fill:'f',match:'m'}[s.type]||'#')+i));return `<button data-go="${i}" class="${i===cur?'cur':''}"><span class="ic">${ICON[s.type]||'•'}</span><span>${esc(t.slice(0,60))}</span>${fin?'<span class="chk">✓</span>':''}</button>`}).join('')};
+if(embedded){$('ask').hidden=false;$('ask').onclick=()=>{const s=L.slides[cur]||{};const bits=[s.title,s.question,s.body,...(s.points||[]),...(s.options||[]).map((o,j)=>`${j+1}. ${o}`),...(s.steps||[]).map(x=>`${x.label||''} ${x.text}`),...(s.rows||[]).slice(0,6).map(r=>r.join(' | ')),...(s.items||[]).slice(0,4).map(x=>x.wrong?`${x.wrong} → ${x.right}`:`${x.before} ___ ${x.after||''}`),s.note].filter(Boolean).map(plain);try{parent.postMessage({type:'lumen-ask',lesson:L.title,slide:bits.join('\n').slice(0,1200)},location.origin)}catch{}}}
 $('tocb').onclick=()=>{tocList();$('toc').hidden=false};
 $('toc').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(+b.dataset.go);if(b||e.target.id==='toc')$('toc').hidden=true};
 const pick=$('pick');
-function load(k){L=LESSONS[k];score={ok:0,total:0};done=new Set();for(const x in FC)delete FC[x];
+function load(k){L=LESSONS[k];score={ok:0,total:0};done=new Set();wrong=new Set();for(const x in FC)delete FC[x];
  $('t').textContent=LESSONS.length>1&&!embedded?(DATA.title||L.title):L.title;
  slides.forEach(s=>io.unobserve(s));
  deck.innerHTML=L.slides.map((s,i)=>`<section class="slide${s.type==='title'?' cover':''}" data-i="${i}">${(R[s.type]||R.concept)(s,i)}</section>`).join('');

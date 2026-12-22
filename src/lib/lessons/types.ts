@@ -49,9 +49,34 @@ export function slideProblems(s: Slide): string[] {
   return out;
 }
 
+/**
+ * Moves fields that models often use under other names onto the ones the deck renders, so no
+ * content is silently dropped (concept tip/example → note/points, steps example → text, mcq title → kicker).
+ */
+export function normalizeSlide(s: Slide): Slide {
+  const o: Slide = { ...s };
+  if (o.type === "concept") {
+    const ex = o.example as { en?: string; he?: string } | undefined;
+    if (ex && typeof ex.en === "string") {
+      const line = ex.en.includes("[[") ? ex.en : `[[${ex.en}]]`;
+      o.points = [...(Array.isArray(o.points) ? (o.points as string[]) : []), ex.he ? `${line} — ${ex.he}` : line];
+    }
+    if (typeof o.tip === "string" && !o.note) o.note = o.tip;
+    delete o.example;
+    delete o.tip;
+  }
+  if (o.type === "steps" && Array.isArray(o.steps)) {
+    o.steps = (o.steps as Record<string, unknown>[]).map((x) =>
+      typeof x.example === "string" && typeof x.text === "string" ? { ...x, text: `${x.text} ${x.example.includes("[[") ? x.example : `[[${x.example}]]`}` } : x,
+    );
+  }
+  if (o.type === "mcq" && typeof o.title === "string" && !o.kicker) o.kicker = o.title;
+  return o;
+}
+
 /** Keeps only slides that work; returns null if what remains isn't a real lesson. */
 export function sanitizeLesson(l: Lesson): Lesson | null {
-  const slides = l.slides.filter((s) => slideProblems(s).length === 0);
+  const slides = l.slides.map(normalizeSlide).filter((s) => slideProblems(s).length === 0);
   const has = (t: string) => slides.some((s) => s.type === t);
   if (slides.length < 6 || !has("mistakes") || !slides.some((s) => PRACTICE_TYPES.includes(s.type))) return null;
   return { ...l, slides };

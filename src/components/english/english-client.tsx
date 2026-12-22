@@ -33,7 +33,15 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
   useEffect(() => {
     const onMsg = async (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return;
-      const d = e.data as { type?: string; id?: string; ok?: number; total?: number; finished?: boolean };
+      const d = e.data as { type?: string; id?: string; ok?: number; total?: number; finished?: boolean; lesson?: string; slide?: string };
+      // "לא הבנתי" in the deck: hand the slide to the AI tutor (stored locally, not in the URL).
+      if (d?.type === "lumen-ask" && typeof d.slide === "string") {
+        try {
+          sessionStorage.setItem("lumen:ask", `לא הבנתי את השקף הזה בשיעור "${String(d.lesson ?? "").slice(0, 120)}":\n${d.slide.slice(0, 1500)}\n\nתסביר לי אותו בדרך אחרת, פשוט יותר, עם דוגמה משלך, ואז תבדוק אם הבנתי.`);
+        } catch {}
+        router.push("/tutor?ask=1");
+        return;
+      }
       if (d?.type !== "lumen-lesson" || !d.finished || !d.id || !d.total) return;
       const key = `${d.id}:${d.ok}/${d.total}`;
       if (saved.current === key) return;
@@ -140,6 +148,14 @@ function DeleteButton({ id, onDone }: { id: string; onDone: () => void }) {
 
 function RequestLesson({ aiReady, onCreated, known }: { aiReady: boolean; onCreated: (id: string) => void; known: string | null }) {
   const [topic, setTopic] = useState("");
+  // /english?topic=… (e.g. "make a deck from this chat" in the tutor) fills the request form.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("topic");
+    if (t) {
+      setTopic(t.slice(0, 300));
+      document.getElementById("req-topic")?.scrollIntoView({ block: "center" });
+    }
+  }, []);
   const [level, setLevel] = useState<"auto" | "beginner" | "intermediate" | "advanced">("auto");
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [busy, setBusy] = useState(false);
