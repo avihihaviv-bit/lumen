@@ -110,7 +110,7 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
         title={current.title}
         allow="fullscreen; autoplay"
         allowFullScreen
-        className="card h-[calc(100dvh-14rem)] min-h-[600px] w-full overflow-hidden p-0"
+        className="card h-[calc(100dvh-9.5rem)] min-h-[440px] w-full scroll-mt-20 overflow-hidden p-0 lg:h-[calc(100dvh-14rem)] lg:min-h-[600px]"
       />
 
       <RequestLesson aiReady={aiReady} onCreated={go} known={level.level} />

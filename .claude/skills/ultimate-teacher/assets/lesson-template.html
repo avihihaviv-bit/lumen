@@ -40,7 +40,7 @@ header h1{font-size:17px;margin:0;font-weight:700;flex:1 1 140px}
 .note::before{content:"💡 "}
 .en{direction:ltr;unicode-bidi:isolate;font-weight:700;color:var(--brand)}
 .tts .en{cursor:pointer;text-decoration:underline dotted 1.5px;text-underline-offset:4px;text-decoration-color:color-mix(in srgb,var(--brand) 45%,transparent)}
-.tts .en:hover{background:var(--soft);border-radius:6px}
+@media(hover:hover){.tts .en:hover{background:var(--soft);border-radius:6px}.tts .cover .en:hover{background:rgba(255,255,255,.22)}}
 .en.speaking{background:var(--acc)!important;color:#1c1600!important;border-radius:6px}
 mark{background:var(--acc);color:#1c1600;border-radius:4px;padding:0 4px}
 .tw{overflow-x:auto;border-radius:16px;border:1px solid var(--line);box-shadow:var(--shadow)}
@@ -92,7 +92,7 @@ button.primary{background:var(--brand);color:#fff;border-color:transparent;font-
 nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px max(4vw,16px);padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--card)}
 nav .mid{display:flex;flex-direction:column;align-items:center;color:var(--muted);font-size:14px}
 nav .keys{font-size:12px}
-@media(max-width:600px){nav .keys{display:none}.hb .lbl{display:none}}
+@media(max-width:600px){nav .keys{display:none}.hb .lbl{display:none}.in-app header h1{display:none}.in-app header{justify-content:flex-end}}
 #toc[hidden]{display:none!important}#toc{position:fixed;inset:0;background:rgba(10,15,40,.45);display:flex;justify-content:flex-start;z-index:20}
 #toc .panel{background:var(--card);width:min(360px,88vw);height:100%;overflow-y:auto;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));box-shadow:var(--shadow);animation:slidein .25s both}
 @keyframes slidein{from{transform:translateX(30px);opacity:0}}
@@ -132,7 +132,7 @@ const md=s=>esc(s).replace(/\[\[(.+?)\]\]/g,'<span class="en" dir="ltr">$1</span
 const plain=s=>String(s??'').replace(/\[\[|\]\]|\*\*|==/g,'');
 const norm=s=>String(s).trim().toLowerCase().replace(/\s+/g,' ').replace(/[’']/g,"'");
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const embedded=(()=>{try{return window.top!==window.self}catch{return true}})();
+const embedded=(()=>{try{return window.top!==window.self}catch{return true}})();if(embedded)document.documentElement.classList.add('in-app');
 const PRACTICE=['mcq','fill','match','flashcards'];
 const ICON={title:'🏁',concept:'📘',table:'📊',steps:'🪜',mcq:'❓',fill:'✏️',match:'🔗',flashcards:'🃏',video:'🎬',mistakes:'⚠️',summary:'🏆'};
 

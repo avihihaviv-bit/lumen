@@ -156,12 +156,12 @@ export function FlashcardsClient({ cards, subjects, topics, aiReady, initialTopi
                   <span className="flex-1" />
                   <button
                     onClick={() => setEditing({ id: c.id, front: c.front, back: c.back, subjectId: c.subjectId, topicId: c.topicId, difficulty: c.difficulty, imageUrl: c.imageUrl })}
-                    className="p-1 text-fg-subtle hover:text-fg"
+                    className="p-2.5 sm:p-1 text-fg-subtle hover:text-fg"
                     aria-label="עריכה"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
-                  <button onClick={() => remove(c.id)} className="p-1 text-fg-subtle hover:text-danger" aria-label="מחיקה">
+                  <button onClick={() => remove(c.id)} className="p-2.5 sm:p-1 text-fg-subtle hover:text-danger" aria-label="מחיקה">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>

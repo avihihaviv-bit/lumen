@@ -14,11 +14,16 @@ export const metadata: Metadata = {
   title: { default: "Lumen — למידה אישית מבוססת AI", template: "%s · Lumen" },
   description: "מורה פרטי, מאמן למידה, כרטיסיות חכמות, סימולציות מבחן ומעקב התקדמות — במקום אחד.",
   manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Lumen", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Lets the layout use the whole screen; safe-area padding keeps content clear of the notch and home bar.
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f6f7fb" },
     { media: "(prefers-color-scheme: dark)", color: "#0b0d16" },

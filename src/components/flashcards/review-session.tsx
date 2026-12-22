@@ -178,7 +178,7 @@ export function ReviewSession({ cards, topicId, subjectId }: { cards: ReviewCard
         <Keyboard className="h-3.5 w-3.5" /> רווח להפיכה · 1-4 לדירוג
       </p>
       <div className="mt-4 text-center">
-        <Link href="/flashcards" className="text-xs text-fg-muted hover:text-fg" onClick={() => stats.reviewed && finish(stats.reviewed)}>
+        <Link href="/flashcards" className="hit inline-block px-3 py-2 text-xs text-fg-muted hover:text-fg" onClick={() => stats.reviewed && finish(stats.reviewed)}>
           סיום מוקדם
         </Link>
       </div>

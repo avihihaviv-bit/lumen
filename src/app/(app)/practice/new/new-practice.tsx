@@ -125,7 +125,7 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
             {subjTopics.map((t) => {
               const on = topicIds.includes(t.id);
               return (
-                <button key={t.id} onClick={() => setTopicIds((s) => (on ? s.filter((x) => x !== t.id) : [...s, t.id]))} className={cn("flex items-center gap-1 rounded-full border px-3 py-1 text-sm", on ? "border-primary bg-primary-soft text-primary" : "border-border")} aria-pressed={on}>
+                <button key={t.id} onClick={() => setTopicIds((s) => (on ? s.filter((x) => x !== t.id) : [...s, t.id]))} className={cn("flex items-center gap-1 rounded-full border px-3 py-2 sm:py-1 text-sm", on ? "border-primary bg-primary-soft text-primary" : "border-border")} aria-pressed={on}>
                   {on && <Check className="h-3.5 w-3.5" />}
                   {t.name}
                 </button>

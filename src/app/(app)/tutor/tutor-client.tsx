@@ -80,10 +80,10 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
   const initialQ = sp.get("q") ?? "";
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_260px] h-[calc(100dvh-10rem)] lg:h-[calc(100dvh-8.5rem)]">
-      <div className="flex min-h-0 flex-col">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_260px] h-[calc(100dvh-10rem)] lg:h-[calc(100dvh-8.5rem)]">
+      <div className="flex min-h-0 min-w-0 flex-col">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="flex gap-1 overflow-x-auto rounded-xl bg-subtle p-1 scrollbar-thin" role="tablist" aria-label="מצב הוראה">
+          <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-subtle p-1 scrollbar-thin" role="tablist" aria-label="מצב הוראה">
             {MODES.map((m) => (
               <button key={m.v} role="tab" aria-selected={mode === m.v} title={m.hint} onClick={() => setMode(m.v)} className={cn("whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium", mode === m.v ? "bg-elevated shadow-sm" : "text-fg-muted hover:text-fg")}>
                 {m.label}

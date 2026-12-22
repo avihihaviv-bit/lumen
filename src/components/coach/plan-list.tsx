@@ -31,7 +31,7 @@ export function PlanList({ planId, items, showReasons = true, limit }: { planId:
               aria-label={it.done ? `סימון "${it.title}" כלא הושלם` : `סימון "${it.title}" כהושלם`}
               aria-pressed={!!it.done}
               className={cn(
-                "mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition-colors",
+                "hit mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition-colors",
                 it.done ? "border-success bg-success text-white" : "border-border-strong hover:border-primary",
               )}
             >

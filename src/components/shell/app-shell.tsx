@@ -75,7 +75,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
 
       <div className="flex-1 lg:ms-64 min-w-0">
         {/* Top bar */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-bg/80 px-4 backdrop-blur-xl sm:px-6">
+        <header className="sticky top-0 z-20 flex h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] items-center justify-between gap-3 border-b border-border bg-bg/80 px-4 backdrop-blur-xl sm:px-6">
           <div className="flex items-center gap-3 lg:hidden">
             <Link href="/dashboard" aria-label={dict.app.name}>
               <Logo compact />
@@ -131,7 +131,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       {moreOpen && (
         <div className="lg:hidden fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label={dict.nav.more}>
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setMoreOpen(false)} />
-          <div className="absolute bottom-0 inset-x-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-elevated p-5 pb-8 animate-fade-in">
+          <div className="absolute bottom-0 inset-x-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-elevated p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] animate-fade-in">
             <div className="flex items-center justify-between mb-4">
               <LevelCard user={user} />
               <button onClick={() => setMoreOpen(false)} className="p-2 text-fg-muted" aria-label={dict.common.close}>

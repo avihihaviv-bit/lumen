@@ -19,7 +19,7 @@ export function TaskCheck({ id, title, meta, overdue }: { id: string; title: str
         aria-label={`סימון "${title}" כהושלם`}
         aria-pressed={done}
         className={cn(
-          "mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border-2",
+          "hit mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border-2",
           done ? "border-success bg-success text-white" : "border-border-strong hover:border-primary",
         )}
       >
