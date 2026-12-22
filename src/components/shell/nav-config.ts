@@ -1,4 +1,5 @@
 import {
+  Mic,
   LayoutDashboard,
   Compass,
   MessageCircle,
@@ -43,6 +44,7 @@ export const NAV: NavGroup[] = [
       { href: "/methods", key: "methods", icon: FlaskConical },
       { href: "/love-learning", key: "loveLearning", icon: Heart },
       { href: "/library", key: "library", icon: Library },
+      { href: "/capture", key: "capture", icon: Mic },
       { href: "/research", key: "research", icon: Search },
     ],
   },

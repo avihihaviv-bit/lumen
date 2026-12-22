@@ -4,7 +4,9 @@ import type { z } from "zod";
 export type AIContentPart =
   | { type: "text"; text: string }
   | { type: "image"; mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"; data: string }
-  | { type: "pdf"; data: string; title?: string };
+  | { type: "pdf"; data: string; title?: string }
+  /** A public YouTube video the model watches itself (Gemini only). */
+  | { type: "youtube"; url: string };
 
 export type AIMessage = { role: "user" | "assistant"; content: string | AIContentPart[] };
 

@@ -11,6 +11,7 @@ export const he = {
     practice: "תרגול ומבחנים",
     library: "ספרייה",
     research: "מרכז מחקר",
+    capture: "הקלטה וסיכום",
     loveLearning: "איך לאהוב ללמוד",
     projects: "פרויקטים",
     aiKeys: "מפתחות AI",

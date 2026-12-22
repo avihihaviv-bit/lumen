@@ -24,11 +24,13 @@ export function classifyTier(op: Op, opts: CompleteOptions): Tier {
 export function requiredMedia(opts: CompleteOptions) {
   let images = false;
   let pdf = false;
+  let youtube = false;
   for (const m of opts.messages)
     if (typeof m.content !== "string")
       for (const p of m.content) {
         if (p.type === "image") images = true;
         if (p.type === "pdf") pdf = true;
+        if (p.type === "youtube") youtube = true;
       }
-  return { images, pdf };
+  return { images, pdf, youtube };
 }

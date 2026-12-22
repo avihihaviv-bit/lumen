@@ -337,3 +337,22 @@ describe("retired models", () => {
     expect(pickModels("gemini", live, "large", [])[0]).toBe("gemini-3.0-pro");
   });
 });
+
+describe("YouTube input", () => {
+  it("is sent to Gemini as file_data and never routed to a provider that can't watch video", async () => {
+    const { geminiAdapter } = await import("@/server/ai/router/gemini");
+    let sent: unknown = null;
+    const fetchImpl = (async (_u: string, init: RequestInit) => {
+      sent = JSON.parse(String(init.body));
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "# notes" }] }, finishReason: "STOP" }] }), { status: 200 });
+    }) as typeof fetch;
+    const g = geminiAdapter({ models: { small: ["g"], medium: ["g"], large: ["g"] }, fetchImpl });
+    const calls: Call[] = [];
+    const groq = fake("groq", ["ok"], calls, { youtube: false });
+    const r = new AIRouter({ providers: () => [cfg(groq), cfg(g)], pool: new KeyPool(), sleep: async () => {} });
+    const out = await r.complete({ system: "s", messages: [{ role: "user", content: [{ type: "youtube", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, { type: "text", text: "sum" }] }] });
+    expect(out.text).toBe("# notes");
+    expect(calls).toHaveLength(0);
+    expect(JSON.stringify(sent)).toContain('"file_data":{"file_uri":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}');
+  });
+});

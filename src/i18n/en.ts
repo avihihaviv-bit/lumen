@@ -15,6 +15,7 @@ export const en: DeepPartial<Dictionary> = {
     practice: "Practice & exams",
     library: "Library",
     research: "Research center",
+    capture: "Record & summarize",
     loveLearning: "Loving to learn",
     projects: "Projects",
     aiKeys: "AI keys",

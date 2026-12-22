@@ -34,6 +34,8 @@ export type Capabilities = {
   images: boolean;
   pdf: boolean;
   webSearch: boolean;
+  /** Can watch a YouTube link directly. */
+  youtube?: boolean;
 };
 
 export type CallContext = { apiKey: string; model: string; signal?: AbortSignal };

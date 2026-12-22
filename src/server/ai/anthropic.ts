@@ -24,6 +24,7 @@ function toParams(messages: AIMessage[]): Anthropic.Beta.Messages.BetaMessagePar
     const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = m.content.map((p) => {
       if (p.type === "text") return { type: "text", text: p.text };
       if (p.type === "image") return { type: "image", source: { type: "base64", media_type: p.mediaType, data: p.data } };
+      if (p.type === "youtube") return { type: "text", text: `YouTube: ${p.url}` }; // never routed here (no youtube capability)
       return { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.data }, title: p.title };
     });
     return { role: m.role, content };

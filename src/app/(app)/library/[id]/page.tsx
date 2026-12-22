@@ -8,6 +8,7 @@ import { exams, folders, materials, researchSources, subjects, topics } from "@/
 import { Markdown } from "@/components/markdown";
 import { Badge, Alert } from "@/components/ui/misc";
 import { MaterialActions } from "@/components/library/material-view";
+import { MaterialStudy } from "@/components/library/material-study";
 import { TYPE_LABEL, type MaterialDraft } from "@/components/library/material-editor";
 import { aiConfigured } from "@/server/ai";
 
@@ -37,6 +38,7 @@ export default async function MaterialPage({ params }: { params: Promise<{ id: s
     db.select({ id: folders.id, name: folders.name }).from(folders).where(eq(folders.userId, user.id)),
   ]);
   const yt = youtubeId(m.sourceUrl);
+  const aiReady = await aiConfigured();
   const draft: MaterialDraft & { id: string } = {
     id: m.id,
     type: m.type as MaterialDraft["type"],
@@ -68,7 +70,7 @@ export default async function MaterialPage({ params }: { params: Promise<{ id: s
         </h1>
         <p className="text-xs text-fg-subtle mt-1">עודכן {m.updatedAt.toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" })}</p>
         <div className="mt-4">
-          <MaterialActions draft={draft} subjects={subs} topics={tps} exams={ex} folders={fl} aiReady={(await aiConfigured())} content={m.content} />
+          <MaterialActions draft={draft} subjects={subs} topics={tps} exams={ex} folders={fl} aiReady={aiReady} content={m.content} />
         </div>
       </div>
 
@@ -111,6 +113,8 @@ export default async function MaterialPage({ params }: { params: Promise<{ id: s
           <Markdown text={m.content} />
         </div>
       ) : null}
+
+      {(m.content.trim() || c) && <MaterialStudy id={m.id} podcast={m.data.podcast} transcript={m.data.transcript} aiReady={aiReady} />}
 
       {m.data.lesson?.uncertain && m.data.lesson.uncertain.length > 0 && (
         <Alert tone="warning" title="מידע שלא אומת במלואו" className="mt-4">

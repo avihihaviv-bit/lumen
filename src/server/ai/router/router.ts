@@ -148,7 +148,7 @@ export class AIRouter implements AIProvider {
     const all = await this.deps.providers();
     const media = requiredMedia(opts);
     const candidates = all.filter(
-      (p) => p.keys.length > 0 && supports(p.adapter) && (!media.images || p.adapter.capabilities.images) && (!media.pdf || p.adapter.capabilities.pdf),
+      (p) => p.keys.length > 0 && supports(p.adapter) && (!media.images || p.adapter.capabilities.images) && (!media.pdf || p.adapter.capabilities.pdf) && (!media.youtube || p.adapter.capabilities.youtube),
     );
     if (!candidates.length) throw new AIError(all.some((p) => p.keys.length) ? "no_provider" : "not_configured");
 

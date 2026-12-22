@@ -23,7 +23,13 @@ function contents(messages: AIMessage[]) {
     parts:
       typeof m.content === "string"
         ? [{ text: m.content }]
-        : m.content.map((p) => (p.type === "text" ? { text: p.text } : { inline_data: { mime_type: p.type === "pdf" ? "application/pdf" : p.mediaType, data: p.data } })),
+        : m.content.map((p) =>
+            p.type === "text"
+              ? { text: p.text }
+              : p.type === "youtube"
+                ? { file_data: { file_uri: p.url } }
+                : { inline_data: { mime_type: p.type === "pdf" ? "application/pdf" : p.mediaType, data: p.data } },
+          ),
   }));
 }
 
@@ -60,7 +66,7 @@ export function geminiAdapter(cfg: { models: Record<Tier, string[]>; baseUrl?: s
   return {
     id: "gemini",
     label: "Google Gemini",
-    capabilities: { stream: true, structured: true, images: true, pdf: true, webSearch: true },
+    capabilities: { stream: true, structured: true, images: true, pdf: true, webSearch: true, youtube: true },
     models: cfg.models,
     async listModels(apiKey) {
       const res = await request(f, `${BASE}/models?pageSize=1000`, { headers: headers(apiKey) }, 20_000);

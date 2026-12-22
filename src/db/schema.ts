@@ -319,6 +319,10 @@ export type MaterialData = {
   /** An interactive lesson deck (ultimate-teacher format) and the level it was requested at. */
   deck?: { id: string; title: string; slides: { type: string; [k: string]: unknown }[] };
   deckLevel?: string;
+  /** Raw lecture transcript the notes were made from (kept so the student can check the notes against it). */
+  transcript?: string;
+  /** A two-host audio review of the material: the script is spoken by the browser's voices. */
+  podcast?: { title: string; chapters: { title: string; lines: { host: "A" | "B"; text: string }[] }[] };
 };
 
 export const materials = pgTable(

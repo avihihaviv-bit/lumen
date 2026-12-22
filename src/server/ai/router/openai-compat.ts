@@ -17,6 +17,7 @@ function toMessages(system: string, messages: AIMessage[], pdf: boolean): OAIMes
       content: m.content.map((p) => {
         if (p.type === "text") return { type: "text", text: p.text };
         if (p.type === "image") return { type: "image_url", image_url: { url: `data:${p.mediaType};base64,${p.data}` } };
+        if (p.type === "youtube") throw new ProviderError("bad_request", "provider cannot watch YouTube videos");
         if (!pdf) throw new ProviderError("bad_request", "provider does not accept PDF input");
         return { type: "file", file: { filename: p.title ?? "document.pdf", file_data: `data:application/pdf;base64,${p.data}` } };
       }),
