@@ -72,8 +72,8 @@ const Extracted = z.object({ exams: z.array(z.object({ title: z.string(), date: 
 
 /** Reads upcoming tests from a photo / PDF of the school's test schedule, or from a school calendar link. Saves nothing. */
 export const previewSchoolExams = authedAction(
-  z.object({ files: z.array(uploadSchema).max(3).default([]), url: z.string().trim().max(1000).default(""), text: z.string().max(20000).default("") }),
-  async ({ files, url, text }, userId) => {
+  z.object({ files: z.array(uploadSchema).max(3).default([]), url: z.string().trim().max(1000).default(""), text: z.string().max(20000).default(""), className: z.string().trim().max(30).default("") }),
+  async ({ files, url, text, className }, userId) => {
     if (url) {
       const ics = await fetchPublicText(url);
       if (!/BEGIN:VCALENDAR/i.test(ics)) throw new UserFacingError("זה לא נראה כמו קישור ליומן (iCal). חפשו בהגדרות היומן 'כתובת בפורמט iCal'.");
@@ -94,7 +94,7 @@ export const previewSchoolExams = authedAction(
             ...uploadsToParts(files),
             {
               type: "text",
-              text: `${text ? `הלוח:\n"""${text.slice(0, 20000)}"""\n\n` : ""}חלץ כל מבחן, בוחן, מבדק, בגרות או מתכונת שמופיע. היום ${today}. תאריך בפורמט YYYY-MM-DD; אם השנה לא כתובה, בחר את המועד הקרוב הבא אחרי היום. title: שם המבחן כפי שכתוב (למשל "מבחן במתמטיקה"); subject: המקצוע; notes: חומר למבחן או כיתה, אם כתוב. אם תאריך לא קריא — דלג על המבחן. אם אין מבחנים, החזר רשימה ריקה.`,
+              text: `${text ? `הלוח:\n"""${text.slice(0, 20000)}"""\n\n` : ""}חלץ כל מבחן, בוחן, מבדק, בגרות או מתכונת שמופיע. היום ${today}. תאריך בפורמט YYYY-MM-DD; אם השנה לא כתובה, בחר את המועד הקרוב הבא אחרי היום. title: שם המבחן כפי שכתוב (למשל "מבחן במתמטיקה"); subject: המקצוע; notes: חומר למבחן או כיתה, אם כתוב. אם תאריך לא קריא — דלג על המבחן. אם אין מבחנים, החזר רשימה ריקה.${className ? `\nהתלמיד בכיתה "${className}". אם הלוח מחולק לכיתות או לקבוצות, השאר רק מבחנים של הכיתה הזו או של כל השכבה (למשל "${className.replace(/\d+.*$/, "").trim()}" כולה). אם לא כתוב לאיזו כיתה המבחן — השאר אותו.` : ""}\nהלוח עשוי להיות צילום מסך ממערכת בית ספר (Webtop, משו״ב): התעלם מתפריטים, שמות מורים וכפתורים.`,
             },
           ],
         },

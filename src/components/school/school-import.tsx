@@ -12,6 +12,7 @@ import { formatDateHe } from "@/lib/dates";
 
 type Mode = "photo" | "calendar";
 const URL_KEY = "lumen:school-ics";
+const CLASS_KEY = "lumen:school-class";
 
 /** Brings the school's tests into the exam calendar from a photo/PDF of the test schedule or from a calendar link. */
 export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; name: string }[]; aiReady: boolean }) {
@@ -20,6 +21,7 @@ export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; na
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
+  const [className, setClassName] = useState("");
   const [busy, setBusy] = useState<"read" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -30,6 +32,8 @@ export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; na
     try {
       const v = localStorage.getItem(URL_KEY);
       if (v) setUrl(v);
+      const k = localStorage.getItem(CLASS_KEY);
+      if (k) setClassName(k);
     } catch {
       /* storage unavailable */
     }
@@ -39,7 +43,12 @@ export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; na
     setError(null);
     setDone(null);
     setBusy("read");
-    const r = await previewSchoolExams(mode === "calendar" ? { url } : { files, text });
+    try {
+      localStorage.setItem(CLASS_KEY, className);
+    } catch {
+      /* ignore */
+    }
+    const r = await previewSchoolExams(mode === "calendar" ? { url } : { files, text, className });
     setBusy(null);
     if (!r.ok) return setError(r.error);
     if (mode === "calendar")
@@ -91,8 +100,20 @@ export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; na
       <div className="mt-3 space-y-3">
         {mode === "photo" ? (
           <>
+            <details className="rounded-xl bg-subtle p-3 text-sm">
+              <summary className="cursor-pointer font-medium">איך לוקחים את לוח המבחנים מ-Webtop?</summary>
+              <ol className="mt-2 list-decimal space-y-1 ps-5 text-fg-muted">
+                <li>נכנסים ל-Webtop (באתר או באפליקציה) ופותחים את לוח המבחנים או את לוח השנה.</li>
+                <li>מצלמים מסך (בטלפון, או במחשב Win+Shift+S), או מסמנים את הטבלה ומעתיקים.</li>
+                <li>מצרפים כאן את הצילום או מדביקים את הטקסט, ולוחצים &quot;קריאת המבחנים&quot;.</li>
+              </ol>
+              <p className="mt-2 text-xs">ל-Webtop אין חיבור פתוח לאפליקציות אחרות, ולכן Lumen לא מתחבר עם הסיסמה שלך. כך הסיסמה נשארת רק אצלך.</p>
+            </details>
+            <Field label="הכיתה שלי (לא חובה)" htmlFor="cls" hint="כשהלוח הוא של כל השכבה, יישארו רק המבחנים של הכיתה שלך ושל כל השכבה.">
+              <Input id="cls" value={className} onChange={(e) => setClassName(e.target.value)} placeholder="למשל ח6" maxLength={30} className="max-w-40" />
+            </Field>
             <FilePicker files={files} onChange={setFiles} max={3} />
-            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="או הדביקו כאן את לוח המבחנים (למשל מהודעה בווטסאפ או ממשו״ב)" aria-label="לוח מבחנים כטקסט" />
+            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="או הדביקו כאן את לוח המבחנים (מ-Webtop, מהודעה בווטסאפ וכו׳)" aria-label="לוח מבחנים כטקסט" />
             {!aiReady && (
               <Alert tone="warning">
                 קריאה מתמונה או מקובץ צריכה מפתח AI. <a href="/ai-keys" className="font-medium underline">לעמוד מפתחות AI</a>
@@ -100,7 +121,7 @@ export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; na
             )}
           </>
         ) : (
-          <Field label="קישור iCal ליומן" htmlFor="ics" hint="ב-Google Calendar: הגדרות היומן ← 'כתובת סודית בפורמט iCal'. עובד עם כל יומן שמייצא iCal. ממשו״ב ו-Webtop אין קישור כזה. שם משתמשים בתמונה או בהדבקה.">
+          <Field label="קישור iCal ליומן" htmlFor="ics" hint="ב-Google Calendar: הגדרות היומן ← 'כתובת סודית בפורמט iCal'. עובד עם כל יומן שמייצא iCal, למשל יומן כיתה ב-Google. ל-Webtop אין קישור כזה. משם משתמשים בצילום או בהדבקה.">
             <Input id="ics" value={url} onChange={(e) => setUrl(e.target.value)} dir="ltr" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" inputMode="url" />
           </Field>
         )}
