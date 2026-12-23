@@ -177,7 +177,7 @@ const mark=(key,ok)=>{if(done.has(key))return;done.add(key);score.total++;if(ok)
 const showScore=()=>{$('score').textContent=score.total?`✓ ${score.ok}/${score.total}`:'✏️ תרגול'};
 const kick=(s,def)=>`<div class="kicker${PRACTICE.includes(s.type)?' practice':''}">${ICON[s.type]||''} ${md(s.kicker||def||'')}</div>`;
 const R={
-title:s=>`<div class="inner">${kick(s)}<div class="big">${md(s.title)}</div><p>${md(s.subtitle||'')}</p>${canSpeak?'<p class="tip">🔊 לחצו על כל מילה באנגלית כדי לשמוע אותה</p>':''}<div id="resume"></div></div>`,
+title:s=>`<div class="inner">${kick(s)}<div class="big">${md(s.title)}</div><p>${md(s.subtitle||'')}</p>${canSpeak&&/\[\[[^\]["]+\]\]/.test(JSON.stringify(L.slides))?'<p class="tip">🔊 לחצו על כל מילה באנגלית כדי לשמוע אותה</p>':''}<div id="resume"></div></div>`,
 concept:s=>`<div class="inner">${kick(s)}<h2>${md(s.title)}</h2>${s.body?`<div class="card">${md(s.body)}</div>`:''}${s.points?`<ul class="points">${s.points.map(p=>`<li>${md(p)}</li>`).join('')}</ul>`:''}${s.note?`<div class="note">${md(s.note)}</div>`:''}</div>`,
 table:s=>`<div class="inner">${kick(s)}<h2>${md(s.title)}</h2><div class="tw"><table><thead><tr>${s.headers.map(h=>`<th>${md(h)}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r=>`<tr>${r.map(c=>`<td>${md(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${s.note?`<div class="note">${md(s.note)}</div>`:''}</div>`,
 steps:(s,i)=>`<div class="inner">${kick(s)}<h2>${md(s.title)}</h2><div class="steps" id="st${i}">${s.steps.map((x,j)=>`<div class="step" ${j?'hidden':''}><b class="n">${j+1}</b><div><b>${md(x.label||'')}</b> ${md(x.text)}</div></div>`).join('')}</div><p><button class="primary" data-step="${i}">הצג את השלב הבא ↓</button></p></div>`,
