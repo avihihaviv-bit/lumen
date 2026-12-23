@@ -20,6 +20,7 @@ import {
   Languages,
   KeyRound,
   FolderKanban,
+  ScrollText,
   type LucideIcon,
 } from "lucide-react";
 import type { Dictionary } from "@/i18n";
@@ -60,6 +61,7 @@ export const NAV: NavGroup[] = [
     key: "groupAcademies",
     items: [
       { href: "/english", key: "english", icon: Languages },
+      { href: "/tanakh", key: "tanakh", icon: ScrollText },
       { href: "/sat", key: "sat", icon: GraduationCap },
       { href: "/tricks", key: "tricks", icon: Wand2 },
       { href: "/scroly", key: "scroly", icon: Smartphone },

@@ -1,14 +1,15 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, KeyRound, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Alert, Badge } from "@/components/ui/misc";
 import { Spinner } from "@/components/ui/spinner";
-import { deleteLesson, requestLesson, saveLessonResult } from "@/server/actions/lessons";
+import { deleteLesson, requestLesson } from "@/server/actions/lessons";
 import { FilePicker, type PickedFile } from "@/components/ui/file-picker";
 import { LevelCard, type LevelView } from "./level-card";
+import { useDeckMessages } from "@/components/lessons/use-deck-messages";
 
 export type LessonCard = { id: string; title: string; desc: string; mine?: boolean; level?: string };
 export type LessonStats = Record<string, { last: number; best: number; count: number }>;
@@ -26,35 +27,10 @@ export function levelLabel(pct: number) {
 export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level }: { lessons: LessonCard[]; stats: LessonStats; currentId: string; theme: string; aiReady: boolean; level: LevelView }) {
   const router = useRouter();
   const current = lessons.find((l) => l.id === currentId) ?? lessons[0];
-  const saved = useRef<string>("");
   const [notice, setNotice] = useState<string | null>(null);
 
-  // The deck reports the student's real answers; a finished lesson is saved as a result.
-  useEffect(() => {
-    const onMsg = async (e: MessageEvent) => {
-      if (e.origin !== window.location.origin) return;
-      const d = e.data as { type?: string; id?: string; ok?: number; total?: number; finished?: boolean; lesson?: string; slide?: string };
-      // "לא הבנתי" in the deck: hand the slide to the AI tutor (stored locally, not in the URL).
-      if (d?.type === "lumen-ask" && typeof d.slide === "string") {
-        try {
-          sessionStorage.setItem("lumen:ask", `לא הבנתי את השקף הזה בשיעור "${String(d.lesson ?? "").slice(0, 120)}":\n${d.slide.slice(0, 1500)}\n\nתסביר לי אותו בדרך אחרת, פשוט יותר, עם דוגמה משלך, ואז תבדוק אם הבנתי.`);
-        } catch {}
-        router.push("/tutor?ask=1");
-        return;
-      }
-      if (d?.type !== "lumen-lesson" || !d.finished || !d.id || !d.total) return;
-      const key = `${d.id}:${d.ok}/${d.total}`;
-      if (saved.current === key) return;
-      saved.current = key;
-      const r = await saveLessonResult({ lessonId: d.id, ok: d.ok ?? 0, total: d.total });
-      if (r.ok) {
-        setNotice(`התוצאה נשמרה: ${r.data.pct}% · ${levelLabel(r.data.pct).text}`);
-        router.refresh();
-      }
-    };
-    window.addEventListener("message", onMsg);
-    return () => window.removeEventListener("message", onMsg);
-  }, [router]);
+  // The deck reports real answers (saved as the level) and "לא הבנתי" questions (sent to the tutor).
+  useDeckMessages((pct) => setNotice(`התוצאה נשמרה: ${pct}% · ${levelLabel(pct).text}`));
 
   const go = (id: string) => router.push(`/english?l=${encodeURIComponent(id)}`, { scroll: false });
 

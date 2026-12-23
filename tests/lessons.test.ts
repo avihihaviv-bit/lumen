@@ -5,7 +5,8 @@ import { languageRuns, speakableText } from "@/lib/speech";
 
 describe("built-in lessons", () => {
   it("every slide renders and every answer key is valid", () => {
-    expect(BUILTIN_LESSONS.length).toBeGreaterThanOrEqual(4);
+    expect(BUILTIN_LESSONS.length).toBeGreaterThanOrEqual(5);
+    expect(BUILTIN_LESSONS.some((l) => l.id === "kayin-hevel")).toBe(true);
     for (const l of BUILTIN_LESSONS) {
       for (const s of l.slides) expect(slideProblems(s), `${l.id}: ${String(s.title ?? s.question)}`).toEqual([]);
       expect(sanitizeLesson(l)?.slides.length).toBe(l.slides.length);

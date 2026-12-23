@@ -39,6 +39,7 @@ export const saveLessonResult = authedAction(
     if (topic) await recordMasteryEvent(userId, topic.id, { score: ok / total, level: "apply" });
     await grantXp(userId, "lesson", `${id}:${localDateISO(new Date(), "Asia/Jerusalem")}`, XP_RULES.methodSession);
     revalidatePath("/english");
+    revalidatePath("/tanakh");
     return { pct };
   },
 );

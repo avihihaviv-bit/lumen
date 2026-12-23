@@ -1,7 +1,8 @@
 import english from "./english.json";
+import tanakh from "./tanakh.json";
 import type { Lesson } from "./types";
 
-export const BUILTIN_LESSONS = (english as { lessons: Lesson[] }).lessons;
+export const BUILTIN_LESSONS = [...(english as { lessons: Lesson[] }).lessons, ...(tanakh as { lessons: Lesson[] }).lessons];
 export const builtinLesson = (id: string) => BUILTIN_LESSONS.find((l) => l.id === id) ?? null;
 
 /** Lesson cards on the English page; titles match the seeded English topics. */
@@ -11,3 +12,6 @@ export const ENGLISH_LESSONS = [
   { id: "conditionals", title: "Conditionals 0 · 1 · 2", desc: "משפטי תנאי: מתי ואיך" },
   { id: "argumentative-essay", title: "כתיבה טיעונית", desc: "מבנה, thesis, PEEL ומילות קישור" },
 ];
+
+/** Lesson cards on the Tanakh page (built from the student's worksheets). */
+export const TANAKH_LESSONS = [{ id: "kayin-hevel", title: "קין והבל", desc: "בראשית ד, א–טז · לפי דף העבודה" }];
