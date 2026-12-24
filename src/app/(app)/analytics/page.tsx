@@ -114,7 +114,7 @@ export default async function AnalyticsPage() {
 
           <Card>
             <CardHeader title="מגמת טעויות" subtitle="מספר הטעויות מכל סוג ב-6 השבועות האחרונים — כהה יותר = יותר טעויות" icon={<AlertTriangle className="h-4 w-4" />} />
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="טבלה (אפשר לגלול לצדדים)">
               <table className="w-full text-xs">
                 <thead>
                   <tr>
@@ -178,7 +178,7 @@ export default async function AnalyticsPage() {
       <Card>
         <CardHeader title="שליטה בנושאים" icon={<Target className="h-4 w-4" />} />
         {a.mastery.length ? (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="טבלה (אפשר לגלול לצדדים)">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-xs text-fg-muted">

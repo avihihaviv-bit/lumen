@@ -1,11 +1,12 @@
 "use server";
 import { z } from "zod";
-import { and, asc, eq, max } from "drizzle-orm";
+import { and, asc, desc, eq, max } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { notebookPages, notebooks, subjects } from "@/db/schema";
+import { materials, notebookPages, notebooks, subjects } from "@/db/schema";
 import { authedAction, uuid, UserFacingError } from "../action";
-import { NOTEBOOK_COLOR_KEYS, NOTEBOOK_STICKERS, PAGE_MAX, PAPERS, type NotebookColor, type Paper } from "@/lib/notebooks";
+import { NOTEBOOK_COLOR_KEYS, NOTEBOOK_STICKERS, PAGE_MAX, PAPERS, markdownToNotebook, type NotebookColor, type Paper } from "@/lib/notebooks";
+import { sameSubject, schoolSubject } from "@/lib/school-subjects";
 
 const cover = z.object({
   title: z.string().trim().min(1, "כתבו שם למחברת").max(60, "עד 60 תווים"),
@@ -91,4 +92,50 @@ export const deletePage = authedAction(z.object({ id: uuid }), async ({ id }, us
   }
   await db.delete(notebookPages).where(eq(notebookPages.id, id));
   return { emptied: false };
+});
+
+/**
+ * Copies a library material (a lesson summary, notes…) into a new page of the notebook of its subject.
+ * The notebook is created if the student doesn't have one for that subject yet.
+ */
+export const materialToNotebook = authedAction(z.object({ materialId: uuid }), async ({ materialId }, userId) => {
+  const [m] = await db
+    .select({ title: materials.title, content: materials.content, subjectId: materials.subjectId })
+    .from(materials)
+    .where(and(eq(materials.id, materialId), eq(materials.userId, userId)));
+  if (!m) throw new UserFacingError("החומר לא נמצא");
+  // The page title is the material's title, so a first heading that repeats it is dropped.
+  let text = markdownToNotebook(m.content);
+  const [first, ...rest] = text.split("\n");
+  if (sameSubject(first.replace(/:$/, ""), m.title)) text = rest.join("\n").trim();
+  text = text.slice(0, PAGE_MAX);
+  if (!text) throw new UserFacingError("אין בחומר טקסט להעתיק");
+
+  const subject = m.subjectId ? (await db.select({ id: subjects.id, name: subjects.name, color: subjects.color }).from(subjects).where(and(eq(subjects.id, m.subjectId), eq(subjects.userId, userId))))[0] : undefined;
+  const title = subject?.name ?? "מחברת כללית";
+  const mine = await db.select({ id: notebooks.id, subjectId: notebooks.subjectId, title: notebooks.title }).from(notebooks).where(eq(notebooks.userId, userId)).orderBy(desc(notebooks.updatedAt));
+  let notebookId = (subject && mine.find((n) => n.subjectId === subject.id)?.id) ?? mine.find((n) => sameSubject(n.title, title))?.id;
+  let created = false;
+  if (!notebookId) {
+    const color = (subject && (NOTEBOOK_COLOR_KEYS as string[]).includes(subject.color) ? subject.color : "indigo") as NotebookColor;
+    const emoji = schoolSubject(title)?.emoji ?? "";
+    [{ id: notebookId }] = await db
+      .insert(notebooks)
+      .values({ userId, subjectId: subject?.id ?? null, title, color, emoji: (NOTEBOOK_STICKERS as readonly string[]).includes(emoji) ? emoji : "" })
+      .returning({ id: notebooks.id });
+    created = true;
+  }
+  // A new notebook comes with no pages here; otherwise reuse a still-empty last page.
+  const pages = await db.select({ id: notebookPages.id, title: notebookPages.title, content: notebookPages.content, position: notebookPages.position }).from(notebookPages).where(eq(notebookPages.notebookId, notebookId)).orderBy(asc(notebookPages.position));
+  const last = pages.at(-1);
+  let pageId: string;
+  if (last && !last.title.trim() && !last.content.trim()) {
+    await db.update(notebookPages).set({ title: m.title.slice(0, 120), content: text, updatedAt: new Date() }).where(eq(notebookPages.id, last.id));
+    pageId = last.id;
+  } else {
+    [{ id: pageId }] = await db.insert(notebookPages).values({ userId, notebookId, title: m.title.slice(0, 120), content: text, position: (last?.position ?? -1) + 1 }).returning({ id: notebookPages.id });
+  }
+  await db.update(notebooks).set({ updatedAt: new Date() }).where(eq(notebooks.id, notebookId));
+  revalidatePath("/notebooks");
+  return { notebookId, pageId, notebook: title, created };
 });

@@ -16,8 +16,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: n ? `מחברת · ${n.title}` : "מחברת" };
 }
 
-export default async function NotebookPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function NotebookPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ p?: string }> }) {
   const { id } = await params;
+  const { p: startPage } = await searchParams;
   const user = await requireUser();
   if (!UUID.test(id)) notFound();
   const [n] = await db.select().from(notebooks).where(and(eq(notebooks.id, id), eq(notebooks.userId, user.id)));
@@ -30,6 +31,7 @@ export default async function NotebookPage({ params }: { params: Promise<{ id: s
   return (
     <NotebookEditor
       id={n.id}
+      startPage={startPage}
       subjects={subs}
       cover={{
         title: n.title,

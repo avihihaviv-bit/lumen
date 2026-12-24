@@ -108,7 +108,7 @@ export default async function AchievementsPage() {
             const unlockedAt = got.get(a.key);
             const p = Math.min(a.target, a.progress(stats));
             return (
-              <div key={a.key} className={cn("card p-4", !unlockedAt && "opacity-80")}>
+              <div key={a.key} className={cn("card p-4", !unlockedAt && "bg-subtle/40")}>
                 <div className="flex items-center gap-3">
                   <span className={cn("grid h-11 w-11 place-items-center rounded-xl", unlockedAt ? "bg-warning-soft text-warning" : "bg-subtle text-fg-subtle")}>
                     {unlockedAt ? <Icon className="h-5 w-5" /> : <Lock className="h-4 w-4" />}

@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ClipboardCheck, FileText, Layers, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { ClipboardCheck, FileText, Layers, Pencil, Sparkles, Trash2, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { materialToNotebook } from "@/server/actions/notebooks";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/form";
 import { Alert } from "@/components/ui/misc";
@@ -49,6 +50,14 @@ export function MaterialActions({ draft, subjects, topics, exams, folders, aiRea
     toast({ tone: "success", title: `${r.data.count} כרטיסיות נוספו לחזרה מרווחת` });
     setCards(null);
   };
+  const toNotebook = async () => {
+    setBusy("n");
+    const r = await materialToNotebook({ materialId: draft.id });
+    setBusy(null);
+    if (!r.ok) return toast({ tone: "error", title: r.error });
+    toast({ tone: "success", title: r.data.created ? `נפתחה מחברת ${r.data.notebook} והחומר הועתק אליה` : `הועתק למחברת ${r.data.notebook}` });
+    router.push(`/notebooks/${r.data.notebookId}?p=${r.data.pageId}`);
+  };
   const quiz = async () => {
     setBusy("q");
     const r = await createPractice({ mode: "practice", subjectId: draft.subjectId, topicIds: draft.topicId ? [draft.topicId] : [], difficulty: "mixed", count: 8, types: ["mcq", "tf", "numeric", "open"], source: "ai", adaptive: false, text: content.slice(0, 60000), files: [], title: `בוחן: ${draft.title}`.slice(0, 200) });
@@ -63,6 +72,11 @@ export function MaterialActions({ draft, subjects, topics, exams, folders, aiRea
         <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
           <Pencil className="h-4 w-4" /> עריכה
         </Button>
+        {content.trim().length > 0 && (
+          <Button variant="outline" size="sm" onClick={toNotebook} loading={busy === "n"}>
+            <NotebookPen className="h-4 w-4" /> למחברת
+          </Button>
+        )}
         {aiReady && content.trim().length > 40 && (
           <>
             <Button variant="soft" size="sm" onClick={makeCards} loading={busy === "c"}>

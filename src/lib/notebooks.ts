@@ -28,3 +28,22 @@ export const PAPERS = {
 export type Paper = keyof typeof PAPERS;
 
 export const PAGE_MAX = 100_000;
+
+/** Markdown (summaries, notes) → plain notebook text: no #, **, links or tables markup; bullets become •. */
+export function markdownToNotebook(md: string): string {
+  return md
+    .replace(/\r\n/g, "\n")
+    .replace(/```[a-z]*\n?/gi, "")
+    .replace(/^#{1,6}[ \t]+(.*)$/gm, (_, t: string) => (/[:?!.]$/.test(t.trim()) ? t.trim() : `${t.trim()}:`))
+    .replace(/^[ \t]*[-*+][ \t]+/gm, "• ")
+    .replace(/^[ \t]*>[ \t]?/gm, "")
+    .replace(/^\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*\n/gm, "")
+    .replace(/^\|(.*)\|[ \t]*$/gm, (_, row: string) => row.split("|").map((c) => c.trim()).join(" · "))
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/g, "$1$2")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { Children, cloneElement, forwardRef, isValidElement, useId } from "react";
 import { cn } from "@/lib/cn";
 
 const field =
@@ -36,6 +36,12 @@ export function Label({ children, htmlFor, className }: { children: React.ReactN
   );
 }
 
+const FIELD_CONTROLS: unknown[] = ["input", "select", "textarea"];
+
+/**
+ * Label + control + hint/error. The label is tied to the control automatically: a single Input,
+ * Select or Textarea child gets an id (unless it has one) and the hint/error as its description.
+ */
 export function Field({
   label,
   htmlFor,
@@ -51,13 +57,29 @@ export function Field({
   children: React.ReactNode;
   className?: string;
 }) {
+  const auto = useId();
+  const child = Children.count(children) === 1 && isValidElement(children) ? (children as React.ReactElement<Record<string, unknown>>) : null;
+  const isControl = !!child && (FIELD_CONTROLS.includes(child.type) || child.type === Input || child.type === Select || child.type === Textarea);
+  const id = htmlFor ?? (isControl ? ((child!.props.id as string | undefined) ?? auto) : undefined);
+  const noteId = hint || error ? `${id ?? auto}-note` : undefined;
+  const control = isControl
+    ? cloneElement(child!, {
+        id,
+        "aria-describedby": [child!.props["aria-describedby"], noteId].filter(Boolean).join(" ") || undefined,
+        "aria-invalid": error ? true : child!.props["aria-invalid"],
+      })
+    : children;
   return (
     <div className={className}>
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {hint && !error && <p className="text-xs text-fg-subtle mt-1">{hint}</p>}
+      <Label htmlFor={id}>{label}</Label>
+      {control}
+      {hint && !error && (
+        <p id={noteId} className="text-xs text-fg-subtle mt-1">
+          {hint}
+        </p>
+      )}
       {error && (
-        <p className="text-xs text-danger mt-1" role="alert">
+        <p id={noteId} className="text-xs text-danger mt-1" role="alert">
           {error}
         </p>
       )}

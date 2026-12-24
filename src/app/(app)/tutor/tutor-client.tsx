@@ -127,8 +127,8 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
             ))}
           </Select>
           <span className="flex-1" />
-          <Button variant="ghost" size="sm" onClick={() => setShowHistory((s) => !s)} className="lg:hidden">
-            <History className="h-4 w-4" />
+          <Button variant="ghost" size="sm" onClick={() => setShowHistory((s) => !s)} className="lg:hidden" aria-expanded={showHistory} aria-label="שיחות קודמות">
+            <History className="h-4 w-4" /> <span className="max-sm:hidden">שיחות קודמות</span>
           </Button>
           {convId && chatTitle && (
             <Link href={`/english?topic=${encodeURIComponent((topicName ?? chatTitle).slice(0, 120))}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-fg-muted hover:bg-subtle hover:text-fg" title="מצגת לימוד על הנושא של השיחה">

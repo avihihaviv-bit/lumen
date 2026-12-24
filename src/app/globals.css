@@ -12,16 +12,16 @@
   --border-strong: #cdd2df;
   --fg: #141827;
   --fg-muted: #5b6275;
-  --fg-subtle: #8a90a2;
+  --fg-subtle: #686e80;
   --primary: #5b4cf0;
   --primary-hover: #4a3bdc;
   --primary-soft: #ecebfe;
   --primary-fg: #ffffff;
-  --accent: #0ea5a4;
+  --accent: #0f766e;
   --accent-soft: #dff6f5;
-  --success: #16a34a;
+  --success: #15803d;
   --success-soft: #dcfce7;
-  --warning: #d97706;
+  --warning: #b45309;
   --warning-soft: #fef3c7;
   --danger: #dc2626;
   --danger-soft: #fee2e2;
@@ -48,7 +48,7 @@
   --border-strong: #353b52;
   --fg: #eceef6;
   --fg-muted: #a3a9bd;
-  --fg-subtle: #737a91;
+  --fg-subtle: #8c92a8;
   --primary: #8b7fff;
   --primary-hover: #9d93ff;
   --primary-soft: #231f4a;
@@ -240,4 +240,12 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .paper textarea:focus-visible,
 .paper input:focus-visible {
   outline: none;
+}
+
+/* Printing a notebook page: only the page itself. */
+@media print {
+  body:has(.notebook-print) * { visibility: hidden; }
+  .notebook-print, .notebook-print * { visibility: visible; }
+  .notebook-print { position: absolute; inset: 0; max-width: none; }
+  .notebook-print .paper { box-shadow: none; border: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

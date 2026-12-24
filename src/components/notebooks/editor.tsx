@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronLeft, ChevronRight, Check, CloudOff, Loader2, Minus, Palette, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Check, CloudOff, Loader2, Minus, Palette, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -16,12 +16,15 @@ type SaveState = "saved" | "dirty" | "saving" | "error";
 const SIZES = ["text-base", "text-lg", "text-xl"] as const;
 
 /** Writing in a notebook: lined paper, autosave, page tabs, cover editing. */
-export function NotebookEditor({ id, cover, pages: initialPages, subjects }: { id: string; cover: CoverValues; pages: PageView[]; subjects: SubjectOption[] }) {
+export function NotebookEditor({ id, cover, pages: initialPages, subjects, startPage }: { id: string; cover: CoverValues; pages: PageView[]; subjects: SubjectOption[]; startPage?: string }) {
   const router = useRouter();
   const toast = useToast();
   const [c, setC] = useState(cover);
   const [pages, setPages] = useState(initialPages);
-  const [i, setI] = useState(() => Math.max(0, initialPages.length - 1));
+  const [i, setI] = useState(() => {
+    const k = startPage ? initialPages.findIndex((p) => p.id === startPage) : -1;
+    return k >= 0 ? k : Math.max(0, initialPages.length - 1);
+  });
   const [state, setState] = useState<SaveState>("saved");
   const [editCover, setEditCover] = useState(false);
   const [size, setSize] = useState(0);
@@ -128,8 +131,19 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects }: { i
 
   const words = page.content.trim() ? page.content.trim().split(/\s+/).length : 0;
 
+  /** Sends this page to the AI tutor with a request (the tutor page reads it from sessionStorage). */
+  const askTutor = async (request: string) => {
+    await flush();
+    const text = `${page.title.trim() ? `"${page.title.trim()}"\n` : ""}${page.content.trim()}`.slice(0, 6000);
+    try {
+      sessionStorage.setItem("lumen:ask", `זה דף מהמחברת שלי ב${c.title}:\n"""\n${text}\n"""\n\n${request}`);
+    } catch {}
+    router.push("/tutor?ask=1");
+  };
+  const canAsk = page.content.trim().length >= 15;
+
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="notebook-print mx-auto max-w-3xl">
       {/* header: back, mini cover, name, save state */}
       <div className="mb-4 flex items-center gap-3">
         <Link href="/notebooks" className="hit rounded-lg p-2 text-fg-muted hover:bg-subtle" aria-label="חזרה למדף">
@@ -142,17 +156,22 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects }: { i
           <h1 className="truncate text-xl font-bold">{c.title}</h1>
           {c.subtitle && <div className="truncate text-sm text-fg-muted">{c.subtitle}</div>}
         </div>
-        <SaveBadge state={state} />
+        <div className="print:hidden"><SaveBadge state={state} /></div>
       </div>
 
       {/* toolbar */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
         <Button variant="soft" size="sm" onClick={newPage}>
           <Plus className="h-4 w-4" /> דף חדש
         </Button>
         <Button variant="ghost" size="sm" onClick={() => setEditCover(true)}>
           <Palette className="h-4 w-4" /> כריכה וצבע
         </Button>
+        <span className="hidden sm:contents">
+          <Button variant="ghost" size="sm" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" /> הדפסה
+          </Button>
+        </span>
         <div className="ms-auto flex items-center rounded-lg bg-subtle" role="group" aria-label="גודל הכתב">
           <button type="button" className="hit rounded-lg p-2 disabled:opacity-40" disabled={size === 0} onClick={() => (setSize(size - 1), localStorage.setItem("lumen:nb-size", String(size - 1)))} aria-label="כתב קטן יותר">
             <Minus className="h-4 w-4" />
@@ -166,7 +185,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects }: { i
 
       {/* page tabs */}
       {pages.length > 1 && (
-        <div className="scrollbar-thin -mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="דפים">
+        <div className="scrollbar-thin -mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1 print:hidden" role="tablist" aria-label="דפים">
           {pages.map((p, k) => (
             <button
               key={p.id}
@@ -212,8 +231,30 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects }: { i
         </article>
       </div>
 
+      {/* the AI tutor, on this page */}
+      <div className="mt-4 rounded-2xl border border-border bg-elevated p-3 print:hidden">
+        <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+          <Sparkles className="h-4 w-4 text-primary" /> המורה AI על הדף הזה
+        </div>
+        {canAsk ? (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="soft" size="sm" onClick={() => askTutor("תבדוק את מה שכתבתי: תגיד מה נכון, תתקן טעויות (בתוכן, בכתיב ובניסוח) ותסביר כל תיקון. אל תכתוב את הכול מחדש.")}>
+              ✅ תבדוק את מה שכתבתי
+            </Button>
+            <Button variant="soft" size="sm" onClick={() => askTutor("תסביר לי את החומר שבדף הזה בדרך פשוטה, עם דוגמה משלך, ואז תשאל אותי שאלה אחת לבדוק שהבנתי.")}>
+              💡 תסביר לי
+            </Button>
+            <Button variant="soft" size="sm" onClick={() => askTutor("תעשה לי בוחן קצר על הדף הזה: 5 שאלות, אחת בכל פעם. חכה לתשובה שלי לפני השאלה הבאה, ובסוף תגיד מה כדאי לחזור עליו.")}>
+              📝 בוחן על הדף
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-fg-muted">כתבו קצת בדף, והמורה יוכל לבדוק, להסביר או לעשות בוחן עליו.</p>
+        )}
+      </div>
+
       {/* footer: page navigation */}
-      <div className="mt-4 flex items-center justify-between gap-2 text-sm">
+      <div className="mt-4 flex items-center justify-between gap-2 text-sm print:hidden">
         <Button variant="outline" size="sm" onClick={() => go(i - 1)} disabled={i === 0}>
           <ChevronRight className="h-4 w-4" /> הקודם
         </Button>
@@ -232,7 +273,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects }: { i
         )}
       </div>
 
-      <div className="mt-8 flex flex-wrap justify-center gap-2 border-t border-border pt-4">
+      <div className="mt-8 flex flex-wrap justify-center gap-2 border-t border-border pt-4 print:hidden">
         <Button variant="ghost" size="sm" onClick={removePage}>
           <Trash2 className="h-4 w-4" /> {pages.length > 1 ? "מחיקת הדף" : "ניקוי הדף"}
         </Button>
