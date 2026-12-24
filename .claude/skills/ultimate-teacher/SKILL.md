@@ -65,6 +65,13 @@ Inline markup in any text: `**bold**`, `==highlight==`, `[[English text]]` (show
 - **Flashcards only / quiz only:** a short deck with just `title` + `flashcards` or practice slides + `summary`.
 - **Explain one question:** answer in chat with steps; offer a deck only if the topic needs more.
 
+## Every presentation comes with a test
+The student asked for this: whenever you make a presentation, also make a **test on the same topic** and deliver both.
+- Same JSON format, a separate lesson with `"exam": true` and id `<lesson-id>-test` (in a multi-lesson file, put it next to the lesson).
+- Only graded slides: `mcq` (one clearly correct answer, `explain`, **no `hint`**) and `fill`, plus a title slide, an instructions `concept` slide and a `summary`. No match or flashcards.
+- Cover everything the presentation teaches, including every item the student listed; one question per idea at least, 12-24 questions.
+- In test mode the deck gives one try per question, shows the right answer after it, hides "לא הבנתי", counts unanswered questions as wrong and shows a grade.
+
 ## Deck features (built into the template, nothing to add in the JSON)
 - Header buttons: slide list (☰), background music (🎵, off by default, generated with Web Audio, no files), sound effects (🔔), full screen (⛶), live score.
 - Tap any `[[English]]` text to hear it read aloud (speechSynthesis, en-US) where the browser supports it.

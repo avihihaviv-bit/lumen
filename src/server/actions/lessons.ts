@@ -10,7 +10,7 @@ import { grantXp } from "../services/xp";
 import { recordMasteryEvent } from "../services/mastery";
 import { XP_RULES } from "@/lib/domain/gamification";
 import { builtinLesson } from "@/lib/lessons/builtin";
-import { normalizeSlide, sanitizeLesson, slideProblems, type Lesson, type Slide } from "@/lib/lessons/types";
+import { baseLessonId, normalizeSlide, sanitizeLesson, sanitizeTest, slideProblems, type Lesson, type Slide } from "@/lib/lessons/types";
 import { localDateISO } from "@/lib/dates";
 import { LEVEL_TOPICS, PLACEMENT, scorePlacement } from "@/lib/domain/english-level";
 import { levelForPrompt, loadEnglishLevel } from "../services/english-level";
@@ -19,11 +19,17 @@ import type { AIContentPart } from "../ai/types";
 
 const lessonId = z.string().trim().min(1).max(80).regex(/^[a-z0-9-]+$/i);
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Title of a lesson (a test uses its lesson's title, so both feed the same topic). */
 async function lessonTitle(userId: string, id: string) {
-  const b = builtinLesson(id);
-  if (b) return b.title;
-  const [m] = await db.select({ title: materials.title }).from(materials).where(and(eq(materials.id, id), eq(materials.userId, userId))).limit(1);
-  return m?.title ?? null;
+  const base = baseLessonId(id);
+  const b = builtinLesson(base);
+  if (b && builtinLesson(id)) return b.title;
+  if (!UUID.test(base)) return null;
+  const [m] = await db.select({ title: materials.title, data: materials.data }).from(materials).where(and(eq(materials.id, base), eq(materials.userId, userId))).limit(1);
+  if (!m || (base !== id && !m.data.test)) return null;
+  return m.title;
 }
 
 /** Saves a real result from a finished (or partly answered) lesson deck. The score is what the student actually answered. */
@@ -40,6 +46,7 @@ export const saveLessonResult = authedAction(
     await grantXp(userId, "lesson", `${id}:${localDateISO(new Date(), "Asia/Jerusalem")}`, XP_RULES.methodSession);
     revalidatePath("/english");
     revalidatePath("/tanakh");
+    revalidatePath("/lashon");
     return { pct };
   },
 );
@@ -63,6 +70,7 @@ const LEVELS = { beginner: "מתחיל", intermediate: "בינוני", advanced:
 
 const SlideSchema = z.looseObject({ type: z.string() });
 const DeckSchema = z.object({ title: z.string(), slides: z.array(SlideSchema) });
+const DeckWithTestSchema = z.object({ title: z.string(), slides: z.array(SlideSchema), test: z.array(SlideSchema) });
 
 const FORMAT = `Return JSON: {"title": string (Hebrew), "slides": Slide[]}. Use EXACTLY these fields (others are not shown):
 - title {type:"title", kicker?, title, subtitle?}
@@ -115,13 +123,16 @@ How to teach (this matters most):
 
 Structure, 12-18 slides: a title slide; 3-6 teaching slides (concept / table / steps); after every 2 teaching slides, a quick mcq that checks exactly what was just taught (with a clear "explain"); one concept slide with kicker "טיפים" holding practical tips; one "mistakes" slide with 3-5 mistakes Israeli students really make; practice: 1 fill (4-6 items), 1 match and 1 flashcards slide; finish with a summary slide.
 
-${FORMAT}`,
+Also write "test": a separate graded test on exactly what the lesson teaches (every rule, form and word list it covers), 12-16 questions: only mcq (each with one clearly correct answer and a short "explain") and fill slides (3-6 items). No hints, no new material, no question that is ambiguous. Mix recognition, choosing the right form and finding the correct sentence.
+
+${FORMAT}
+The whole answer: {"title", "slides", "test": Slide[]}.`,
             },
           ],
         },
       ],
-      schema: DeckSchema,
-      schemaName: "lesson_deck",
+      schema: DeckWithTestSchema,
+      schemaName: "lesson_deck_with_test",
     });
     await recordUsage(userId, "lesson", usage);
     const title = (t: string) => t.trim().slice(0, 120) || topic.slice(0, 80) || "שיעור מהקובץ";
@@ -151,10 +162,22 @@ ${FORMAT}`,
     let subjectId = mine.find((s) => s.kind === "english")?.id;
     if (!subjectId) [{ id: subjectId }] = await db.insert(subjects).values({ userId, name: "אנגלית", kind: "english", color: "teal" }).returning({ id: subjects.id });
 
+    // The test that goes with every lesson: built from the model's questions, wrapped in the same intro and ending as the built-in tests.
+    const questions = (Array.isArray(data.test) ? (data.test as Slide[]) : []).slice(0, 20);
+    const test = sanitizeTest({
+      id: "ai-test",
+      title: `מבחן · ${lesson.title}`,
+      slides: [
+        { type: "title", kicker: "מבחן", title: lesson.title, subtitle: "בודקים מה באמת זוכרים" },
+        { type: "concept", kicker: "לפני שמתחילים", title: "הוראות", points: ["בכל שאלה יש **ניסיון אחד** — אחרי הבחירה רואים את התשובה הנכונה", "**אין רמזים** במבחן", "שאלה שלא עניתם עליה נחשבת **טעות**", "בסוף: **ציון** ורשימה של מה שכדאי לחזור עליו"] },
+        ...questions,
+        { type: "summary", title: "סוף המבחן", points: ["עברו על מה שטעיתם בו, וחזרו לשקפים המתאימים במצגת"] },
+      ],
+    });
     const outline = lesson.slides.filter((s) => typeof s.title === "string").map((s) => `- ${s.title}`).join("\n");
     const [m] = await db
       .insert(materials)
-      .values({ userId, type: "lesson", title: lesson.title, content: `# ${lesson.title}\n\nרמה: ${LEVELS[level]}${files.length ? `\nמבוסס על: ${files.map((f) => f.name).join(", ")}` : ""}\n\n${outline}`, data: { deck: lesson, deckLevel: level }, origin: "ai", subjectId })
+      .values({ userId, type: "lesson", title: lesson.title, content: `# ${lesson.title}\n\nרמה: ${LEVELS[level]}${files.length ? `\nמבוסס על: ${files.map((f) => f.name).join(", ")}` : ""}\n\n${outline}`, data: { deck: lesson, deckLevel: level, ...(test ? { test } : {}) }, origin: "ai", subjectId })
       .returning({ id: materials.id });
     revalidatePath("/english");
     revalidatePath("/library");

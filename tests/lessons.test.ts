@@ -1,16 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { BUILTIN_LESSONS } from "@/lib/lessons/builtin";
-import { normalizeSlide, sanitizeLesson, slideProblems, type Slide } from "@/lib/lessons/types";
+import { BUILTIN_LESSONS, builtinLesson } from "@/lib/lessons/builtin";
+import { baseLessonId, normalizeSlide, sanitizeLesson, sanitizeTest, slideProblems, type Slide } from "@/lib/lessons/types";
 import { languageRuns, speakableText } from "@/lib/speech";
 
 describe("built-in lessons", () => {
   it("every slide renders and every answer key is valid", () => {
     expect(BUILTIN_LESSONS.length).toBeGreaterThanOrEqual(5);
     expect(BUILTIN_LESSONS.some((l) => l.id === "kayin-hevel")).toBe(true);
+    expect(BUILTIN_LESSONS.some((l) => l.id === "milot-kishur")).toBe(true);
     for (const l of BUILTIN_LESSONS) {
       for (const s of l.slides) expect(slideProblems(s), `${l.id}: ${String(s.title ?? s.question)}`).toEqual([]);
-      expect(sanitizeLesson(l)?.slides.length).toBe(l.slides.length);
+      if (l.exam) expect(sanitizeTest(l)?.slides.length, l.id).toBe(l.slides.length);
+      else expect(sanitizeLesson(l)?.slides.length, l.id).toBe(l.slides.length);
     }
+  });
+  it("every presentation has a test, and every test is graded only (mcq / fill, no hints)", () => {
+    const decks = BUILTIN_LESSONS.filter((l) => !l.exam);
+    for (const d of decks) {
+      const t = builtinLesson(`${d.id}-test`);
+      expect(t, `test for ${d.id}`).toBeTruthy();
+      expect(t!.exam).toBe(true);
+      expect(baseLessonId(t!.id)).toBe(d.id);
+      const graded = t!.slides.filter((s) => s.type === "mcq" || s.type === "fill");
+      expect(graded.length).toBeGreaterThanOrEqual(8);
+      expect(t!.slides.some((s) => ["match", "flashcards"].includes(s.type))).toBe(false);
+      expect(graded.some((s) => "hint" in s)).toBe(false);
+    }
+  });
+  it("the connectives deck and test cover every relation the student listed", () => {
+    const words = ["כדי ש", "למען", "בשביל", "משום ש", "לכן", "בעקבות זאת", "אבל", "אולם", "לעומת זאת", "למרות זאת", "אף על פי ש", "על אף", "בנוסף", "כמו כן", "יתר על כן", "כאשר", "לאחר מכן", "לפני ש", "אם", "בתנאי ש", "אילו", "בדומה ל", "כפי ש", "לעומת"];
+    const deck = JSON.stringify(builtinLesson("milot-kishur"));
+    for (const w of words) expect(deck, w).toContain(w);
+    const test = JSON.stringify(builtinLesson("milot-kishur-test"));
+    for (const r of ["תכלית", "סיבה", "תוצאה", "ניגוד", "ויתור", "הוספה", "זמן", "תנאי", "השוואה"]) expect(test, r).toContain(`"${r}"`);
   });
   it("conditionals teaches usually/always as a zero-conditional clue and practises it", () => {
     const l = BUILTIN_LESSONS.find((x) => x.id === "conditionals")!;

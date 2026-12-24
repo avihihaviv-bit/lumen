@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, KeyRound, Sparkles, Trash2 } from "lucide-react";
+import { KeyRound, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Alert, Badge } from "@/components/ui/misc";
@@ -10,8 +10,9 @@ import { deleteLesson, requestLesson } from "@/server/actions/lessons";
 import { FilePicker, type PickedFile } from "@/components/ui/file-picker";
 import { LevelCard, type LevelView } from "./level-card";
 import { useDeckMessages } from "@/components/lessons/use-deck-messages";
+import { DeckViewer } from "@/components/lessons/deck-viewer";
 
-export type LessonCard = { id: string; title: string; desc: string; mine?: boolean; level?: string };
+export type LessonCard = { id: string; title: string; desc: string; mine?: boolean; level?: string; hasTest?: boolean };
 export type LessonStats = Record<string, { last: number; best: number; count: number }>;
 
 const LEVEL_NAMES: Record<string, string> = { beginner: "מתחיל", intermediate: "בינוני", advanced: "מתקדם" };
@@ -66,6 +67,7 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
                 ) : (
                   <span className="text-fg-muted">עוד לא תורגל</span>
                 )}
+                {stats[`${x.id}-test`] && <Badge tone={levelLabel(stats[`${x.id}-test`].last).tone}>📝 מבחן {stats[`${x.id}-test`].last}%</Badge>}
               </div>
             </button>
           );
@@ -78,24 +80,8 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm text-fg-muted">הרמה מתעדכנת כשמגיעים לשקופית הסיכום בסוף השיעור.</div>
-        <div className="flex gap-2">
-          <a className="btn-link inline-flex items-center gap-1 text-sm text-primary hover:underline" href={`/lessons/deck/${current.id}?download=1`}>
-            <Download className="h-4 w-4" /> הורדת השיעור כקובץ
-          </a>
-          {current.mine && <DeleteButton id={current.id} onDone={() => go(lessons[0].id)} />}
-        </div>
-      </div>
-
-      <iframe
-        key={current.id}
-        src={`/lessons/deck/${current.id}${theme}`}
-        title={current.title}
-        allow="fullscreen; autoplay"
-        allowFullScreen
-        className="card h-[calc(100dvh-9.5rem)] min-h-[440px] w-full scroll-mt-20 overflow-hidden p-0 lg:h-[calc(100dvh-14rem)] lg:min-h-[600px]"
-      />
+      <div className="text-sm text-fg-muted">הרמה מתעדכנת בסוף מצגת ובסוף מבחן.</div>
+      <DeckViewer key={current.id} id={current.id} title={current.title} hasTest={current.hasTest} theme={theme} extra={current.mine ? <DeleteButton id={current.id} onDone={() => go(lessons[0].id)} /> : null} />
 
       <RequestLesson aiReady={aiReady} onCreated={go} known={level.level} />
     </div>

@@ -320,6 +320,8 @@ export type MaterialData = {
   /** An interactive lesson deck (ultimate-teacher format) and the level it was requested at. */
   deck?: { id: string; title: string; slides: { type: string; [k: string]: unknown }[] };
   deckLevel?: string;
+  /** The test that goes with the deck (same topic, graded, no hints). */
+  test?: { id: string; title: string; exam?: boolean; slides: { type: string; [k: string]: unknown }[] };
   /** Raw lecture transcript the notes were made from (kept so the student can check the notes against it). */
   transcript?: string;
   /** A two-host audio review of the material: the script is spoken by the browser's voices. */

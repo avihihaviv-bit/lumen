@@ -5,7 +5,7 @@ import { materials, methodSessions } from "@/db/schema";
 import { requireUser } from "@/server/auth";
 import { aiConfigured } from "@/server/ai";
 import { PageHeader } from "@/components/ui/misc";
-import { ENGLISH_LESSONS } from "@/lib/lessons/builtin";
+import { ENGLISH_LESSONS, withTests } from "@/lib/lessons/builtin";
 import { EnglishClient, type LessonCard, type LessonStats } from "@/components/english/english-client";
 import { loadEnglishLevel } from "@/server/services/english-level";
 
@@ -31,8 +31,8 @@ export default async function EnglishPage({ searchParams }: { searchParams: Prom
   ]);
 
   const lessons: LessonCard[] = [
-    ...ENGLISH_LESSONS,
-    ...mine.filter((m) => m.data.deck).map((m) => ({ id: m.id, title: m.title, desc: `${m.data.deck!.slides.length} שקופיות`, mine: true, level: m.data.deckLevel })),
+    ...withTests(ENGLISH_LESSONS),
+    ...mine.filter((m) => m.data.deck).map((m) => ({ id: m.id, title: m.title, desc: `${m.data.deck!.slides.length} שקופיות`, mine: true, level: m.data.deckLevel, hasTest: !!m.data.test })),
   ];
   const stats: LessonStats = {};
   for (const r of results) {

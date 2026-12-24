@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { methodSessions } from "@/db/schema";
+import { baseLessonId } from "@/lib/lessons/types";
 import { LEVEL_TOPICS, computeLevel, type LevelEvent, type LevelTopic } from "@/lib/domain/english-level";
 
 const IDS = LEVEL_TOPICS.map((t) => t.id) as string[];
@@ -17,8 +18,9 @@ export async function loadEnglishLevel(userId: string) {
     if (r.method === "placement") {
       const by = (r.result as { byTopic?: Partial<Record<LevelTopic, number>> } | null)?.byTopic;
       if (by) events.push({ at: r.at, source: "placement", byTopic: by });
-    } else if (IDS.includes(r.input) && typeof r.score === "number") {
-      events.push({ at: r.at, source: "lesson", byTopic: { [r.input as LevelTopic]: Math.round(r.score) } });
+    } else if (IDS.includes(baseLessonId(r.input)) && typeof r.score === "number") {
+      // A lesson's test counts for the same topic as the lesson.
+      events.push({ at: r.at, source: "lesson", byTopic: { [baseLessonId(r.input) as LevelTopic]: Math.round(r.score) } });
     }
   }
   return computeLevel(events);

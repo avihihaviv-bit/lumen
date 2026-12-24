@@ -1,6 +1,7 @@
 /** Lesson decks: the same format as the ultimate-teacher skill (see .claude/skills/ultimate-teacher/SKILL.md). */
 export type Slide = { type: string; [k: string]: unknown };
-export type Lesson = { id: string; title: string; slides: Slide[] };
+/** exam: a test — one try per question, no hints, unanswered questions count as wrong. */
+export type Lesson = { id: string; title: string; slides: Slide[]; exam?: boolean };
 
 const REQUIRED: Record<string, string[]> = {
   title: ["title"],
@@ -81,3 +82,14 @@ export function sanitizeLesson(l: Lesson): Lesson | null {
   if (slides.length < 6 || !has("mistakes") || !slides.some((s) => PRACTICE_TYPES.includes(s.type))) return null;
   return { ...l, slides };
 }
+
+/** A test only has questions that get a grade (mcq, fill) plus title/concept/summary slides. */
+export function sanitizeTest(l: Lesson): Lesson | null {
+  const slides = l.slides.map(normalizeSlide).filter((s) => ["title", "concept", "summary", "mcq", "fill"].includes(s.type) && slideProblems(s).length === 0);
+  const questions = slides.reduce((n, s) => n + (s.type === "mcq" ? 1 : s.type === "fill" ? (s.items as unknown[]).length : 0), 0);
+  if (questions < 6) return null;
+  return { ...l, slides, exam: true };
+}
+
+/** "lesson-id-test" → "lesson-id" (a test belongs to the lesson it checks). */
+export const baseLessonId = (id: string) => id.replace(/-test$/, "");

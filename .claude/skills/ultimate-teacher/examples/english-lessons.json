@@ -1745,6 +1745,828 @@
      ]
     }
    ]
+  },
+  {
+   "id": "english-v3-test",
+   "title": "מבחן · V3 · הצורה השלישית",
+   "exam": true,
+   "slides": [
+    {
+     "type": "title",
+     "kicker": "מבחן",
+     "title": "V3 · הצורה השלישית",
+     "subtitle": "בודקים מה באמת זוכרים"
+    },
+    {
+     "type": "concept",
+     "kicker": "לפני שמתחילים",
+     "title": "הוראות",
+     "points": [
+      "במבחן **19 שאלות**",
+      "בכל שאלה יש **ניסיון אחד** — אחרי הבחירה רואים את התשובה הנכונה",
+      "**אין רמזים** ואין כפתור \"לא הבנתי\" במבחן",
+      "שאלה שלא עניתם עליה נחשבת **טעות**",
+      "בסוף: **ציון** ורשימה של מה שכדאי לחזור עליו"
+     ],
+     "note": "קודם לעבור על המצגת, ואז לעשות את המבחן. בהצלחה! 🍀"
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "מה ה-V3 של [[go]]?",
+     "options": [
+      "[[went]]",
+      "[[gone]]",
+      "[[goed]]",
+      "[[going]]"
+     ],
+     "answer": 1,
+     "explain": "[[go → went → gone]] — משפחת ABC."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "מה ה-V3 של [[study]]?",
+     "options": [
+      "[[studyed]]",
+      "[[studied]]",
+      "[[studed]]",
+      "[[study]]"
+     ],
+     "answer": 1,
+     "explain": "עיצור + y ← ied."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "מה ה-V3 של [[stop]]?",
+     "options": [
+      "[[stoped]]",
+      "[[stopped]]",
+      "[[stop]]",
+      "[[stopping]]"
+     ],
+     "answer": 1,
+     "explain": "עיצור-תנועה-עיצור ← מכפילים: [[stopped]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "לאיזו משפחה שייך [[buy → bought → bought]]?",
+     "options": [
+      "AAA",
+      "ABB",
+      "ABA",
+      "ABC"
+     ],
+     "answer": 1,
+     "explain": "V2 ו-V3 זהים ← ABB."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "לאיזו משפחה שייך [[come → came → come]]?",
+     "options": [
+      "ABA",
+      "ABB",
+      "AAA",
+      "ABC"
+     ],
+     "answer": 0,
+     "explain": "V3 חוזר להיות כמו V1 ← ABA."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[She has ___ a letter to her friend.]]",
+     "options": [
+      "[[wrote]]",
+      "[[written]]",
+      "[[write]]",
+      "[[writed]]"
+     ],
+     "answer": 1,
+     "explain": "[[has]] + V3 ← [[written]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[Yesterday we ___ to the beach.]]",
+     "options": [
+      "[[have gone]]",
+      "[[gone]]",
+      "[[went]]",
+      "[[go]]"
+     ],
+     "answer": 2,
+     "explain": "[[yesterday]] = זמן מוגדר בלי עוזר ← V2: [[went]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[The window was ___ by the ball.]]",
+     "options": [
+      "[[broke]]",
+      "[[broken]]",
+      "[[break]]",
+      "[[breaked]]"
+     ],
+     "answer": 1,
+     "explain": "סביל: [[be]] + V3 ← [[broken]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[I have ___ in the sea many times.]]",
+     "options": [
+      "[[swam]]",
+      "[[swim]]",
+      "[[swum]]",
+      "[[swimmed]]"
+     ],
+     "answer": 2,
+     "explain": "דפוס i-a-u: אחרי [[have]] תמיד ה-u ← [[swum]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזה משפט **נכון**?",
+     "options": [
+      "[[I have went home.]]",
+      "[[I seen that movie.]]",
+      "[[He has come late.]]",
+      "[[The letter was wrote by her.]]"
+     ],
+     "answer": 2,
+     "explain": "[[come]] היא ABA: V3 = [[come]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[The movie had ___ when we arrived.]]",
+     "options": [
+      "[[start]]",
+      "[[started]]",
+      "[[starting]]",
+      "[[starts]]"
+     ],
+     "answer": 1,
+     "explain": "[[had]] + V3 — Past Perfect."
+    },
+    {
+     "type": "fill",
+     "kicker": "השלימו",
+     "title": "כתבו את ה-V3",
+     "items": [
+      {
+       "before": "see →",
+       "answer": [
+        "seen"
+       ]
+      },
+      {
+       "before": "eat →",
+       "answer": [
+        "eaten"
+       ]
+      },
+      {
+       "before": "take →",
+       "answer": [
+        "taken"
+       ]
+      },
+      {
+       "before": "think →",
+       "answer": [
+        "thought"
+       ]
+      },
+      {
+       "before": "drink →",
+       "answer": [
+        "drunk"
+       ]
+      },
+      {
+       "before": "put →",
+       "answer": [
+        "put"
+       ]
+      },
+      {
+       "before": "forget →",
+       "answer": [
+        "forgotten"
+       ]
+      },
+      {
+       "before": "play →",
+       "answer": [
+        "played"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "summary",
+     "title": "סוף המבחן",
+     "points": [
+      "V3 תמיד עם עוזר: have/has/had או be",
+      "זמן מוגדר בעבר בלי עוזר ← V2"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "simple-tenses-test",
+   "title": "מבחן · זמני Simple",
+   "exam": true,
+   "slides": [
+    {
+     "type": "title",
+     "kicker": "מבחן",
+     "title": "זמני Simple",
+     "subtitle": "בודקים מה באמת זוכרים"
+    },
+    {
+     "type": "concept",
+     "kicker": "לפני שמתחילים",
+     "title": "הוראות",
+     "points": [
+      "במבחן **15 שאלות**",
+      "בכל שאלה יש **ניסיון אחד** — אחרי הבחירה רואים את התשובה הנכונה",
+      "**אין רמזים** ואין כפתור \"לא הבנתי\" במבחן",
+      "שאלה שלא עניתם עליה נחשבת **טעות**",
+      "בסוף: **ציון** ורשימה של מה שכדאי לחזור עליו"
+     ],
+     "note": "קודם לעבור על המצגת, ואז לעשות את המבחן. בהצלחה! 🍀"
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[She ___ to school by bus every day.]]",
+     "options": [
+      "[[go]]",
+      "[[goes]]",
+      "[[went]]",
+      "[[will go]]"
+     ],
+     "answer": 1,
+     "explain": "[[every day]] ← Present Simple; [[she]] ← s."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[Did you ___ the movie yesterday?]]",
+     "options": [
+      "[[saw]]",
+      "[[see]]",
+      "[[seen]]",
+      "[[sees]]"
+     ],
+     "answer": 1,
+     "explain": "אחרי [[did]] — V1."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[He ___ like pizza.]]",
+     "options": [
+      "[[don't]]",
+      "[[doesn't]]",
+      "[[didn't to]]",
+      "[[not]]"
+     ],
+     "answer": 1,
+     "explain": "[[he]] בהווה ← [[doesn't]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[Last week I ___ my grandmother.]]",
+     "options": [
+      "[[visit]]",
+      "[[visited]]",
+      "[[will visit]]",
+      "[[visits]]"
+     ],
+     "answer": 1,
+     "explain": "[[last week]] ← Past Simple."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[I think it ___ hot tomorrow.]]",
+     "options": [
+      "[[is]]",
+      "[[was]]",
+      "[[will be]]",
+      "[[will is]]"
+     ],
+     "answer": 2,
+     "explain": "תחזית לעתיד ← [[will + V1]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[I'm thirsty — I ___ some water.]]",
+     "options": [
+      "[[will get]]",
+      "[[got]]",
+      "[[get]]",
+      "[[gets]]"
+     ],
+     "answer": 0,
+     "explain": "החלטה של הרגע ← [[will]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזו שאלה **נכונה**?",
+     "options": [
+      "[[Does he plays football?]]",
+      "[[Does he play football?]]",
+      "[[Do he play football?]]",
+      "[[He plays football?]]"
+     ],
+     "answer": 1,
+     "explain": "[[does]] לוקחת את ה-s, והפועל חוזר ל-V1."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזה משפט **נכון**?",
+     "options": [
+      "[[I didn't saw him.]]",
+      "[[Yesterday I go to the park.]]",
+      "[[I will go.]]",
+      "[[I will to go.]]"
+     ],
+     "answer": 2,
+     "explain": "[[will]] + V1 בלי [[to]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[Water ___ at 100°C.]]",
+     "options": [
+      "[[boil]]",
+      "[[boils]]",
+      "[[boiled]]",
+      "[[will boiling]]"
+     ],
+     "answer": 1,
+     "explain": "עובדה ← Present Simple; [[water]] = [[it]] ← s."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזו מילת זמן מתאימה ל-Past Simple?",
+     "options": [
+      "[[every day]]",
+      "[[tomorrow]]",
+      "[[ago]]",
+      "[[usually]]"
+     ],
+     "answer": 2,
+     "explain": "[[ago]] ← עבר."
+    },
+    {
+     "type": "fill",
+     "kicker": "השלימו",
+     "title": "כתבו את הפועל בזמן הנכון",
+     "items": [
+      {
+       "before": "My brother",
+       "answer": [
+        "watches"
+       ],
+       "after": "TV every evening. (watch)"
+      },
+      {
+       "before": "We",
+       "answer": [
+        "went"
+       ],
+       "after": "to Eilat last summer. (go)"
+      },
+      {
+       "before": "She",
+       "answer": [
+        "studies"
+       ],
+       "after": "English every day. (study)"
+      },
+      {
+       "before": "I",
+       "answer": [
+        "will call",
+        "'ll call"
+       ],
+       "after": "you tonight. (call)"
+      },
+      {
+       "before": "They didn't",
+       "answer": [
+        "buy"
+       ],
+       "after": "the tickets. (buy)"
+      }
+     ]
+    },
+    {
+     "type": "summary",
+     "title": "סוף המבחן",
+     "points": [
+      "he/she/it בהווה ← s",
+      "אחרי do/does/did/will ← V1"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "conditionals-test",
+   "title": "מבחן · Conditionals 0 · 1 · 2",
+   "exam": true,
+   "slides": [
+    {
+     "type": "title",
+     "kicker": "מבחן",
+     "title": "Conditionals 0 · 1 · 2",
+     "subtitle": "בודקים מה באמת זוכרים"
+    },
+    {
+     "type": "concept",
+     "kicker": "לפני שמתחילים",
+     "title": "הוראות",
+     "points": [
+      "במבחן **14 שאלות**",
+      "בכל שאלה יש **ניסיון אחד** — אחרי הבחירה רואים את התשובה הנכונה",
+      "**אין רמזים** ואין כפתור \"לא הבנתי\" במבחן",
+      "שאלה שלא עניתם עליה נחשבת **טעות**",
+      "בסוף: **ציון** ורשימה של מה שכדאי לחזור עליו"
+     ],
+     "note": "קודם לעבור על המצגת, ואז לעשות את המבחן. בהצלחה! 🍀"
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[If you heat ice, it ___.]]",
+     "options": [
+      "[[melts]]",
+      "[[will melted]]",
+      "[[would melt]]",
+      "[[melted]]"
+     ],
+     "answer": 0,
+     "explain": "עובדה ← סוג 0: הווה בשני החלקים."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[If it ___ tomorrow, we will stay home.]]",
+     "options": [
+      "[[will rain]]",
+      "[[rains]]",
+      "[[rained]]",
+      "[[would rain]]"
+     ],
+     "answer": 1,
+     "explain": "אין [[will]] בחלק של ה-[[if]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[If I ___ a million dollars, I would travel the world.]]",
+     "options": [
+      "[[have]]",
+      "[[had]]",
+      "[[will have]]",
+      "[[would have]]"
+     ],
+     "answer": 1,
+     "explain": "סוג 2: [[If + Past, would + V1]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[If I were you, I ___ apologize.]]",
+     "options": [
+      "[[will]]",
+      "[[would]]",
+      "[[am]]",
+      "[[was]]"
+     ],
+     "answer": 1,
+     "explain": "[[If I were you]] — עצה בסוג 2 ← [[would]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[If I'm tired, I usually go to bed early.]] — איזה סוג?",
+     "options": [
+      "סוג 0",
+      "סוג 1",
+      "סוג 2"
+     ],
+     "answer": 0,
+     "explain": "הרגל + [[usually]], הווה בשני החלקים ← סוג 0."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[If you study, you will pass the test.]] — איזה סוג?",
+     "options": [
+      "סוג 0",
+      "סוג 1",
+      "סוג 2"
+     ],
+     "answer": 1,
+     "explain": "אפשרי ואמיתי בעתיד ← [[will]] ← סוג 1."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "[[If I were a bird, I would fly.]] — איזה סוג?",
+     "options": [
+      "סוג 0",
+      "סוג 1",
+      "סוג 2"
+     ],
+     "answer": 2,
+     "explain": "דמיוני ← [[were … would]] ← סוג 2."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזה משפט **נכון**?",
+     "options": [
+      "[[If it will rain, we will stay home.]]",
+      "[[If I win, I would buy a bike.]]",
+      "[[If I had a car, I would drive to Eilat.]]",
+      "[[If I am you, I would apologize.]]"
+     ],
+     "answer": 2,
+     "explain": "סוג 2 שלם: [[had … would]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איפה הפסיק נכון?",
+     "options": [
+      "[[We will stay home, if it rains.]]",
+      "[[If it rains, we will stay home.]]",
+      "[[If it rains we, will stay home.]]",
+      "[[If, it rains we will stay home.]]"
+     ],
+     "answer": 1,
+     "explain": "[[if]] בהתחלה ← פסיק אחרי החלק הראשון; [[if]] באמצע ← בלי פסיק."
+    },
+    {
+     "type": "fill",
+     "kicker": "השלימו",
+     "title": "כתבו את הפועל בצורה הנכונה",
+     "items": [
+      {
+       "before": "If you press this button, the machine",
+       "answer": [
+        "stops"
+       ],
+       "after": ". (stop)"
+      },
+      {
+       "before": "If she",
+       "answer": [
+        "studies"
+       ],
+       "after": ", she will pass. (study)"
+      },
+      {
+       "before": "If I won the lottery, I",
+       "answer": [
+        "would buy",
+        "'d buy"
+       ],
+       "after": "a house. (buy)"
+      },
+      {
+       "before": "If we hurry, we",
+       "answer": [
+        "will catch",
+        "'ll catch"
+       ],
+       "after": "the bus. (catch)"
+      },
+      {
+       "before": "If I",
+       "answer": [
+        "had"
+       ],
+       "after": "more time, I would learn guitar. (have)"
+      }
+     ]
+    },
+    {
+     "type": "summary",
+     "title": "סוף המבחן",
+     "points": [
+      "0: Present, Present · 1: Present, will · 2: Past, would",
+      "אין will/would בחלק של ה-if"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "argumentative-essay-test",
+   "title": "מבחן · כתיבה טיעונית",
+   "exam": true,
+   "slides": [
+    {
+     "type": "title",
+     "kicker": "מבחן",
+     "title": "כתיבה טיעונית",
+     "subtitle": "בודקים מה באמת זוכרים"
+    },
+    {
+     "type": "concept",
+     "kicker": "לפני שמתחילים",
+     "title": "הוראות",
+     "points": [
+      "במבחן **13 שאלות**",
+      "בכל שאלה יש **ניסיון אחד** — אחרי הבחירה רואים את התשובה הנכונה",
+      "**אין רמזים** ואין כפתור \"לא הבנתי\" במבחן",
+      "שאלה שלא עניתם עליה נחשבת **טעות**",
+      "בסוף: **ציון** ורשימה של מה שכדאי לחזור עליו"
+     ],
+     "note": "קודם לעבור על המצגת, ואז לעשות את המבחן. בהצלחה! 🍀"
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "מה המטרה של חיבור טיעוני?",
+     "options": [
+      "לספר סיפור",
+      "לשכנע בעמדה אחת",
+      "לתאר מקום",
+      "לסכם כתבה"
+     ],
+     "answer": 1,
+     "explain": "בוחרים צד אחד ומשכנעים בו."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איפה מופיעה הטענה המרכזית (thesis)?",
+     "options": [
+      "בסוף המבוא",
+      "בתחילת הסיכום",
+      "בפסקת הטיעון הנגדי",
+      "באמצע גוף 1"
+     ],
+     "answer": 0,
+     "explain": "ה-thesis מופיעה בסוף המבוא."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזה משפט הוא ה-thesis הכי טוב?",
+     "options": [
+      "[[School is good and bad.]]",
+      "[[I believe homework should be limited because it causes stress and leaves no time for rest.]]",
+      "[[Homework.]]",
+      "[[Some people like homework.]]"
+     ],
+     "answer": 1,
+     "explain": "עמדה ברורה + רמז לסיבות."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "כמה פסקאות במבנה שלמדנו?",
+     "options": [
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "answer": 2,
+     "explain": "מבוא, 2 פסקאות גוף, טיעון נגדי, סיכום."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזו מילת קישור **מוסיפה** טיעון?",
+     "options": [
+      "[[However]]",
+      "[[Moreover]]",
+      "[[Therefore]]",
+      "[[For example]]"
+     ],
+     "answer": 1,
+     "explain": "[[Moreover]] = יתר על כן."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזו מילת קישור מראה **ניגוד**?",
+     "options": [
+      "[[In addition]]",
+      "[[On the other hand]]",
+      "[[As a result]]",
+      "[[Such as]]"
+     ],
+     "answer": 1,
+     "explain": "[[On the other hand]] — הצד השני."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "מה **לא** כותבים בסיכום?",
+     "options": [
+      "את העמדה במילים אחרות",
+      "תזכורת לטיעונים",
+      "טיעון חדש",
+      "משפט סיום חזק"
+     ],
+     "answer": 2,
+     "explain": "בסיכום לא מוסיפים טיעון חדש."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "איזה ניסוח **רשמי** ונכון?",
+     "options": [
+      "[[Kids are gonna love it.]]",
+      "[[Children are going to enjoy it.]]",
+      "[[Kids gonna enjoy.]]",
+      "[[Children is going to enjoy it.]]"
+     ],
+     "answer": 1,
+     "explain": "שפה רשמית: [[children]], [[going to]]."
+    },
+    {
+     "type": "mcq",
+     "kicker": "שאלה",
+     "question": "מה נכון?",
+     "options": [
+      "[[In the other hand]]",
+      "[[On the other hand]]",
+      "[[At the other hand]]",
+      "[[By the other hand]]"
+     ],
+     "answer": 1,
+     "explain": "הביטוי הנכון: [[On the other hand]]."
+    },
+    {
+     "type": "fill",
+     "kicker": "השלימו",
+     "title": "השלימו מילת קישור (באנגלית)",
+     "items": [
+      {
+       "before": "Firstly, sport keeps us healthy.",
+       "answer": [
+        "moreover",
+        "in addition",
+        "furthermore"
+       ],
+       "after": ", it helps us make friends. (הוספה)"
+      },
+      {
+       "before": "Many fruits are healthy,",
+       "answer": [
+        "for example",
+        "for instance"
+       ],
+       "after": "apples and oranges. (דוגמה)"
+      },
+      {
+       "before": "It was raining.",
+       "answer": [
+        "therefore",
+        "as a result"
+       ],
+       "after": ", the game was cancelled. (תוצאה)"
+      },
+      {
+       "before": "",
+       "answer": [
+        "in conclusion",
+        "to sum up",
+        "all in all"
+       ],
+       "after": ", schools should start later. (סיום)"
+      }
+     ]
+    },
+    {
+     "type": "summary",
+     "title": "סוף המבחן",
+     "points": [
+      "thesis בסוף המבוא · PEEL בכל פסקת גוף · בלי טיעון חדש בסיכום"
+     ]
+    }
+   ]
   }
  ]
 }

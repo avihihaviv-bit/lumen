@@ -30,6 +30,10 @@ def validate_one(lesson):
     if not lesson.get("title"): errs.append("lesson.title missing")
     slides = lesson.get("slides") or []
     if not slides: errs.append("lesson.slides is empty")
+    if lesson.get("exam"):
+        bad = [i for i, s in enumerate(slides) if s.get("type") not in ("title", "concept", "summary", "mcq", "fill")]
+        if bad: errs.append(f"test slides {bad}: a test has only mcq and fill questions (plus title/concept/summary)")
+        if any("hint" in s for s in slides if s.get("type") == "mcq"): errs.append("a test has no hints")
     for i, s in enumerate(slides):
         t = s.get("type")
         if t not in REQUIRED: errs.append(f"slide {i}: unknown type {t!r}"); continue

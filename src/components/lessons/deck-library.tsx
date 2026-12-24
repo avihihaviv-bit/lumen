@@ -1,20 +1,21 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download } from "lucide-react";
 import { Alert, Badge } from "@/components/ui/misc";
 import { useDeckMessages } from "@/components/lessons/use-deck-messages";
+import { DeckViewer } from "./deck-viewer";
 
 export type DeckStats = Record<string, { last: number; best: number; count: number }>;
 
 const label = (p: number) => (p >= 90 ? { text: "מצוין", tone: "success" as const } : p >= 75 ? { text: "טוב מאוד", tone: "success" as const } : p >= 50 ? { text: "בדרך הנכונה", tone: "warning" as const } : { text: "כדאי לחזור", tone: "danger" as const });
 
-export function TanakhClient({ lessons, stats, currentId, theme }: { lessons: { id: string; title: string; desc: string }[]; stats: DeckStats; currentId: string; theme: string }) {
+/** A subject's built-in decks: cards with real results, the deck itself, download, and "לא הבנתי" to the tutor. */
+export function DeckLibrary({ lessons, stats, currentId, theme, basePath }: { lessons: { id: string; title: string; desc: string; hasTest?: boolean }[]; stats: DeckStats; currentId: string; theme: string; basePath: string }) {
   const router = useRouter();
   const [notice, setNotice] = useState<string | null>(null);
   useDeckMessages((pct) => setNotice(`התוצאה נשמרה: ${pct}% · ${label(pct).text}`));
   const current = lessons.find((x) => x.id === currentId) ?? lessons[0];
-  const go = (id: string) => router.push(`/tanakh?l=${encodeURIComponent(id)}`, { scroll: false });
+  const go = (id: string) => router.push(`${basePath}?l=${encodeURIComponent(id)}`, { scroll: false });
 
   return (
     <div className="space-y-4">
@@ -43,6 +44,7 @@ export function TanakhClient({ lessons, stats, currentId, theme }: { lessons: { 
                 ) : (
                   <span className="text-fg-muted">עוד לא תורגל</span>
                 )}
+                {stats[`${x.id}-test`] && <Badge tone={label(stats[`${x.id}-test`].last).tone}>📝 מבחן {stats[`${x.id}-test`].last}%</Badge>}
               </div>
             </button>
           );
@@ -51,21 +53,7 @@ export function TanakhClient({ lessons, stats, currentId, theme }: { lessons: { 
 
       {notice && <Alert tone="success">{notice}</Alert>}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm text-fg-muted">התוצאה נשמרת כשמגיעים לשקף הסיכום. 🙋 &quot;לא הבנתי&quot; שולח את השקף למורה AI.</div>
-        <a className="inline-flex items-center gap-1 text-sm text-primary hover:underline" href={`/lessons/deck/${current.id}?download=1`}>
-          <Download className="h-4 w-4" /> הורדת המצגת כקובץ
-        </a>
-      </div>
-
-      <iframe
-        key={current.id}
-        src={`/lessons/deck/${current.id}${theme}`}
-        title={current.title}
-        allow="fullscreen; autoplay"
-        allowFullScreen
-        className="card h-[calc(100dvh-9.5rem)] min-h-[440px] w-full scroll-mt-20 overflow-hidden p-0 lg:h-[calc(100dvh-14rem)] lg:min-h-[600px]"
-      />
+      <DeckViewer key={current.id} id={current.id} title={current.title} hasTest={current.hasTest} theme={theme} extra={<span className="hidden text-sm text-fg-muted sm:inline">🙋 &quot;לא הבנתי&quot; שולח את השקף למורה AI</span>} />
     </div>
   );
 }
