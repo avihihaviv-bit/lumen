@@ -15,18 +15,28 @@ describe("notebooks", () => {
   });
 });
 
-import { markdownToNotebook } from "@/lib/notebooks";
-describe("markdownToNotebook", () => {
-  it("turns a summary into clean notebook text", () => {
-    const md = "## חוק ניוטון השני\n\n**כוח** שווה מסה כפול *תאוצה*:\n\n- F = m·a\n- יחידות: [ניוטון](https://x.y)\n\n| גודל | יחידה |\n|---|---|\n| כוח | N |\n\n\n\n> שימו לב";
-    expect(markdownToNotebook(md)).toBe("חוק ניוטון השני:\n\nכוח שווה מסה כפול תאוצה:\n\n• F = m·a\n• יחידות: ניוטון\n\nגודל · יחידה\nכוח · N\n\nשימו לב");
+import { contentToText, isHtml, markdownToHtml, plainToHtml, toEditorHtml } from "@/lib/notebook-content";
+describe("notebook content", () => {
+  it("old plain-text pages open in the editor as paragraphs, escaped", () => {
+    expect(isHtml("שלום\nעולם")).toBe(false);
+    expect(toEditorHtml("a < b\n\nשורה")).toBe("<p>a &lt; b</p><p></p><p>שורה</p>");
+    expect(toEditorHtml("<p>כבר HTML</p>")).toBe("<p>כבר HTML</p>");
+    expect(plainToHtml("   ")).toBe("");
   });
-  it("keeps math like 2*3*4 and a*b", () => {
-    expect(markdownToNotebook("2*3*4 = 24")).toBe("2*3*4 = 24");
+  it("turns a summary into notebook HTML with headings, lists and tables", () => {
+    const md = "## חוק ניוטון השני\n\n**כוח** שווה מסה כפול *תאוצה*:\n\n- F = m·a\n- יחידות: [ניוטון](https://x.y)\n\n| גודל | יחידה |\n|---|---|\n| כוח | N |\n\n1. ראשון\n2. שני\n\n> שימו לב <script>";
+    expect(markdownToHtml(md)).toBe(
+      "<h2>חוק ניוטון השני</h2><p><strong>כוח</strong> שווה מסה כפול <em>תאוצה</em>:</p><ul><li><p>F = m·a</p></li><li><p>יחידות: ניוטון</p></li></ul>" +
+        "<table><tbody><tr><th><p>גודל</p></th><th><p>יחידה</p></th></tr><tr><td><p>כוח</p></td><td><p>N</p></td></tr></tbody></table>" +
+        "<ol><li><p>ראשון</p></li><li><p>שני</p></li></ol><blockquote><p>שימו לב &lt;script&gt;</p></blockquote>",
+    );
   });
-});
-describe("markdownToNotebook headings", () => {
-  it("adds a colon only when the heading has no punctuation", () => {
-    expect(markdownToNotebook("# מה זה כוח?\nטקסט")).toBe("מה זה כוח?\nטקסט");
+  it("keeps math like 2*3*4", () => {
+    expect(markdownToHtml("2*3*4 = 24")).toBe("<p>2*3*4 = 24</p>");
+  });
+  it("reads a page as text for the tutor and search", () => {
+    const html = '<h2>כותרת</h2><p>a &amp; b</p><ul><li><p>אחד</p></li></ul><table><tbody><tr><th><p>x</p></th><th><p>y</p></th></tr></tbody></table><figure data-drawing="[]"><svg></svg></figure>';
+    expect(contentToText(html)).toBe("כותרת\na & b\n\n• אחד\nx | y\n\n[ציור]");
+    expect(contentToText("טקסט רגיל ")).toBe("טקסט רגיל");
   });
 });

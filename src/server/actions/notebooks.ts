@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { materials, notebookPages, notebooks, subjects } from "@/db/schema";
 import { authedAction, uuid, UserFacingError } from "../action";
-import { NOTEBOOK_COLOR_KEYS, NOTEBOOK_STICKERS, PAGE_MAX, PAPERS, markdownToNotebook, type NotebookColor, type Paper } from "@/lib/notebooks";
+import { NOTEBOOK_COLOR_KEYS, NOTEBOOK_STICKERS, PAGE_MAX, PAPERS, type NotebookColor, type Paper } from "@/lib/notebooks";
+import { markdownToHtml } from "@/lib/notebook-content";
 import { sameSubject, schoolSubject } from "@/lib/school-subjects";
 
 const cover = z.object({
@@ -105,10 +106,11 @@ export const materialToNotebook = authedAction(z.object({ materialId: uuid }), a
     .where(and(eq(materials.id, materialId), eq(materials.userId, userId)));
   if (!m) throw new UserFacingError("החומר לא נמצא");
   // The page title is the material's title, so a first heading that repeats it is dropped.
-  let text = markdownToNotebook(m.content);
-  const [first, ...rest] = text.split("\n");
-  if (sameSubject(first.replace(/:$/, ""), m.title)) text = rest.join("\n").trim();
-  text = text.slice(0, PAGE_MAX);
+  const lines = m.content.trim().split("\n");
+  const head = /^#{1,6}\s+(.*)$/.exec(lines[0] ?? "");
+  if (head && sameSubject(head[1].replace(/[*_:]/g, ""), m.title)) lines.shift();
+  const text = markdownToHtml(lines.join("\n"));
+  if (text.length > PAGE_MAX) throw new UserFacingError("החומר ארוך מדי בשביל דף אחד");
   if (!text) throw new UserFacingError("אין בחומר טקסט להעתיק");
 
   const subject = m.subjectId ? (await db.select({ id: subjects.id, name: subjects.name, color: subjects.color }).from(subjects).where(and(eq(subjects.id, m.subjectId), eq(subjects.userId, userId))))[0] : undefined;

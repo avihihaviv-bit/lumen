@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { notebookPages, notebooks, subjects } from "@/db/schema";
 import { PageHeader } from "@/components/ui/misc";
 import { Shelf } from "@/components/notebooks/shelf";
+import { contentToText } from "@/lib/notebook-content";
 
 export const metadata = { title: "מחברות" };
 
@@ -40,7 +41,11 @@ export default async function NotebooksPage({ searchParams }: { searchParams: Pr
       <PageHeader title="מחברות" description="מחברת לכל מקצוע: בוחרים צבע, השם של המקצוע על הכריכה — וכותבים. הכול נשמר לבד." icon={<NotebookPen className="h-5 w-5" />} />
       <Shelf
         query={q}
-        results={hits?.map((h) => ({ notebookId: h.notebookId, pageId: h.pageId, notebook: h.notebook, color: h.color, title: h.title.trim() || `דף ${h.position + 1}`, snippet: snippet(h.content, q) }))}
+        results={hits
+          ?.map((h) => ({ ...h, text: contentToText(h.content) }))
+          // The search runs on the stored HTML; keep only pages whose text (not markup) matches.
+          .filter((h) => [h.text, h.title, h.notebook].some((t) => t.toLowerCase().includes(q.toLowerCase())))
+          .map((h) => ({ notebookId: h.notebookId, pageId: h.pageId, notebook: h.notebook, color: h.color, title: h.title.trim() || `דף ${h.position + 1}`, snippet: snippet(h.text, q) }))}
         subjects={subs}
         notebooks={list.map((n) => ({ id: n.id, title: n.title, subtitle: n.subtitle, color: n.color, emoji: n.emoji, pages: pagesOf.get(n.id) ?? 0, updatedAt: n.updatedAt.toISOString() }))}
       />

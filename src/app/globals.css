@@ -249,3 +249,29 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
   .notebook-print { position: absolute; inset: 0; max-width: none; }
   .notebook-print .paper { box-shadow: none; border: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* ── Notebook page content (rich editor) ─────────────────────── */
+.nb-doc { outline: none; line-height: var(--lh); min-height: 32rem; overflow-wrap: anywhere; }
+.nb-doc > * { margin: 0; }
+.nb-doc p { margin: 0; min-height: var(--lh); }
+.nb-doc h2 { font-size: 1.5rem; font-weight: 800; line-height: calc(var(--lh) * 2); margin: 0; }
+.nb-doc h3 { font-size: 1.2rem; font-weight: 700; line-height: var(--lh); margin: 0; }
+.nb-doc ul, .nb-doc ol { padding-inline-start: 1.6rem; margin: 0; }
+.nb-doc ul { list-style: disc; }
+.nb-doc ol { list-style: decimal; }
+.nb-doc li > p { min-height: 0; }
+.nb-doc blockquote { border-inline-start: 4px solid color-mix(in srgb, var(--primary) 60%, transparent); background: color-mix(in srgb, var(--primary) 7%, transparent); padding-inline: 0.75rem; border-radius: 0.375rem; }
+.nb-doc hr { border: 0; border-top: 2px dashed var(--paper-rule); margin: calc(var(--lh) / 2 - 1px) 0; }
+.nb-doc mark { border-radius: 0.2em; padding: 0 0.1em; color: inherit; }
+.nb-doc code { font-family: ui-monospace, monospace; font-size: 0.9em; background: color-mix(in srgb, var(--paper-ink) 8%, transparent); border-radius: 0.25rem; padding: 0 0.25rem; }
+.nb-doc pre { background: color-mix(in srgb, var(--paper-ink) 7%, transparent); border-radius: 0.5rem; padding: 0 0.75rem; direction: ltr; white-space: pre-wrap; }
+.nb-doc a { color: var(--primary); text-decoration: underline; }
+.nb-doc table { border-collapse: collapse; width: 100%; margin: calc(var(--lh) / 2) 0; table-layout: fixed; background: var(--paper-bg); }
+.nb-doc td, .nb-doc th { border: 1.5px solid color-mix(in srgb, var(--paper-ink) 30%, transparent); padding: 0 0.5rem; vertical-align: top; min-width: 3rem; position: relative; }
+.nb-doc th { background: color-mix(in srgb, var(--primary) 10%, var(--paper-bg)); font-weight: 700; text-align: start; }
+.nb-doc .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--primary) 18%, transparent); pointer-events: none; }
+.nb-doc .tableWrapper { overflow-x: auto; }
+.nb-doc p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: inline-start; height: 0; pointer-events: none; color: color-mix(in srgb, var(--paper-ink) 38%, transparent); }
+.nb-doc .ProseMirror-selectednode { outline: 2px solid var(--primary); outline-offset: 2px; }
+.nb-doc .ProseMirror-gapcursor { position: relative; }
+.paper .nb-doc:focus-visible, .paper .ProseMirror:focus-visible { outline: none; }

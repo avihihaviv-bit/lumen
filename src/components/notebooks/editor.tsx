@@ -9,6 +9,8 @@ import { cn } from "@/lib/cn";
 import { coverOf } from "@/lib/notebooks";
 import { addPage, deleteNotebook, deletePage, savePage } from "@/server/actions/notebooks";
 import { NotebookCover } from "./cover";
+import { RichPage } from "./rich-page";
+import { contentToText } from "@/lib/notebook-content";
 import { CoverForm, type CoverValues, type SubjectOption } from "./cover-form";
 
 export type PageView = { id: string; title: string; content: string; updatedAt: string };
@@ -28,7 +30,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   const [state, setState] = useState<SaveState>("saved");
   const [editCover, setEditCover] = useState(false);
   const [size, setSize] = useState(0);
-  const area = useRef<HTMLTextAreaElement>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSave = useRef<PageView | null>(null);
   const page = pages[i];
@@ -83,14 +85,6 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     };
   }, [flush]);
 
-  // The paper grows with the text, so the whole page scrolls like a real notebook.
-  useEffect(() => {
-    const t = area.current;
-    if (!t) return;
-    t.style.height = "0px";
-    t.style.height = `${Math.max(t.scrollHeight, 16 * 32)}px`;
-  }, [page?.content, i, size]);
-
   const go = async (k: number) => {
     if (k < 0 || k >= pages.length || k === i) return;
     await flush();
@@ -104,11 +98,11 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     if (!r.ok) return toast({ tone: "error", title: r.error });
     setPages((ps) => [...ps, r.data]);
     setI(pages.length);
-    setTimeout(() => area.current?.focus(), 50);
+    setFresh(r.data.id);
   };
 
   const removePage = async () => {
-    const empty = !page.title.trim() && !page.content.trim();
+    const empty = !page.title.trim() && !contentToText(page.content);
     if (!empty && !confirm(pages.length > 1 ? "למחוק את הדף הזה?" : "זה הדף היחיד — לנקות אותו?")) return;
     if (timer.current) clearTimeout(timer.current);
     pendingSave.current = null;
@@ -129,18 +123,19 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     router.push("/notebooks");
   };
 
-  const words = page.content.trim() ? page.content.trim().split(/\s+/).length : 0;
+  const plain = contentToText(page.content);
+  const words = plain ? plain.split(/\s+/).length : 0;
 
   /** Sends this page to the AI tutor with a request (the tutor page reads it from sessionStorage). */
   const askTutor = async (request: string) => {
     await flush();
-    const text = `${page.title.trim() ? `"${page.title.trim()}"\n` : ""}${page.content.trim()}`.slice(0, 6000);
+    const text = `${page.title.trim() ? `"${page.title.trim()}"\n` : ""}${plain}`.slice(0, 6000);
     try {
       sessionStorage.setItem("lumen:ask", `זה דף מהמחברת שלי ב${c.title}:\n"""\n${text}\n"""\n\n${request}`);
     } catch {}
     router.push("/tutor?ask=1");
   };
-  const canAsk = page.content.trim().length >= 15;
+  const canAsk = plain.length >= 15;
 
   return (
     <div className="notebook-print mx-auto max-w-3xl">
@@ -205,28 +200,26 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       {/* the paper */}
       <div className="relative">
         <div className="absolute inset-y-0 -right-1.5 w-3 rounded-r-lg sm:-right-2.5 sm:w-4" style={{ background: `linear-gradient(to left, ${col.to}, ${col.from})` }} aria-hidden />
-        <article className={cn("paper relative overflow-hidden rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]", c.paper !== "blank" && `paper-${c.paper}`)}>
-          <div className={cn("pt-[calc(var(--lh)*1)] pb-[calc(var(--lh)*2)] pe-4 sm:pe-8", c.paper === "lines" ? "ps-14" : "ps-4 sm:ps-8")}>
-            <input
-              value={page.title}
-              onChange={(e) => edit({ title: e.target.value })}
-              placeholder="כותרת"
-              maxLength={120}
-              aria-label="כותרת הדף"
-              dir="auto"
-              className="block h-[calc(var(--lh)*2)] w-full border-0 bg-transparent text-2xl font-bold leading-[calc(var(--lh)*2)] shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none"
-            />
-            <textarea
-              ref={area}
-              value={page.content}
-              onChange={(e) => edit({ content: e.target.value })}
-              placeholder="מתחילים לכתוב כאן…"
-              aria-label="תוכן הדף"
-              dir="auto"
-              spellCheck
-              className={cn("block w-full resize-none overflow-hidden border-0 p-0 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none", SIZES[size])}
-            />
-          </div>
+        <article className={cn("paper relative overflow-clip rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]", c.paper !== "blank" && `paper-${c.paper}`)}>
+          <RichPage
+            key={page.id}
+            content={page.content}
+            onChange={(html) => edit({ content: html })}
+            className={SIZES[size]}
+            bodyClassName={cn("pt-[calc(var(--lh)*1)] pb-[calc(var(--lh)*2)] pe-4 sm:pe-8", c.paper === "lines" ? "ps-14" : "ps-4 sm:ps-8")}
+            autoFocus={fresh === page.id}
+            before={
+              <input
+                value={page.title}
+                onChange={(e) => edit({ title: e.target.value })}
+                placeholder="כותרת"
+                maxLength={120}
+                aria-label="כותרת הדף"
+                dir="auto"
+                className="block h-[calc(var(--lh)*2)] w-full border-0 bg-transparent text-2xl font-bold leading-[calc(var(--lh)*2)] shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none"
+              />
+            }
+          />
           <div className="absolute bottom-2 left-4 text-xs opacity-50">{i + 1}</div>
         </article>
       </div>
