@@ -25,7 +25,8 @@ export function levelLabel(pct: number) {
   return { text: "כדאי לחזור", tone: "danger" as const };
 }
 
-export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level }: { lessons: LessonCard[]; stats: LessonStats; currentId: string; theme: string; aiReady: boolean; level: LevelView }) {
+/** Lesson cards, the deck, and "request a lesson". Used by the English page and (with subject="physics") the physics page. */
+export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level, basePath = "/english", subject = "english" }: { lessons: LessonCard[]; stats: LessonStats; currentId: string; theme: string; aiReady: boolean; level?: LevelView; basePath?: string; subject?: "english" | "physics" }) {
   const router = useRouter();
   const current = lessons.find((l) => l.id === currentId) ?? lessons[0];
   const [notice, setNotice] = useState<string | null>(null);
@@ -33,11 +34,11 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
   // The deck reports real answers (saved as the level) and "לא הבנתי" questions (sent to the tutor).
   useDeckMessages((pct) => setNotice(`התוצאה נשמרה: ${pct}% · ${levelLabel(pct).text}`));
 
-  const go = (id: string) => router.push(`/english?l=${encodeURIComponent(id)}`, { scroll: false });
+  const go = (id: string) => router.push(`${basePath}?l=${encodeURIComponent(id)}`, { scroll: false });
 
   return (
     <div className="space-y-4">
-      <LevelCard view={level} onStudy={go} />
+      {level && <LevelCard view={level} onStudy={go} />}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {lessons.map((x) => {
           const s = stats[x.id];
@@ -80,10 +81,10 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
         </Alert>
       )}
 
-      <div className="text-sm text-fg-muted">הרמה מתעדכנת בסוף מצגת ובסוף מבחן.</div>
+      <div className="text-sm text-fg-muted">{subject === "english" ? "הרמה מתעדכנת בסוף מצגת ובסוף מבחן." : "התוצאה נשמרת בסוף מצגת ובסוף מבחן."}</div>
       <DeckViewer key={current.id} id={current.id} title={current.title} hasTest={current.hasTest} theme={theme} extra={current.mine ? <DeleteButton id={current.id} onDone={() => go(lessons[0].id)} /> : null} />
 
-      <RequestLesson aiReady={aiReady} onCreated={go} known={level.level} />
+      <RequestLesson aiReady={aiReady} onCreated={go} known={level?.level ?? null} subject={subject} />
     </div>
   );
 }
@@ -108,7 +109,8 @@ function DeleteButton({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
-function RequestLesson({ aiReady, onCreated, known }: { aiReady: boolean; onCreated: (id: string) => void; known: string | null }) {
+function RequestLesson({ aiReady, onCreated, known, subject }: { aiReady: boolean; onCreated: (id: string) => void; known: string | null; subject: "english" | "physics" }) {
+  const physics = subject === "physics";
   const [topic, setTopic] = useState("");
   // /english?topic=… (e.g. "make a deck from this chat" in the tutor) fills the request form.
   useEffect(() => {
@@ -130,7 +132,7 @@ function RequestLesson({ aiReady, onCreated, known }: { aiReady: boolean; onCrea
     setFieldError(undefined);
     if (topic.trim().length < 2 && !files.length) return setFieldError("כתבו על מה השיעור, או צרפו קובץ או תמונה");
     setBusy(true);
-    const r = await requestLesson({ topic, level, files });
+    const r = await requestLesson({ topic, level, files, subject });
     setBusy(false);
     if (!r.ok) {
       setFieldError(r.fieldErrors?.topic?.[0]);
@@ -147,7 +149,9 @@ function RequestLesson({ aiReady, onCreated, known }: { aiReady: boolean; onCrea
         <Sparkles className="h-4 w-4 text-primary" /> בקשת קובץ לימוד
       </h2>
       <p className="mt-1 text-sm text-fg-muted">
-        כתבו נושא, או צלמו דף עבודה או עמוד מהספר וצרפו אותו. ה-AI יכין שיעור מלא ברמה שלכם: הסבר צעד אחר צעד, טיפים, טעויות נפוצות ותרגילים. הוא יופיע למעלה, ואפשר להוריד אותו כקובץ.
+        {physics
+          ? "כתבו נושא, או צרפו את דף השאלות מהכיתה (PDF או צילום). ה-AI יכין מצגת עם פתרונות מלאים לשאלות מהדף, דף נוסחאות, טעויות נפוצות ותרגול — ומבחן עם מספרים חדשים. הם יופיעו למעלה."
+          : "כתבו נושא, או צלמו דף עבודה או עמוד מהספר וצרפו אותו. ה-AI יכין שיעור מלא ברמה שלכם: הסבר צעד אחר צעד, טיפים, טעויות נפוצות ותרגילים. הוא יופיע למעלה, ואפשר להוריד אותו כקובץ."}
       </p>
       {!aiReady && (
         <Alert tone="warning" className="mt-3">
@@ -161,11 +165,11 @@ function RequestLesson({ aiReady, onCreated, known }: { aiReady: boolean; onCrea
       )}
       <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-[1fr_13rem_auto] sm:items-end">
         <Field label="נושא" htmlFor="req-topic" error={fieldError}>
-          <Input id="req-topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="למשל: Present Perfect, a/an/the, Passive voice" maxLength={300} />
+          <Input id="req-topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={physics ? "למשל: שימור אנרגיה, חוק הוק, כוח שקול" : "למשל: Present Perfect, a/an/the, Passive voice"} maxLength={300} />
         </Field>
         <Field label="רמה" htmlFor="req-level">
           <Select id="req-level" value={level} onChange={(e) => setLevel(e.target.value as typeof level)}>
-            <option value="auto">{known ? `לפי הרמה שלי (${LEVEL_NAMES[known]})` : "אוטומטי"}</option>
+            <option value="auto">{physics ? "כיתה ח · מופת" : known ? `לפי הרמה שלי (${LEVEL_NAMES[known]})` : "אוטומטי"}</option>
             <option value="beginner">מתחיל</option>
             <option value="intermediate">בינוני</option>
             <option value="advanced">מתקדם</option>

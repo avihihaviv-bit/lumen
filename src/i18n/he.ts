@@ -19,6 +19,7 @@ export const he = {
     tanakh: "תנ״ך",
     notebooks: "מחברות",
     lashon: "לשון",
+    physics: "פיזיקה",
     methods: "שיטות למידה",
     sat: "SAT Academy",
     tricks: "אקדמיית טריקים",

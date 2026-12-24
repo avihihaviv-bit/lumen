@@ -1,4 +1,6 @@
 "use server";
+import { ensureSchoolSubject } from "@/server/services/school-subjects";
+import { PHYSICS_RULES } from "@/server/ai/prompts";
 import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -47,6 +49,7 @@ export const saveLessonResult = authedAction(
     revalidatePath("/english");
     revalidatePath("/tanakh");
     revalidatePath("/lashon");
+    revalidatePath("/physics");
     return { pct };
   },
 );
@@ -85,23 +88,53 @@ const FORMAT = `Return JSON: {"title": string (Hebrew), "slides": Slide[]}. Use 
 - summary {type:"summary", title, points: string[]}
 Inline marks in any Hebrew text: **bold**, ==highlight==, [[English text]] (wrap EVERY English word or sentence inside Hebrew text in [[...]]; it becomes tap-to-hear).`;
 
+/** What the physics deck generator is asked to write. */
+function physicsLessonPrompt(topic: string, hasFiles: boolean, level: keyof typeof LEVELS) {
+  return `Write an interactive physics lesson (in Hebrew) about: """${topic || "the attached material"}"""
+${hasFiles ? `The student attached their class material (worksheet, questions, photo of the book). Base the lesson on it:
+- teach exactly the topics, formulas and kinds of questions in it;
+- include worked solutions ("steps" slides) for 2-3 of ITS OWN questions, fully solved with units — say clearly which question it is ("שאלה 3 מהדף");
+- in the practice and in the test, use NEW numbers in the same kinds of questions (never copy its questions as test questions, and never present them as an official exam).
+` : ""}Student: grade 8, gifted class. Level: ${LEVELS[level]} (${level}).
+
+How to teach:
+- Everyday situation first, then the definition, then the formula with every letter and its unit explained (a "table" slide: נוסחה | משמעות | יחידות).
+- Every calculation as a "steps" slide: נתונים → מבוקש → נוסחה → הצבה (with units) → תשובה, plus a one-line sanity check.
+- Put every formula, unit and number-with-unit inside [[...]] so it shows left-to-right, e.g. [[Ek = ½ · m · v²]], [[20 m/s]].
+- Address the misconceptions in the rules above in the "mistakes" slide (wrong = a wrong statement or calculation, right = the correct one).
+- Include 1-2 harder "challenge" questions for a gifted class (several steps, e.g. energy conservation to find a speed or height).
+- Before you answer, recompute every number and check every mcq answer index and fill answer. Accept equivalent forms in fill answers ("0.5", ".5"). A wrong answer key is the worst possible mistake.
+
+Structure, 14-22 slides: title; 4-8 teaching slides (concept / table / steps); after every 2 teaching slides a quick mcq on exactly what was just taught (with "explain" and a "hint"); one concept slide with kicker "טיפים"; one "mistakes" slide (4-6 items); practice: 1 fill whose items are calculations (before = the calculation in [[...]]-free plain text like "Ep = 2 kg · 10 N/kg · 3 m =", answer = the number only, after = the unit), 1 match and 1 flashcards slide; a formula-sheet table; summary.
+
+Also write "test": a separate graded test on exactly what the lesson teaches, 14-20 questions: only mcq (one clearly correct answer, a short "explain" with the calculation) and fill (calculations, number-only answers). Mix concept questions and calculations; use g = 10 N/kg. No hints, no new material, nothing ambiguous.
+
+${FORMAT}
+Note for physics: in "mistakes", wrong/right are Hebrew statements or calculations (not English sentences).
+The whole answer: {"title", "slides", "test": Slide[]}.`;
+}
+
 /** The student asks for a study file on a topic; the AI writes a full lesson deck at the level they chose. */
 export const requestLesson = authedAction(
   z.object({
     topic: z.string().trim().max(300).default(""),
     level: z.enum(["auto", "beginner", "intermediate", "advanced"]).default("auto"),
     files: z.array(uploadSchema).max(3).default([]),
+    subject: z.enum(["english", "physics"]).default("english"),
   }),
-  async ({ topic, level: asked, files }, userId) => {
+  async ({ topic, level: asked, files, subject }, userId) => {
     if (topic.length < 2 && !files.length) throw new UserFacingError("כתבו על מה השיעור, או צרפו דף עבודה או תמונה");
     if (!(await aiConfigured())) throw new UserFacingError("כדי לבקש קובץ לימוד צריך מפתח AI (עמוד מפתחות AI שבתפריט).");
     const known = await loadEnglishLevel(userId);
-    const level = asked === "auto" ? (known.level ?? "intermediate") : asked;
+    // Physics: the student is in a gifted grade-8 class, so "auto" means advanced.
+    const level = asked === "auto" ? (subject === "physics" ? "advanced" : (known.level ?? "intermediate")) : asked;
     const parts: AIContentPart[] = uploadsToParts(files);
     const ai = await getAI(userId);
+    const physics = subject === "physics";
     const { data, usage } = await ai.structured({
-      system:
-        "You are a patient English teacher for an Israeli middle-school student. You explain in clear, simple Hebrew and give examples in English. Be accurate; never invent rules, sources or video links. Do not include video slides.",
+      system: physics
+        ? `You are an expert, patient physics teacher for an Israeli grade-8 student in a gifted class (כיתת מופת). You teach in clear Hebrew. Be exact: check every number, unit and answer key. Never invent sources or video links. Do not include video slides.\n\n${PHYSICS_RULES}`
+        : "You are a patient English teacher for an Israeli middle-school student. You explain in clear, simple Hebrew and give examples in English. Be accurate; never invent rules, sources or video links. Do not include video slides.",
       messages: [
         {
           role: "user",
@@ -109,7 +142,7 @@ export const requestLesson = authedAction(
             ...parts,
             {
               type: "text",
-              text: `Write an interactive English lesson about: """${topic || "the attached material"}"""${files.length ? "\nBase the lesson on the attached worksheet/photo/file: teach exactly what it practices, and reuse its kind of exercises (with new sentences)." : ""}
+              text: physics ? physicsLessonPrompt(topic, files.length > 0, level) : `Write an interactive English lesson about: """${topic || "the attached material"}"""${files.length ? "\nBase the lesson on the attached worksheet/photo/file: teach exactly what it practices, and reuse its kind of exercises (with new sentences)." : ""}
 Student level: ${LEVELS[level]} (${level}). ${levelForPrompt(known)}
 
 How to teach (this matters most):
@@ -158,9 +191,13 @@ The whole answer: {"title", "slides", "test": Slide[]}.`,
     }
     if (!lesson) throw new UserFacingError("ה-AI לא החזיר שיעור שלם (עם טעויות נפוצות ותרגול). נסו שוב או נסחו אחרת.");
 
-    const mine = await db.select().from(subjects).where(eq(subjects.userId, userId)).orderBy(asc(subjects.createdAt));
-    let subjectId = mine.find((s) => s.kind === "english")?.id;
-    if (!subjectId) [{ id: subjectId }] = await db.insert(subjects).values({ userId, name: "אנגלית", kind: "english", color: "teal" }).returning({ id: subjects.id });
+    let subjectId: string | undefined;
+    if (physics) subjectId = await ensureSchoolSubject(userId, "פיזיקה");
+    else {
+      const mine = await db.select().from(subjects).where(eq(subjects.userId, userId)).orderBy(asc(subjects.createdAt));
+      subjectId = mine.find((s) => s.kind === "english")?.id;
+      if (!subjectId) [{ id: subjectId }] = await db.insert(subjects).values({ userId, name: "אנגלית", kind: "english", color: "teal" }).returning({ id: subjects.id });
+    }
 
     // The test that goes with every lesson: built from the model's questions, wrapped in the same intro and ending as the built-in tests.
     const questions = (Array.isArray(data.test) ? (data.test as Slide[]) : []).slice(0, 20);
@@ -177,9 +214,9 @@ The whole answer: {"title", "slides", "test": Slide[]}.`,
     const outline = lesson.slides.filter((s) => typeof s.title === "string").map((s) => `- ${s.title}`).join("\n");
     const [m] = await db
       .insert(materials)
-      .values({ userId, type: "lesson", title: lesson.title, content: `# ${lesson.title}\n\nרמה: ${LEVELS[level]}${files.length ? `\nמבוסס על: ${files.map((f) => f.name).join(", ")}` : ""}\n\n${outline}`, data: { deck: lesson, deckLevel: level, ...(test ? { test } : {}) }, origin: "ai", subjectId })
+      .values({ userId, type: "lesson", title: lesson.title, content: `# ${lesson.title}\n\nרמה: ${LEVELS[level]}${files.length ? `\nמבוסס על: ${files.map((f) => f.name).join(", ")}` : ""}\n\n${outline}`, data: { deck: lesson, deckLevel: level, ...(physics ? { deckSubject: "physics" as const } : {}), ...(test ? { test } : {}) }, origin: "ai", subjectId })
       .returning({ id: materials.id });
-    revalidatePath("/english");
+    revalidatePath(physics ? "/physics" : "/english");
     revalidatePath("/library");
     return { id: m.id };
   },
@@ -188,5 +225,6 @@ The whole answer: {"title", "slides", "test": Slide[]}.`,
 export const deleteLesson = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   await db.delete(materials).where(and(eq(materials.id, id), eq(materials.userId, userId), eq(materials.type, "lesson")));
   revalidatePath("/english");
+  revalidatePath("/physics");
   return { ok: true };
 });

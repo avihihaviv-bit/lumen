@@ -32,7 +32,7 @@ export default async function EnglishPage({ searchParams }: { searchParams: Prom
 
   const lessons: LessonCard[] = [
     ...withTests(ENGLISH_LESSONS),
-    ...mine.filter((m) => m.data.deck).map((m) => ({ id: m.id, title: m.title, desc: `${m.data.deck!.slides.length} שקופיות`, mine: true, level: m.data.deckLevel, hasTest: !!m.data.test })),
+    ...mine.filter((m) => m.data.deck && m.data.deckSubject !== "physics").map((m) => ({ id: m.id, title: m.title, desc: `${m.data.deck!.slides.length} שקופיות`, mine: true, level: m.data.deckLevel, hasTest: !!m.data.test })),
   ];
   const stats: LessonStats = {};
   for (const r of results) {

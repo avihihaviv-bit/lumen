@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copies the lesson engine and the built-in English, Tanakh and Hebrew (לשון) lessons from the ultimate-teacher skill into the app.
+# Copies the lesson engine and the built-in English, Tanakh, Hebrew (לשון) and physics lessons from the ultimate-teacher skill into the app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SK=.claude/skills/ultimate-teacher
@@ -16,5 +16,7 @@ tanakh = json.load(open(f"{sk}/examples/tanakh-lessons.json", encoding="utf-8"))
 json.dump({"lessons": tanakh["lessons"]}, open("src/lib/lessons/tanakh.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 hebrew = json.load(open(f"{sk}/examples/hebrew-lessons.json", encoding="utf-8"))
 json.dump({"lessons": hebrew["lessons"]}, open("src/lib/lessons/hebrew.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print("src/lib/lessons/template.ts, english.json, tanakh.json and hebrew.json updated")
+physics = json.load(open(f"{sk}/examples/physics-lessons.json", encoding="utf-8"))
+json.dump({"lessons": physics["lessons"]}, open("src/lib/lessons/physics.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+print("src/lib/lessons/template.ts, english.json, tanakh.json, hebrew.json and physics.json updated")
 PY
