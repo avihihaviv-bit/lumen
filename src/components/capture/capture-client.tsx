@@ -6,6 +6,8 @@ import Link from "next/link";
 import { FileUp, Link2, Mic, Square, Sparkles, Type } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
+import { cn } from "@/lib/cn";
+import { SCHOOL_SUBJECTS, lessonLang, sameSubject, schoolSubject } from "@/lib/school-subjects";
 import { Alert } from "@/components/ui/misc";
 import { Tabs } from "@/components/ui/tabs";
 import { notesFromSource } from "@/server/actions/capture";
@@ -22,7 +24,17 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
   const [interim, setInterim] = useState("");
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
-  const [subjectId, setSubjectId] = useState("");
+  /** "id:<uuid>" for one of the student's subjects, "new:<name>" for a school subject they don't have yet. */
+  const [subject, setSubject] = useState("");
+  const subjectOptions = [
+    ...subjects.map((s) => ({ key: `id:${s.id}`, name: s.name, emoji: schoolSubject(s.name)?.emoji ?? "📘" })),
+    ...SCHOOL_SUBJECTS.filter((p) => !subjects.some((s) => sameSubject(s.name, p.name))).map((p) => ({ key: `new:${p.name}`, name: p.name, emoji: p.emoji })),
+  ];
+  const pickSubject = (key: string) => {
+    const next = subject === key ? "" : key;
+    setSubject(next);
+    if (next && !recording) setLang(lessonLang(subjectOptions.find((o) => o.key === next)!.name));
+  };
   const [lang, setLang] = useState("he-IL");
   const [recording, setRecording] = useState(false);
   const [secs, setSecs] = useState(0);
@@ -95,7 +107,7 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
     if (kind === "youtube" && !youtubeId(url)) return setError("הדביקו קישור לסרטון YouTube");
     if (recording) stop();
     setBusy(true);
-    const r = await notesFromSource({ kind, text: kind === "youtube" ? "" : text, url, title, subjectId: subjectId || null });
+    const r = await notesFromSource({ kind, text: kind === "youtube" ? "" : text, url, title, subjectId: subject.startsWith("id:") ? subject.slice(3) : null, subjectName: subject.startsWith("new:") ? subject.slice(4) : undefined });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     router.push(`/library/${r.data.id}`);
@@ -119,6 +131,26 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
       />
 
       <div className="card space-y-4 p-5">
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold">באיזה מקצוע?</legend>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="מקצוע">
+            {subjectOptions.map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                role="radio"
+                aria-checked={subject === o.key}
+                onClick={() => pickSubject(o.key)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm transition sm:py-1.5",
+                  subject === o.key ? "border-primary bg-primary text-primary-fg shadow-sm" : "border-border hover:bg-subtle",
+                )}
+              >
+                <span aria-hidden>{o.emoji}</span> {o.name}
+              </button>
+            ))}
+          </div>
+        </fieldset>
         {kind === "lecture" &&
           (!supported ? (
             <Alert tone="warning">הדפדפן הזה לא תומך בתמלול חי. ב-Chrome או Edge זה עובד. אפשר גם להדביק תמלול בלשונית טקסט.</Alert>
@@ -130,11 +162,13 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
                 ) : (
                   <Button onClick={start}><Mic className="h-4 w-4" /> {text ? "להמשיך להקליט" : "התחלת הקלטה"}</Button>
                 )}
-                <Select value={lang} onChange={(e) => setLang(e.target.value)} disabled={recording} aria-label="שפת השיעור" className="w-36">
-                  <option value="he-IL">עברית</option>
-                  <option value="en-US">English</option>
-                  <option value="ar-IL">العربية</option>
-                </Select>
+                <div className="w-36">
+                  <Select value={lang} onChange={(e) => setLang(e.target.value)} disabled={recording} aria-label="שפת השיעור">
+                    <option value="he-IL">🗣️ עברית</option>
+                    <option value="en-US">🗣️ English</option>
+                    <option value="ar-IL">🗣️ العربية</option>
+                  </Select>
+                </div>
                 {recording && (
                   <span className="inline-flex items-center gap-2 text-sm font-medium text-danger" aria-live="polite">
                     <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" /> מקליט · <span dir="ltr">{fmt(secs)}</span>
@@ -168,19 +202,9 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
           </Field>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="כותרת (לא חובה)" htmlFor="ttl">
-            <Input id="ttl" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="ה-AI יציע כותרת" />
-          </Field>
-          <Field label="מקצוע (לא חובה)" htmlFor="sub">
-            <Select id="sub" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-              <option value="">ללא</option>
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </Select>
-          </Field>
-        </div>
+        <Field label="כותרת (לא חובה)" htmlFor="ttl">
+          <Input id="ttl" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="ה-AI יציע כותרת" />
+        </Field>
 
         {!aiReady && (
           <Alert tone="warning">

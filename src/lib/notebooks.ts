@@ -18,7 +18,7 @@ export type NotebookColor = keyof typeof NOTEBOOK_COLORS;
 export const NOTEBOOK_COLOR_KEYS = Object.keys(NOTEBOOK_COLORS) as NotebookColor[];
 export const coverOf = (c: string) => NOTEBOOK_COLORS[(c in NOTEBOOK_COLORS ? c : "indigo") as NotebookColor];
 
-export const NOTEBOOK_STICKERS = ["", "📐", "🔢", "🧪", "🔬", "📖", "📜", "🌍", "🇬🇧", "🎨", "🎵", "⚽", "💡", "⭐", "🦋", "🚀", "🌈", "🧠", "✏️", "❤️"] as const;
+export const NOTEBOOK_STICKERS = ["", "📐", "🔢", "🇬🇧", "✍️", "📚", "📜", "🏛️", "🔬", "⚛️", "🧪", "🧬", "🌍", "⚖️", "🗣️", "💻", "🤝", "⚽", "🎨", "🎵", "📖", "💡", "⭐", "🦋", "🚀", "🌈", "🧠", "✏️", "❤️"] as const;
 
 export const PAPERS = {
   lines: { name: "שורות" },

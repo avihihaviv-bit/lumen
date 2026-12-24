@@ -17,8 +17,6 @@ function ago(iso: string) {
 export function Shelf({ notebooks, subjects }: { notebooks: ShelfItem[]; subjects: SubjectOption[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const used = new Set(notebooks.map((n) => n.title));
-  const suggestions = subjects.filter((s) => !used.has(s.name));
 
   return (
     <>
@@ -50,7 +48,7 @@ export function Shelf({ notebooks, subjects }: { notebooks: ShelfItem[]; subject
         <CoverForm
           open
           onClose={() => setOpen(false)}
-          subjects={suggestions.length ? suggestions : subjects}
+          subjects={subjects}
           onSaved={(id) => {
             setOpen(false);
             router.push(`/notebooks/${id}`);

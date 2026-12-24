@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { materials } from "@/db/schema";
 import { authedAction, optionalUuid, uuid, UserFacingError } from "../action";
 import { assertSubject } from "../ownership";
+import { ensureSchoolSubject } from "../services/school-subjects";
 import { aiConfigured, getAI, recordUsage } from "../ai";
 import { TEACHING_PRINCIPLES } from "../ai/context";
 import { AIError } from "../ai/errors";
@@ -31,10 +32,14 @@ export const notesFromSource = authedAction(
     url: z.string().trim().max(500).default(""),
     title: z.string().trim().max(200).default(""),
     subjectId: optionalUuid,
+    /** A school subject the student does not have yet: it is added to their subjects. */
+    subjectName: z.string().trim().max(60).optional(),
   }),
-  async ({ kind, text, url, title, subjectId }, userId) => {
+  async ({ kind, text, url, title, subjectId: sid, subjectName }, userId) => {
     if (!(await aiConfigured())) throw new UserFacingError("כדי להפוך את זה לסיכום צריך מפתח AI (עמוד מפתחות AI שבתפריט).");
+    let subjectId = sid;
     if (subjectId) await assertSubject(userId, subjectId);
+    else if (subjectName) subjectId = await ensureSchoolSubject(userId, subjectName);
     const ai = await getAI(userId);
     let content: string;
     let usage;

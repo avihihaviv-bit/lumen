@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { NOTEBOOK_COLORS, NOTEBOOK_COLOR_KEYS, NOTEBOOK_STICKERS, PAPERS, type NotebookColor, type Paper } from "@/lib/notebooks";
 import { createNotebook, updateNotebook } from "@/server/actions/notebooks";
 import { NotebookCover } from "./cover";
+import { SCHOOL_SUBJECTS, sameSubject, schoolSubject } from "@/lib/school-subjects";
 
 export type CoverValues = { title: string; subtitle: string; color: NotebookColor; emoji: string; paper: Paper; subjectId: string | null };
 export type SubjectOption = { id: string; name: string; color: string };
@@ -35,9 +36,15 @@ export function CoverForm({
   const [pending, start] = useTransition();
   const set = (p: Partial<CoverValues>) => setV((x) => ({ ...x, ...p }));
 
+  // The student's subjects first, then every other school subject.
+  const options: SubjectOption[] = [
+    ...subjects,
+    ...SCHOOL_SUBJECTS.filter((p) => !subjects.some((s) => sameSubject(s.name, p.name))).map((p) => ({ id: "", name: p.name, color: p.color })),
+  ];
   const pickSubject = (s: SubjectOption) => {
     const color = (s.color in NOTEBOOK_COLORS ? s.color : v.color) as NotebookColor;
-    set({ title: s.name, subjectId: s.id, color });
+    const emoji = v.emoji || schoolSubject(s.name)?.emoji || "";
+    set({ title: s.name, subjectId: s.id || null, color, emoji: (NOTEBOOK_STICKERS as readonly string[]).includes(emoji) ? emoji : v.emoji });
     setError("");
   };
 
@@ -71,15 +78,15 @@ export function CoverForm({
         <div className="space-y-5">
           <section>
             <h3 className="mb-2 text-sm font-semibold">מה המקצוע?</h3>
-            {subjects.length > 0 && (
+            {options.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-2">
-                {subjects.map((s) => (
+                {options.map((s) => (
                   <button
-                    key={s.id}
+                    key={s.id || s.name}
                     type="button"
                     onClick={() => pickSubject(s)}
-                    aria-pressed={v.subjectId === s.id}
-                    className={cn("rounded-full border px-3.5 py-2 text-sm font-medium transition sm:py-1.5", v.subjectId === s.id ? "border-primary bg-primary-soft text-primary" : "border-border hover:bg-subtle")}
+                    aria-pressed={sameSubject(v.title, s.name)}
+                    className={cn("rounded-full border px-3.5 py-2 text-sm font-medium transition sm:py-1.5", sameSubject(v.title, s.name) ? "border-primary bg-primary-soft text-primary" : "border-border hover:bg-subtle")}
                   >
                     {s.name}
                   </button>
@@ -92,7 +99,7 @@ export function CoverForm({
                 set({ title: e.target.value, subjectId: subjects.find((s) => s.name === e.target.value)?.id ?? null });
                 setError("");
               }}
-              placeholder={subjects.length ? "או כתבו שם אחר…" : "למשל: מתמטיקה"}
+              placeholder="או כתבו שם אחר…"
               maxLength={60}
               aria-label="שם המחברת"
               aria-invalid={!!error}
