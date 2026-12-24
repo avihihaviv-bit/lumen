@@ -43,6 +43,13 @@
       "when": 1798087673369,
       "tag": "0005_notebooks",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798098272371,
+      "tag": "0006_notebook_files",
+      "breakpoints": true
     }
   ]
 }

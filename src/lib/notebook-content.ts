@@ -7,7 +7,7 @@ const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]);
 
 /** True for editor HTML; false for the old plain-text pages. */
-export const isHtml = (s: string) => /^\s*<(p|h[1-6]|ul|ol|table|blockquote|figure|hr|div|pre)[\s>/]/i.test(s);
+export const isHtml = (s: string) => /^\s*<(p|h[1-6]|ul|ol|table|blockquote|figure|hr|div|pre|img)[\s>/]/i.test(s);
 
 /** Plain text → paragraphs (one per line), for old pages. */
 export function plainToHtml(text: string): string {
@@ -29,6 +29,8 @@ export function contentToText(content: string): string {
   if (!isHtml(content)) return content.trim();
   return content
     .replace(/<figure[^>]*data-drawing[\s\S]*?<\/figure>/gi, "\n[ציור]\n")
+    .replace(/<img[^>]*>/gi, "\n[תמונה]\n")
+    .replace(/<div[^>]*data-file[^>]*>([\s\S]*?)<\/div>/gi, "\n[קובץ: $1]\n")
     .replace(/<(td|th)([^>]*)>\s*<p[^>]*>/gi, "<$1$2>")
     .replace(/<\/p>\s*<\/(td|th|li)>/gi, "</$1>")
     .replace(/<\/p>\s*<p[^>]*>/gi, "\n")

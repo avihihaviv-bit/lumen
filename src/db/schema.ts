@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   index,
   primaryKey,
+  customType,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -222,6 +223,30 @@ export const notebookPages = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("notebook_pages_notebook_idx").on(t.notebookId, t.position)],
+);
+
+/** Raw bytes (Postgres bytea). */
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (v) => Buffer.from(v),
+});
+
+/** Images and files placed on notebook pages. Served only to their owner. */
+export const notebookFiles = pgTable(
+  "notebook_files",
+  {
+    id: id(),
+    userId: userRef(),
+    notebookId: uuid("notebook_id")
+      .notNull()
+      .references(() => notebooks.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    mediaType: text("media_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notebook_files_user_idx").on(t.userId), index("notebook_files_notebook_idx").on(t.notebookId)],
 );
 
 // ───────────────────────── Schedule ─────────────────────────

@@ -40,3 +40,11 @@ describe("notebook content", () => {
     expect(contentToText("טקסט רגיל ")).toBe("טקסט רגיל");
   });
 });
+
+describe("notebook content with attachments", () => {
+  it("reads images and files as markers for the tutor", () => {
+    const html = '<p>לפני</p><img src="/notebook-files/11111111-1111-1111-1111-111111111111" class="nb-img"><div data-file="" data-url="/notebook-files/x">דף עבודה.pdf</div>';
+    expect(contentToText(html)).toBe("לפני\n\n[תמונה]\n\n[קובץ: דף עבודה.pdf]");
+    expect(isHtml('<img src="/notebook-files/1">')).toBe(true);
+  });
+});

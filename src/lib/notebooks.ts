@@ -30,3 +30,27 @@ export type Paper = keyof typeof PAPERS;
 /** Page content limit (HTML, drawings included). */
 export const PAGE_MAX = 400_000;
 
+
+/** Files a notebook page can hold. Never HTML or SVG (they could run code when opened). */
+export const NOTEBOOK_FILE_TYPES: Record<string, { label: string; inline: boolean }> = {
+  "image/jpeg": { label: "תמונה", inline: true },
+  "image/png": { label: "תמונה", inline: true },
+  "image/webp": { label: "תמונה", inline: true },
+  "image/gif": { label: "תמונה", inline: true },
+  "application/pdf": { label: "PDF", inline: true },
+  "text/plain": { label: "טקסט", inline: false },
+  "application/msword": { label: "Word", inline: false },
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { label: "Word", inline: false },
+  "application/vnd.ms-powerpoint": { label: "PowerPoint", inline: false },
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": { label: "PowerPoint", inline: false },
+  "application/vnd.ms-excel": { label: "Excel", inline: false },
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { label: "Excel", inline: false },
+  "audio/mpeg": { label: "שמע", inline: true },
+  "audio/mp4": { label: "שמע", inline: true },
+  "application/zip": { label: "ZIP", inline: false },
+};
+/** Under Vercel's 4.5 MB request limit. */
+export const NOTEBOOK_FILE_MAX = 4 * 1024 * 1024;
+export const NOTEBOOK_QUOTA = 100 * 1024 * 1024;
+export const fileUrl = (id: string) => `/notebook-files/${id}`;
+export const formatSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { coverOf } from "@/lib/notebooks";
-import { addPage, deleteNotebook, deletePage, savePage } from "@/server/actions/notebooks";
+import { addPage, deleteNotebook, deletePage } from "@/server/actions/notebooks";
 import { NotebookCover } from "./cover";
 import { RichPage } from "./rich-page";
 import { contentToText } from "@/lib/notebook-content";
@@ -15,6 +15,26 @@ import { CoverForm, type CoverValues, type SubjectOption } from "./cover-form";
 
 export type PageView = { id: string; title: string; content: string; updatedAt: string };
 type SaveState = "saved" | "dirty" | "saving" | "error";
+type LocalDraft = { title: string; content: string; at: number };
+const localKey = (id: string) => `lumen:nb-page:${id}`;
+function keepLocal(p: PageView) {
+  try {
+    localStorage.setItem(localKey(p.id), JSON.stringify({ title: p.title, content: p.content, at: Date.now() }));
+  } catch {}
+}
+function readLocal(id: string): LocalDraft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(localKey(id)) ?? "null") as LocalDraft | null;
+    return d && typeof d.content === "string" && typeof d.title === "string" && typeof d.at === "number" ? d : null;
+  } catch {
+    return null;
+  }
+}
+/** Drops the device copy once the server has it (unless it changed again meanwhile). */
+function clearLocal(p: PageView) {
+  const d = readLocal(p.id);
+  if (d && d.title === p.title && d.content === p.content) localStorage.removeItem(localKey(p.id));
+}
 const SIZES = ["text-base", "text-lg", "text-xl"] as const;
 
 /** Writing in a notebook: lined paper, autosave, page tabs, cover editing. */
@@ -41,47 +61,116 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     if (s >= 0 && s < SIZES.length) setSize(s);
   }, []);
 
-  /** Sends the latest unsaved page; called after a pause in typing, on page switch and when leaving. */
-  const flush = useCallback(async () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    const p = pendingSave.current;
-    if (!p) return;
-    pendingSave.current = null;
-    setState("saving");
-    const r = await savePage({ id: p.id, title: p.title, content: p.content });
-    if (r.ok) setState(pendingSave.current ? "dirty" : "saved");
-    else {
-      pendingSave.current ??= p;
-      setState("error");
-      toast({ tone: "error", title: "לא נשמר", body: r.error });
-    }
-  }, [toast]);
+  /**
+   * Saving, so nothing is ever lost:
+   * 1. every change is first kept on this device (localStorage), right away;
+   * 2. it is sent to the server half a second after typing stops;
+   * 3. when leaving the notebook, switching apps or closing the tab, the save goes with
+   *    fetch keepalive, which the browser finishes even after the page is gone;
+   * 4. on opening, a change kept on the device that the server doesn't have yet is restored and saved.
+   */
+  const send = useCallback(async (p: PageView, leaving = false) => {
+    const r = await fetch(`/api/notebooks/pages/${p.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: p.title, content: p.content }),
+      // keepalive bodies are limited to 64 KB; bigger pages go as a normal request.
+      keepalive: leaving && p.content.length + p.title.length < 60_000,
+    }).catch(() => null);
+    if (!r?.ok) return (await r?.json().catch(() => null))?.error ?? "אין חיבור לשרת — השינויים שמורים במכשיר וישלחו בפעם הבאה";
+    clearLocal(p);
+    return null;
+  }, []);
+
+  const flush = useCallback(
+    async (leaving = false) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      const p = pendingSave.current;
+      if (!p) return;
+      pendingSave.current = null;
+      if (leaving) return void send(p, true);
+      setState("saving");
+      const error = await send(p);
+      if (!error) setState(pendingSave.current ? "dirty" : "saved");
+      else {
+        pendingSave.current ??= p;
+        setState("error");
+        toast({ tone: "error", title: "לא נשמר בשרת", body: error });
+      }
+    },
+    [send, toast],
+  );
 
   const edit = (patch: Partial<PageView>) => {
     const next = { ...page, ...patch };
     setPages((ps) => ps.map((p, k) => (k === i ? next : p)));
     pendingSave.current = next;
+    keepLocal(next);
     setState("dirty");
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(flush, 700);
+    timer.current = setTimeout(() => void flush(), 500);
   };
 
-  // Save when the tab is hidden or closed, and warn if something is still unsaved.
+  /**
+   * On opening: the pages handed over by the router can be an old copy (the Back button and the
+   * router cache show the page as it was), so the latest pages are loaded from the server. Then any
+   * change kept on this device that the server doesn't have yet (closed too fast, no connection) is
+   * restored and saved.
+   */
+  const [synced, setSynced] = useState(false);
   useEffect(() => {
-    const hide = () => document.visibilityState === "hidden" && void flush();
-    const before = (e: BeforeUnloadEvent) => {
-      if (pendingSave.current) {
-        void flush();
-        e.preventDefault();
-      }
+    let alive = true;
+    void (async () => {
+      const r = await fetch(`/api/notebooks/${id}/pages`, { cache: "no-store" }).catch(() => null);
+      const server: PageView[] | null = r?.ok ? ((await r.json()) as { pages: PageView[] }).pages : null;
+      if (!alive) return;
+      const base = server?.length ? server : initialPages;
+      const restored: PageView[] = [];
+      const merged = base.map((p) => {
+        const d = readLocal(p.id);
+        if (d && d.at > new Date(p.updatedAt).getTime() && (d.title !== p.title || d.content !== p.content)) {
+          const q = { ...p, title: d.title, content: d.content };
+          restored.push(q);
+          return q;
+        }
+        return p;
+      });
+      // Typing that started before this finished wins over what was loaded.
+      const typing = pendingSave.current;
+      setPages(merged.map((p) => (typing && p.id === typing.id ? typing : p)));
+      setI((k) => {
+        const cur = pages[k]?.id;
+        const at = merged.findIndex((p) => p.id === cur);
+        return at >= 0 ? at : Math.min(k, merged.length - 1);
+      });
+      // Re-open the editor only if the page on screen really changed (keeps the cursor otherwise).
+      const shown = initialPages[i]?.id;
+      const before = initialPages.find((p) => p.id === shown);
+      const after = merged.find((p) => p.id === shown);
+      if (!typing && before && after && (before.content !== after.content || before.title !== after.title)) setSynced(true);
+      for (const p of restored) await send(p);
+      if (restored.length) toast({ tone: "success", title: "שינויים אחרונים שוחזרו ונשמרו" });
+    })();
+    return () => {
+      alive = false;
     };
+    // Only on opening the notebook.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Leaving: another page in the app, another app, closing the tab.
+  useEffect(() => {
+    const hide = () => document.visibilityState === "hidden" && void flush(true);
+    const leave = () => void flush(true);
     document.addEventListener("visibilitychange", hide);
-    window.addEventListener("beforeunload", before);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("beforeunload", leave);
     return () => {
       document.removeEventListener("visibilitychange", hide);
-      window.removeEventListener("beforeunload", before);
-      void flush();
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("beforeunload", leave);
+      void flush(true);
     };
   }, [flush]);
 
@@ -106,6 +195,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     if (!empty && !confirm(pages.length > 1 ? "למחוק את הדף הזה?" : "זה הדף היחיד — לנקות אותו?")) return;
     if (timer.current) clearTimeout(timer.current);
     pendingSave.current = null;
+    localStorage.removeItem(localKey(page.id));
     const r = await deletePage({ id: page.id });
     if (!r.ok) return toast({ tone: "error", title: r.error });
     if (r.data.emptied) setPages((ps) => ps.map((p, k) => (k === i ? { ...p, title: "", content: "" } : p)));
@@ -202,7 +292,8 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
         <div className="absolute inset-y-0 -right-1.5 w-3 rounded-r-lg sm:-right-2.5 sm:w-4" style={{ background: `linear-gradient(to left, ${col.to}, ${col.from})` }} aria-hidden />
         <article className={cn("paper relative overflow-clip rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]", c.paper !== "blank" && `paper-${c.paper}`)}>
           <RichPage
-            key={page.id}
+            key={`${page.id}:${synced ? 1 : 0}`}
+            notebookId={id}
             content={page.content}
             onChange={(html) => edit({ content: html })}
             className={SIZES[size]}
