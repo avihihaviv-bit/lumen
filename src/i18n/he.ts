@@ -17,6 +17,7 @@ export const he = {
     aiKeys: "מפתחות AI",
     english: "אנגלית",
     tanakh: "תנ״ך",
+    notebooks: "מחברות",
     lashon: "לשון",
     methods: "שיטות למידה",
     sat: "SAT Academy",

@@ -197,3 +197,47 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
     touch-action: manipulation;
   }
 }
+
+/* ── Notebook paper ─────────────────────────────────────────────
+   Lines sit at the bottom of every line box, so text written in the textarea
+   (line-height: var(--lh), no top padding) stays on the lines. The red margin is
+   on the right, where a Hebrew page starts. */
+.paper {
+  --lh: 2rem;
+  --paper-bg: #fffef8;
+  --paper-rule: #cddcf0;
+  --paper-margin: #f2a7a7;
+  --paper-ink: #1f2937;
+  background-color: var(--paper-bg);
+  color: var(--paper-ink);
+}
+[data-theme="dark"] .paper {
+  --paper-bg: #191e2d;
+  --paper-rule: #2c3852;
+  --paper-margin: #6e3440;
+  --paper-ink: #e6e8ef;
+}
+.paper-lines {
+  background-image:
+    linear-gradient(to left, transparent 2.75rem, var(--paper-margin) 2.75rem, var(--paper-margin) calc(2.75rem + 2px), transparent calc(2.75rem + 2px)),
+    repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--lh) - 1px), var(--paper-rule) calc(var(--lh) - 1px), var(--paper-rule) var(--lh));
+}
+.paper-grid {
+  background-image:
+    repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--lh) - 1px), var(--paper-rule) calc(var(--lh) - 1px), var(--paper-rule) var(--lh)),
+    repeating-linear-gradient(to left, transparent 0, transparent calc(var(--lh) - 1px), var(--paper-rule) calc(var(--lh) - 1px), var(--paper-rule) var(--lh));
+}
+.paper textarea {
+  line-height: var(--lh);
+  background: transparent;
+  color: inherit;
+}
+.paper textarea::placeholder,
+.paper input::placeholder {
+  color: color-mix(in srgb, var(--paper-ink) 38%, transparent);
+}
+/* Writing on the paper: the caret is the focus sign, no frame around the page. */
+.paper textarea:focus-visible,
+.paper input:focus-visible {
+  outline: none;
+}

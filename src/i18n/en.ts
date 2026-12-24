@@ -21,6 +21,7 @@ export const en: DeepPartial<Dictionary> = {
     aiKeys: "AI keys",
     english: "English",
     tanakh: "Tanakh",
+    notebooks: "Notebooks",
     lashon: "Hebrew language",
     methods: "Learning methods",
     sat: "SAT Academy",

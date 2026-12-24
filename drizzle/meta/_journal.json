@@ -36,6 +36,13 @@
       "when": 1797916263277,
       "tag": "0004_mastery_partial_scores",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798087673369,
+      "tag": "0005_notebooks",
+      "breakpoints": true
     }
   ]
 }

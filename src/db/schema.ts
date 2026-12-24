@@ -186,6 +186,44 @@ export const projects = pgTable(
   (t) => [index("projects_user_idx").on(t.userId)],
 );
 
+// ───────────────────────── Notebooks ─────────────────────────
+/** A notebook the student writes in: a cover (subject name, color, sticker) and pages. */
+export const notebooks = pgTable(
+  "notebooks",
+  {
+    id: id(),
+    userId: userRef(),
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    /** The name on the cover, usually the subject's name. */
+    title: text("title").notNull(),
+    subtitle: text("subtitle").notNull().default(""),
+    color: text("color").notNull().default("indigo"),
+    emoji: text("emoji").notNull().default(""),
+    /** lines | grid | blank */
+    paper: text("paper").notNull().default("lines"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notebooks_user_idx").on(t.userId)],
+);
+
+export const notebookPages = pgTable(
+  "notebook_pages",
+  {
+    id: id(),
+    userId: userRef(),
+    notebookId: uuid("notebook_id")
+      .notNull()
+      .references(() => notebooks.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default(""),
+    content: text("content").notNull().default(""),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notebook_pages_notebook_idx").on(t.notebookId, t.position)],
+);
+
 // ───────────────────────── Schedule ─────────────────────────
 export const timetableSlots = pgTable(
   "timetable_slots",

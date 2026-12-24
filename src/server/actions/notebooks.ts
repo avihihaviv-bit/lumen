@@ -1,0 +1,94 @@
+"use server";
+import { z } from "zod";
+import { and, asc, eq, max } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { notebookPages, notebooks, subjects } from "@/db/schema";
+import { authedAction, uuid, UserFacingError } from "../action";
+import { NOTEBOOK_COLOR_KEYS, NOTEBOOK_STICKERS, PAGE_MAX, PAPERS, type NotebookColor, type Paper } from "@/lib/notebooks";
+
+const cover = z.object({
+  title: z.string().trim().min(1, "כתבו שם למחברת").max(60, "עד 60 תווים"),
+  subtitle: z.string().trim().max(60).default(""),
+  color: z.enum(NOTEBOOK_COLOR_KEYS as [NotebookColor, ...NotebookColor[]]),
+  emoji: z.string().refine((e) => (NOTEBOOK_STICKERS as readonly string[]).includes(e)).default(""),
+  paper: z.enum(Object.keys(PAPERS) as [Paper, ...Paper[]]).default("lines"),
+  subjectId: uuid.nullish(),
+});
+
+async function ownNotebook(userId: string, id: string) {
+  const [n] = await db.select({ id: notebooks.id }).from(notebooks).where(and(eq(notebooks.id, id), eq(notebooks.userId, userId)));
+  if (!n) throw new UserFacingError("המחברת לא נמצאה");
+}
+
+async function ownSubject(userId: string, id: string | null | undefined) {
+  if (!id) return null;
+  const [s] = await db.select({ id: subjects.id }).from(subjects).where(and(eq(subjects.id, id), eq(subjects.userId, userId)));
+  return s?.id ?? null;
+}
+
+/** A new notebook, opened on its first (empty) page. */
+export const createNotebook = authedAction(cover, async (input, userId) => {
+  const subjectId = await ownSubject(userId, input.subjectId);
+  const [n] = await db.insert(notebooks).values({ ...input, subjectId, userId }).returning({ id: notebooks.id });
+  await db.insert(notebookPages).values({ userId, notebookId: n.id, position: 0 });
+  revalidatePath("/notebooks");
+  return { id: n.id };
+});
+
+/** Changes the cover: name, color, sticker, paper. */
+export const updateNotebook = authedAction(cover.extend({ id: uuid }), async ({ id, ...input }, userId) => {
+  await ownNotebook(userId, id);
+  const subjectId = await ownSubject(userId, input.subjectId);
+  await db.update(notebooks).set({ ...input, subjectId, updatedAt: new Date() }).where(and(eq(notebooks.id, id), eq(notebooks.userId, userId)));
+  revalidatePath("/notebooks");
+  revalidatePath(`/notebooks/${id}`);
+  return { ok: true };
+});
+
+export const deleteNotebook = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
+  await db.delete(notebooks).where(and(eq(notebooks.id, id), eq(notebooks.userId, userId)));
+  revalidatePath("/notebooks");
+  return { ok: true };
+});
+
+/** Adds an empty page at the end. */
+export const addPage = authedAction(z.object({ notebookId: uuid }), async ({ notebookId }, userId) => {
+  await ownNotebook(userId, notebookId);
+  const [{ last }] = await db.select({ last: max(notebookPages.position) }).from(notebookPages).where(eq(notebookPages.notebookId, notebookId));
+  const [p] = await db
+    .insert(notebookPages)
+    .values({ userId, notebookId, position: (last ?? -1) + 1 })
+    .returning({ id: notebookPages.id, title: notebookPages.title, content: notebookPages.content, updatedAt: notebookPages.updatedAt });
+  await db.update(notebooks).set({ updatedAt: new Date() }).where(eq(notebooks.id, notebookId));
+  return { ...p, updatedAt: p.updatedAt.toISOString() };
+});
+
+/** Autosave of one page. */
+export const savePage = authedAction(
+  z.object({ id: uuid, title: z.string().max(120), content: z.string().max(PAGE_MAX, "הדף ארוך מדי — פתחו דף חדש") }),
+  async ({ id, title, content }, userId) => {
+    const now = new Date();
+    const [p] = await db
+      .update(notebookPages)
+      .set({ title, content, updatedAt: now })
+      .where(and(eq(notebookPages.id, id), eq(notebookPages.userId, userId)))
+      .returning({ notebookId: notebookPages.notebookId });
+    if (!p) throw new UserFacingError("הדף לא נמצא");
+    await db.update(notebooks).set({ updatedAt: now }).where(eq(notebooks.id, p.notebookId));
+    return { savedAt: now.toISOString() };
+  },
+);
+
+/** Deletes a page; the last page of a notebook is emptied instead, so a notebook always has a page. */
+export const deletePage = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
+  const [p] = await db.select({ notebookId: notebookPages.notebookId }).from(notebookPages).where(and(eq(notebookPages.id, id), eq(notebookPages.userId, userId)));
+  if (!p) throw new UserFacingError("הדף לא נמצא");
+  const pages = await db.select({ id: notebookPages.id }).from(notebookPages).where(eq(notebookPages.notebookId, p.notebookId)).orderBy(asc(notebookPages.position));
+  if (pages.length <= 1) {
+    await db.update(notebookPages).set({ title: "", content: "", updatedAt: new Date() }).where(eq(notebookPages.id, id));
+    return { emptied: true };
+  }
+  await db.delete(notebookPages).where(eq(notebookPages.id, id));
+  return { emptied: false };
+});
