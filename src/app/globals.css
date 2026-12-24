@@ -266,11 +266,25 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .nb-doc code { font-family: ui-monospace, monospace; font-size: 0.9em; background: color-mix(in srgb, var(--paper-ink) 8%, transparent); border-radius: 0.25rem; padding: 0 0.25rem; }
 .nb-doc pre { background: color-mix(in srgb, var(--paper-ink) 7%, transparent); border-radius: 0.5rem; padding: 0 0.75rem; direction: ltr; white-space: pre-wrap; }
 .nb-doc a { color: var(--primary); text-decoration: underline; }
-.nb-doc table { border-collapse: collapse; width: 100%; margin: calc(var(--lh) / 2) 0; table-layout: fixed; background: var(--paper-bg); }
-.nb-doc td, .nb-doc th { border: 1.5px solid color-mix(in srgb, var(--paper-ink) 30%, transparent); padding: 0 0.5rem; vertical-align: top; min-width: 3rem; position: relative; }
-.nb-doc th { background: color-mix(in srgb, var(--primary) 10%, var(--paper-bg)); font-weight: 700; text-align: start; }
-.nb-doc .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--primary) 18%, transparent); pointer-events: none; }
-.nb-doc .tableWrapper { overflow-x: auto; }
+/* Tables look like Google Docs: thin dark lines, roomy cells, colors per cell, columns resized by dragging their border. */
+.nb-doc .tableWrapper { overflow-x: auto; margin: calc(var(--lh) / 2) 0; padding-block: 2px; }
+.nb-doc table { border-collapse: collapse; width: 100%; margin: 0; table-layout: fixed; background: var(--paper-bg); }
+.nb-doc td, .nb-doc th { border: 1px solid color-mix(in srgb, var(--paper-ink) 55%, transparent); padding: 0.3rem 0.55rem; vertical-align: top; min-width: 3rem; position: relative; text-align: start; font-weight: inherit; }
+.nb-doc td > p, .nb-doc th > p { min-height: 0; }
+.nb-doc th { font-weight: 700; background: color-mix(in srgb, var(--paper-ink) 6%, var(--paper-bg)); }
+.nb-doc [data-bg], .nb-doc [data-bg] * { color: #1f2937; }
+.nb-doc .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, #1a73e8 22%, transparent); pointer-events: none; }
+.nb-doc .column-resize-handle { position: absolute; inset-block: -1px; right: -3px; width: 5px; background: #1a73e8; pointer-events: none; z-index: 2; }
+.nb-doc.resize-cursor, .nb-doc.resize-cursor * { cursor: col-resize; }
+/* Checklists */
+.nb-doc ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.2rem; }
+.nb-doc ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 0.5rem; }
+.nb-doc ul[data-type="taskList"] li > label { flex: none; display: flex; align-items: center; height: var(--lh, 1.75rem); }
+.nb-doc ul[data-type="taskList"] li > label input { width: 1.1rem; height: 1.1rem; accent-color: var(--primary); cursor: pointer; }
+.nb-doc ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+.nb-doc ul[data-type="taskList"] li[data-checked="true"] > div { text-decoration: line-through; opacity: 0.6; }
+.nb-ai-out { --lh: 1.6rem; }
+.nb-ai-out table { font-size: 0.9em; }
 .nb-doc p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: inline-start; height: 0; pointer-events: none; color: color-mix(in srgb, var(--paper-ink) 38%, transparent); }
 .nb-doc .ProseMirror-selectednode { outline: 2px solid var(--primary); outline-offset: 2px; }
 .nb-doc .ProseMirror-gapcursor { position: relative; }

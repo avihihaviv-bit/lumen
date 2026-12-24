@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { NbAiAction } from "@/lib/notebook-ai";
 import { createPortal } from "react-dom";
 import { EditorContent, Extension, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
@@ -16,6 +17,9 @@ import {
   Combine,
   Heading,
   Highlighter,
+  PaintBucket,
+  ListChecks,
+  Sparkles,
   Plus,
   Trash2,
   Image as ImageIcon,
@@ -38,6 +42,11 @@ import { cn } from "@/lib/cn";
 import { toEditorHtml } from "@/lib/notebook-content";
 import { Drawing } from "./drawing-node";
 import { NotebookFile, NotebookImage, insertUploaded, uploadToNotebook } from "./attachments";
+import { CellColors, NbTableCell, NbTableHeader, TableContextMenu, tableCommands, type TableCmd } from "./table-tools";
+import { AIActions, useNotebookAI } from "./ai-helper";
+import { SelectionBubble, SlashMenu, slashItems, type SlashHandle } from "./quick-menus";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { CellSelection } from "@tiptap/pm/tables";
 import { NOTEBOOK_FILE_TYPES } from "@/lib/notebooks";
 import { useToast } from "@/components/ui/toast";
 
@@ -101,6 +110,11 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
   const toast = useToast();
   const [uploading, setUploading] = useState(0);
   const editorRef = useRef<Editor | null>(null);
+  const slash = useRef<SlashHandle>(null);
+  const imgInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
+  const closeCtx = useCallback(() => setCtx(null), []);
   /** Uploads files one after another and puts each on the page. */
   const upload = useRef(async (files: File[], pos?: number) => {});
   upload.current = async (files: File[], pos?: number) => {
@@ -125,7 +139,11 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
       TextStyleKit,
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
-      TableKit.configure({ table: { resizable: false } }),
+      TableKit.configure({ table: { resizable: true, cellMinWidth: 48, lastColumnResizable: false }, tableCell: false, tableHeader: false }),
+      NbTableCell,
+      NbTableHeader,
+      TaskList,
+      TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: "מתחילים לכתוב כאן…" }),
       Drawing,
       NotebookImage,
@@ -136,6 +154,21 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
     autofocus: autoFocus ? "end" : false,
     editorProps: {
       attributes: { class: "nb-doc", "aria-label": "תוכן הדף", "aria-multiline": "true", role: "textbox", dir: "auto", spellcheck: "true" },
+      handleKeyDown: (_view, e) => slash.current?.onKey(e) ?? false,
+      // Right-click (long-press on Android) in a table: the table menu, as in Google Docs.
+      handleDOMEvents: {
+        contextmenu: (view, e) => {
+          const cell = (e.target as HTMLElement).closest("td,th");
+          if (!cell || !view.dom.contains(cell)) return false;
+          e.preventDefault();
+          if (!(view.state.selection instanceof CellSelection)) {
+            const at = view.posAtCoords({ left: e.clientX, top: e.clientY });
+            if (at) editorRef.current?.commands.setTextSelection(at.pos);
+          }
+          setCtx({ x: e.clientX, y: e.clientY });
+          return true;
+        },
+      },
       // Pasted or dropped images and files are uploaded and placed on the page.
       handlePaste: (_view, e) => {
         const files = [...(e.clipboardData?.files ?? [])];
@@ -156,9 +189,25 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
     onUpdate: ({ editor }) => change.current(editor.isEmpty ? "" : editor.getHTML()),
   });
   editorRef.current = editor;
+  const ai = useNotebookAI(editor, notebookId);
+  const items = useMemo(() => slashItems({ pickImage: () => imgInput.current?.click(), pickFile: () => fileInput.current?.click(), ai: (a) => ai.ask(a) }), [ai]);
+  const picked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    void upload.current([...(e.target.files ?? [])]);
+    e.target.value = "";
+  };
   return (
     <>
-      {editor ? <Toolbar editor={editor} onFiles={(f) => upload.current(f)} uploading={uploading > 0} /> : <div className="h-10 border-b border-border bg-elevated/95" />}
+      <input ref={imgInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={picked} />
+      <input ref={fileInput} type="file" accept={Object.keys(NOTEBOOK_FILE_TYPES).join(",")} multiple hidden onChange={picked} />
+      {editor ? (
+        <Toolbar editor={editor} onImage={() => imgInput.current?.click()} onFile={() => fileInput.current?.click()} uploading={uploading > 0} onAI={ai.ask} aiBusy={ai.busy} />
+      ) : (
+        <div className="h-10 border-b border-border bg-elevated/95" />
+      )}
+      {editor && <SlashMenu ref={slash} editor={editor} items={items} />}
+      {editor && <SelectionBubble editor={editor} onAI={ai.ask} />}
+      {editor && ctx && <TableContextMenu editor={editor} at={ctx} onClose={closeCtx} />}
+      {ai.panel}
       <div className={bodyClassName}>
         {before}
         {editor ? (
@@ -171,13 +220,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
   );
 }
 
-function Toolbar({ editor, onFiles, uploading }: { editor: Editor; onFiles: (f: File[]) => void; uploading: boolean }) {
-  const imgInput = useRef<HTMLInputElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const picked = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onFiles([...(e.target.files ?? [])]);
-    e.target.value = "";
-  };
+function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy }: { editor: Editor; onImage: () => void; onFile: () => void; uploading: boolean; onAI: (a: NbAiAction, prompt?: string) => void; aiBusy: boolean }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -190,6 +233,7 @@ function Toolbar({ editor, onFiles, uploading }: { editor: Editor; onFiles: (f: 
       bullet: e.isActive("bulletList"),
       ordered: e.isActive("orderedList"),
       quote: e.isActive("blockquote"),
+      todo: e.isActive("taskList"),
       table: e.isActive("table"),
       right: e.isActive({ textAlign: "right" }),
       center: e.isActive({ textAlign: "center" }),
@@ -205,7 +249,11 @@ function Toolbar({ editor, onFiles, uploading }: { editor: Editor; onFiles: (f: 
 
   return (
     <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-10 -mx-px border-b border-border bg-elevated/95 text-fg shadow-sm backdrop-blur print:hidden" dir="rtl">
-    <div className="flex items-center gap-0.5 overflow-x-auto px-1.5 py-1 scrollbar-thin" role="toolbar" aria-label="עיצוב הדף">
+    <div className="flex items-center gap-0.5 overflow-x-auto px-1.5 py-1 scrollbar-thin md:flex-wrap md:overflow-x-visible" role="toolbar" aria-label="עיצוב הדף">
+      <Pop label="עוזר AI" icon={<>{aiBusy ? <Loader2 className="animate-spin" /> : <Sparkles />} <span className="text-sm font-semibold">AI</span></>} wide accent>
+        {(close) => <AIActions onPick={(a, p) => (close(), onAI(a, p))} />}
+      </Pop>
+      <Sep />
       <Btn label="ביטול" onClick={() => c().undo().run()} disabled={!s.canUndo}>
         <Undo2 />
       </Btn>
@@ -284,19 +332,20 @@ function Toolbar({ editor, onFiles, uploading }: { editor: Editor; onFiles: (f: 
       <Btn label="רשימה ממוספרת" active={s.ordered} onClick={() => c().toggleOrderedList().run()}>
         <ListOrdered />
       </Btn>
+      <Btn label="רשימת משימות (וי)" active={s.todo} onClick={() => c().toggleTaskList().run()}>
+        <ListChecks />
+      </Btn>
       <Btn label="ציטוט / הדגשת פסקה" active={s.quote} onClick={() => c().toggleBlockquote().run()}>
         <Quote />
       </Btn>
       <Sep />
       <TableMenu editor={editor} inTable={s.table} />
-      <Btn label="הוספת תמונה" onClick={() => imgInput.current?.click()} wide disabled={uploading}>
+      <Btn label="הוספת תמונה" onClick={onImage} wide disabled={uploading}>
         <ImageIcon /> <span className="text-sm">תמונה</span>
       </Btn>
-      <Btn label="צירוף קובץ" onClick={() => fileInput.current?.click()} wide disabled={uploading}>
+      <Btn label="צירוף קובץ" onClick={onFile} wide disabled={uploading}>
         <Paperclip /> <span className="text-sm">קובץ</span>
       </Btn>
-      <input ref={imgInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={picked} />
-      <input ref={fileInput} type="file" accept={Object.keys(NOTEBOOK_FILE_TYPES).join(",")} multiple hidden onChange={picked} />
       {uploading && (
         <span className="inline-flex shrink-0 items-center gap-1 px-1 text-xs text-fg-muted" role="status">
           <Loader2 className="h-4 w-4 animate-spin" /> מעלה…
@@ -341,7 +390,7 @@ function Btn({ label, active, disabled, onClick, children, wide }: { label: stri
 const Sep = () => <span className="mx-0.5 h-6 w-px shrink-0 bg-border" aria-hidden />;
 
 /** A button that opens a small popover; closes on outside click or Escape. */
-function Pop({ label, icon, active, children, wide }: { label: string; icon: React.ReactNode; active?: boolean; children: (close: () => void) => React.ReactNode; wide?: boolean }) {
+function Pop({ label, icon, active, children, wide, accent }: { label: string; icon: React.ReactNode; active?: boolean; children: (close: () => void) => React.ReactNode; wide?: boolean; accent?: boolean }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const ref = useRef<HTMLButtonElement>(null);
@@ -393,7 +442,7 @@ function Pop({ label, icon, active, children, wide }: { label: string; icon: Rea
         aria-haspopup="dialog"
         onMouseDown={(e) => e.preventDefault()}
         onClick={toggle}
-        className={cn("hit inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg transition [&_svg]:h-4 [&_svg]:w-4", wide ? "px-2" : "w-9", active || open ? "bg-primary-soft text-primary" : "hover:bg-subtle")}
+        className={cn("hit inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg transition [&_svg]:h-4 [&_svg]:w-4", wide ? "px-2" : "w-9", active || open ? "bg-primary-soft text-primary" : accent ? "bg-primary-soft/60 text-primary hover:bg-primary-soft" : "hover:bg-subtle")}
       >
         {icon}
       </button>
@@ -435,9 +484,9 @@ function Palette({ label, icon, colors, current, onPick, swatch }: { label: stri
   );
 }
 
-/** Inserts a new table: pick the size on a grid (tap a square). Inside a table the table bar takes over. */
+/** Inserts a new table, as in Google Docs: move over the grid (or tap a square) to choose columns × rows. */
 function TableMenu({ editor, inTable }: { editor: Editor; inTable: boolean }) {
-  const [size, setSize] = useState<[number, number]>([3, 3]);
+  const [size, setSize] = useState<[number, number]>([0, 0]);
   const c = () => editor.chain().focus();
   if (inTable)
     return (
@@ -445,17 +494,15 @@ function TableMenu({ editor, inTable }: { editor: Editor; inTable: boolean }) {
         <TableIcon /> <span className="text-sm">טבלה</span>
       </Btn>
     );
+  const N = 8;
   return (
     <Pop label="טבלה" icon={<><TableIcon /> <span className="text-sm">טבלה</span></>} wide>
       {(close) => (
-        <div className="w-60">
-          <div className="mb-2 text-center text-sm font-semibold">
-            {size[0]} שורות × {size[1]} עמודות
-          </div>
-          <div className="grid grid-cols-6 gap-1" onMouseLeave={() => setSize([3, 3])}>
-            {Array.from({ length: 36 }, (_, k) => {
-              const r = Math.floor(k / 6) + 1;
-              const col = (k % 6) + 1;
+        <div className="w-[15.5rem]">
+          <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${N}, minmax(0, 1fr))` }} onMouseLeave={() => setSize([0, 0])}>
+            {Array.from({ length: N * N }, (_, k) => {
+              const r = Math.floor(k / N) + 1;
+              const col = (k % N) + 1;
               const on = r <= size[0] && col <= size[1];
               return (
                 <button
@@ -465,44 +512,63 @@ function TableMenu({ editor, inTable }: { editor: Editor; inTable: boolean }) {
                   onMouseEnter={() => setSize([r, col])}
                   onFocus={() => setSize([r, col])}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => (c().insertTable({ rows: r, cols: col, withHeaderRow: true }).run(), close())}
-                  className={cn("h-8 rounded-md border transition", on ? "border-primary bg-primary-soft" : "border-border bg-subtle hover:border-border-strong")}
+                  onClick={() => (c().insertTable({ rows: r, cols: col, withHeaderRow: false }).run(), close())}
+                  className={cn("aspect-square rounded-[3px] border", on ? "border-primary bg-primary-soft" : "border-border-strong/60 bg-bg")}
                 />
               );
             })}
           </div>
-          <p className="mt-2 text-center text-xs text-fg-muted">לוחצים על ריבוע — וזה גודל הטבלה. אפשר להוסיף שורות ועמודות אחר כך.</p>
+          <div className="mt-2 text-center text-sm font-semibold tabular-nums" aria-live="polite">
+            {size[0] ? `${size[1]} × ${size[0]}` : "בחרו גודל"}
+            <span className="ms-1 text-xs font-normal text-fg-muted">{size[0] ? `(${size[1]} עמודות, ${size[0]} שורות)` : ""}</span>
+          </div>
         </div>
       )}
     </Pop>
   );
 }
 
-/** Shown under the toolbar while the cursor is in a table: the table tools, big and labeled. */
+/** Shown under the toolbar while the cursor is in a table (on phones there is no right-click). */
 function TableBar({ editor }: { editor: Editor }) {
-  const c = () => editor.chain().focus();
-  const item = (label: string, run: () => void, icon: React.ReactNode, danger?: boolean) => (
+  const t = tableCommands(editor);
+  const item = (x: TableCmd, short: string) => (
     <button
+      key={x.label}
       type="button"
+      title={x.label}
+      aria-label={x.label}
+      disabled={x.can ? !x.can() : false}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={run}
-      className={cn("hit inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-sm font-medium transition [&_svg]:h-4 [&_svg]:w-4", danger ? "text-danger hover:bg-danger-soft" : "bg-elevated hover:bg-primary-soft hover:text-primary")}
+      onClick={x.run}
+      className={cn("hit inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-medium transition disabled:opacity-40 [&_svg]:h-4 [&_svg]:w-4", x.danger ? "text-danger hover:bg-danger-soft" : "bg-elevated hover:bg-primary-soft hover:text-primary")}
     >
-      {icon} {label}
+      {x.icon} {short}
     </button>
   );
   return (
     <div className="flex items-center gap-1 overflow-x-auto border-t border-border bg-primary-soft/40 px-1.5 py-1 scrollbar-thin" role="toolbar" aria-label="כלי טבלה">
       <span className="flex shrink-0 items-center gap-1 px-1 text-xs font-semibold text-primary">
-        <TableIcon className="h-4 w-4" /> טבלה:
+        <TableIcon className="h-4 w-4" /> טבלה
       </span>
-      {item("שורה", () => c().addRowAfter().run(), <Plus />)}
-      {item("עמודה", () => c().addColumnAfter().run(), <Plus />)}
-      {item("שורה", () => c().deleteRow().run(), <Minus />, true)}
-      {item("עמודה", () => c().deleteColumn().run(), <Minus />, true)}
-      {item("שורת כותרת", () => c().toggleHeaderRow().run(), <Heading />)}
-      {item("מיזוג תאים", () => c().mergeOrSplit().run(), <Combine />)}
-      {item("מחיקת הטבלה", () => c().deleteTable().run(), <Trash2 />, true)}
+      {item(t.rowAbove, "שורה מעל")}
+      {item(t.rowBelow, "שורה מתחת")}
+      {item(t.colRight, "עמודה מימין")}
+      {item(t.colLeft, "עמודה משמאל")}
+      <Pop label="צבע תא" icon={<><PaintBucket /> <span className="text-sm">צבע</span></>} wide>
+        {(close) => (
+          <div className="w-52">
+            <CellColors editor={editor} onPick={close} />
+          </div>
+        )}
+      </Pop>
+      {item(t.merge, "מיזוג")}
+      {item(t.split, "פיצול")}
+      {item(t.header, "כותרת")}
+      {item(t.even, "רוחב שווה")}
+      {item(t.delRow, "שורה")}
+      {item(t.delCol, "עמודה")}
+      {item(t.delTable, "מחיקה")}
+      <span className="hidden shrink-0 px-1 text-[11px] text-fg-muted lg:inline">טיפ: קליק ימני על תא · גוררים קו בין עמודות לשינוי רוחב</span>
     </div>
   );
 }
