@@ -1,11 +1,11 @@
 "use client";
+import { Thinking } from "@/components/ui/thinking";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, Bot, Check, Copy, Mic, Paperclip, Square, User, Volume2, VolumeX } from "lucide-react";
 import { canSpeak, recognitionCtor, speakMixed, stopSpeaking, type Rec } from "@/lib/speech";
 import { Markdown } from "@/components/markdown";
 import { FilePicker, type PickedFile } from "@/components/ui/file-picker";
 import { Alert } from "@/components/ui/misc";
-import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 
 export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; attachments?: string[]; error?: boolean };
@@ -121,9 +121,7 @@ export function ChatMessages({ messages, streaming, empty, assistantName = "Lume
                 {!(streaming && i === messages.length - 1) && !m.error && <MessageActions text={m.content} />}
               </>
             ) : streaming && i === messages.length - 1 ? (
-              <span className="flex items-center gap-2 text-sm text-fg-muted">
-                <Spinner className="h-4 w-4" /> חושב…
-              </span>
+              <Thinking />
             ) : null}
             {m.attachments && m.attachments.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">

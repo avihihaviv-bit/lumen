@@ -44,12 +44,32 @@ export function classifyHttp(status: number, body: string, retryAfterMs?: number
 
 export type FetchLike = typeof fetch;
 
-/** fetch with a timeout; network/timeout failures become transient ProviderErrors. */
-export async function request(fetchImpl: FetchLike, url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+/** How long a streamed answer may wait for its response headers, and then for each next piece. */
+export const STREAM_HEADERS_MS = 30_000;
+export const STREAM_FIRST_DATA_MS = 45_000;
+export const STREAM_IDLE_MS = 30_000;
+
+/**
+ * fetch with a timeout; network/timeout failures become transient ProviderErrors.
+ * For streams the timeout covers only the wait for headers (a long answer keeps streaming);
+ * a stalled stream is caught by sseData's idle timer, so the router can move to another provider quickly.
+ */
+export async function request(fetchImpl: FetchLike, url: string, init: RequestInit, timeoutMs: number, opts: { stream?: boolean } = {}): Promise<Response> {
   let res: Response;
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(new Error(`no response in ${Math.round((opts.stream ? Math.min(timeoutMs, STREAM_HEADERS_MS) : timeoutMs) / 1000)}s`)), opts.stream ? Math.min(timeoutMs, STREAM_HEADERS_MS) : timeoutMs);
   try {
-    res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetchImpl(url, { ...init, signal: ac.signal });
+    if (opts.stream) clearTimeout(timer);
+    else {
+      // Non-streamed: keep the timer for the body too, and clear it once the body is read.
+      const read = res.text.bind(res);
+      res.text = () => read().finally(() => clearTimeout(timer));
+      const json = res.json.bind(res);
+      res.json = () => json().finally(() => clearTimeout(timer));
+    }
   } catch (e) {
+    clearTimeout(timer);
     throw new ProviderError("transient", `network: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (!res.ok) {
@@ -66,19 +86,34 @@ export async function request(fetchImpl: FetchLike, url: string, init: RequestIn
   return res;
 }
 
-/** Reads a server-sent-events body and yields each `data:` payload. */
-export async function* sseData(res: Response): AsyncGenerator<string> {
+/** Reads a server-sent-events body and yields each `data:` payload. A stream that goes silent too long fails as transient. */
+export async function* sseData(res: Response, idle = { firstMs: STREAM_FIRST_DATA_MS, nextMs: STREAM_IDLE_MS }): AsyncGenerator<string> {
   if (!res.body) return;
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = "";
+  let first = true;
   try {
     while (true) {
       let chunk;
+      let t: ReturnType<typeof setTimeout> | undefined;
       try {
-        chunk = await reader.read();
+        const wait = first ? idle.firstMs : idle.nextMs;
+        chunk = await Promise.race([
+          reader.read(),
+          new Promise<never>((_, rej) => {
+            t = setTimeout(() => rej(new ProviderError("transient", `stream stalled: nothing for ${Math.round(wait / 1000)}s`)), wait);
+          }),
+        ]);
+        first = false;
       } catch (e) {
+        if (e instanceof ProviderError) {
+          await reader.cancel().catch(() => {});
+          throw e;
+        }
         throw new ProviderError("transient", `stream read failed: ${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        clearTimeout(t);
       }
       if (chunk.done) break;
       buf += dec.decode(chunk.value, { stream: true });

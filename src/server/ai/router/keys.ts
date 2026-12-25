@@ -42,6 +42,16 @@ export class KeyPool {
     return s;
   }
 
+  /** The state if this key was used before (does not create one). */
+  peek(provider: string, key: string, index: number): KeyState | undefined {
+    return this.states.get(keyId(provider, key, index));
+  }
+
+  /** True when the key's last request failed on the connection (timeout, stall, 5xx) within the window. */
+  struggling(s: KeyState | undefined, windowMs = 120_000) {
+    return !!s && s.consecutiveFailures > 0 && (s.lastError ?? "").startsWith("transient") && this.now() - (s.lastUsedAt ?? 0) < windowMs;
+  }
+
   status(s: KeyState): KeyStatus {
     if (s.authFailed) return "auth_failed";
     if (s.cooldownUntil > this.now()) return "cooling";

@@ -104,7 +104,7 @@ export async function POST(req: Request) {
     async start(controller) {
       controller.enqueue(encoder.encode(JSON.stringify({ conversationId }) + "\n"));
       try {
-        const result = await ai.stream({ system, messages: msgs, effort: body.mode === "quick" || body.mode === "conversation" ? "low" : "medium" }, (delta) => controller.enqueue(encoder.encode(delta)));
+        const result = await ai.stream({ system, messages: msgs, effort: body.mode === "quick" || body.mode === "conversation" || body.mode === "guided" ? "low" : "medium" }, (delta) => controller.enqueue(encoder.encode(delta)));
         await db.insert(messages).values({ userId: user.id, conversationId, role: "assistant", content: result.text });
         await recordUsage(user.id, body.kind, result.usage);
         // Feynman summary → record a method session with the coverage score.

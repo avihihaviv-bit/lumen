@@ -388,3 +388,31 @@ describe("speed", () => {
     expect(bodies).toHaveLength(2);
   });
 });
+
+describe("speed", () => {
+  it("a provider whose last request timed out goes after a working one (for 2 minutes)", async () => {
+    const gem = fake("gemini", ["transient", "transient", "transient", "ok", "ok"], calls);
+    const r = mk([cfg(gem), cfg(fake("groq", ["ok", "ok", "ok"], calls))]);
+    expect((await r.complete(opts)).text).toBe("groq:m1"); // gemini failed 3 times, groq answered
+    calls.length = 0;
+    expect((await r.complete(opts)).text).toBe("groq:m1"); // gemini skipped while it is struggling
+    expect(calls.map((c) => c.provider)).toEqual(["groq"]);
+    now += 16_000 + 121_000; // cool-down and the 2-minute window passed
+    calls.length = 0;
+    expect((await r.complete(opts)).text).toBe("gemini:m1");
+  });
+});
+
+describe("stalled streams", () => {
+  it("a stream that goes silent fails as transient (so the router can switch providers)", async () => {
+    const { sseData } = await import("@/server/ai/router/http");
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(enc.encode("data: one\n\n")) }); // then silence
+    const got: string[] = [];
+    const run = (async () => {
+      for await (const d of sseData(new Response(body), { firstMs: 50, nextMs: 50 })) got.push(d);
+    })();
+    await expect(run).rejects.toMatchObject({ kind: "transient" });
+    expect(got).toEqual(["one"]);
+  });
+});

@@ -27,6 +27,8 @@ export function slashItems(o: { pickImage: () => void; pickFile: () => void; ai:
     { id: "ai-continue", label: "AI: המשך לכתוב", emoji: "✨", keys: "ai בינה המשך continue", run: () => o.ai("continue") },
     { id: "ai-summary", label: "AI: סכם את הדף", emoji: "✨", keys: "ai בינה סיכום summary", run: () => o.ai("summary") },
     { id: "ai-quiz", label: "AI: שאלות תרגול", emoji: "✨", keys: "ai בינה שאלות מבחן quiz", run: () => o.ai("quiz") },
+    { id: "ai-tips", label: "AI: דף טיפים למבחן", emoji: "🎯", keys: "ai בינה טיפים מבחן tips", run: () => o.ai("tips") },
+    { id: "ai-mistakes", label: "AI: טעויות נפוצות", emoji: "⚠️", keys: "ai בינה טעויות נפוצות mistakes", run: () => o.ai("mistakes") },
   ];
 }
 

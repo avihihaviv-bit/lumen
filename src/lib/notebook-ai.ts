@@ -8,6 +8,8 @@ export const NB_AI_ACTIONS = {
   summary: { label: "סכם לנקודות", emoji: "📌", needs: "any", hint: "סיכום קצר בנקודות" },
   table: { label: "הפוך לטבלה", emoji: "📊", needs: "any", hint: "מארגן את המידע בטבלה" },
   quiz: { label: "שאלות תרגול", emoji: "📝", needs: "any", hint: "5 שאלות עם תשובות" },
+  tips: { label: "דף טיפים למבחן", emoji: "🎯", needs: "any", hint: "מה חשוב לזכור ואיך עונים נכון" },
+  mistakes: { label: "טעויות נפוצות", emoji: "⚠️", needs: "any", hint: "ככה לא, ככה כן — ולמה" },
   translate: { label: "תרגם עברית ↔ אנגלית", emoji: "🌍", needs: "any", hint: "" },
   ask: { label: "שאלה משלך", emoji: "💬", needs: "prompt", hint: "" },
 } as const;

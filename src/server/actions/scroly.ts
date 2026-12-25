@@ -1,4 +1,5 @@
 "use server";
+import { SHORT_VIDEOS, type ShortVideo } from "@/lib/videos";
 import { z } from "zod";
 import { and, asc, count, eq, gte, lte } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -91,7 +92,10 @@ const shuffle = <T,>(a: T[]) => {
  * `exclude` holds ids already shown in this session; when the pool is exhausted
  * the client simply gets fewer items and can restart.
  */
-export const getFeedBatch = authedAction(z.object({ exclude: z.array(z.string().max(80)).max(500).default([]) }), async ({ exclude }, userId): Promise<BreakActivity[]> => {
+/** A feed item: a break activity, or a short verified teaching video. */
+export type FeedItem = BreakActivity | ({ kind: "video" } & Omit<ShortVideo, "id"> & { id: string; youtubeId: string });
+
+export const getFeedBatch = authedAction(z.object({ exclude: z.array(z.string().max(80)).max(500).default([]) }), async ({ exclude }, userId): Promise<FeedItem[]> => {
   const seen = new Set(exclude);
   const cards = (
     await db
@@ -121,5 +125,11 @@ export const getFeedBatch = authedAction(z.object({ exclude: z.array(z.string().
     for (let k = 0; k < 2 && qs.length; k++) out.push(qs.shift()!);
     if (cs.length) out.push(cs.shift()!);
   }
-  return out;
+  // Two short videos per batch, spread through it.
+  const videos = shuffle(SHORT_VIDEOS.filter((v) => !seen.has(`video:${v.id}`)))
+    .slice(0, 2)
+    .map((v) => ({ ...v, kind: "video" as const, id: `video:${v.id}`, youtubeId: v.id }));
+  const feed: FeedItem[] = [...out];
+  videos.forEach((v, i) => feed.splice(Math.min(feed.length, 2 + i * 5), 0, v));
+  return feed;
 });

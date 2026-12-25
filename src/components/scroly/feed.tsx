@@ -1,18 +1,18 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Flame, RotateCcw, X } from "lucide-react";
+import { Check, ChevronDown, Flame, Play, RotateCcw, X } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { Input } from "@/components/ui/form";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/cn";
 import { reviewCard } from "@/server/actions/flashcards";
-import { checkBreakQuestion, completeBreak, getFeedBatch, type BreakActivity } from "@/server/actions/scroly";
+import { checkBreakQuestion, completeBreak, getFeedBatch, type BreakActivity, type FeedItem } from "@/server/actions/scroly";
 
 type Outcome = { correct: boolean | null; answer?: string; explanation?: string };
 
 export function LearningFeed() {
-  const [items, setItems] = useState<BreakActivity[]>([]);
+  const [items, setItems] = useState<FeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Record<string, Outcome>>({});
@@ -52,7 +52,7 @@ export function LearningFeed() {
     setXp((x) => x + gained + (r.ok ? r.data.xp : 0));
   };
 
-  const answered = Object.values(done);
+  const answered = Object.values(done).filter((o) => o.correct !== null);
   const correct = answered.filter((o) => o.correct).length;
 
   return (
@@ -82,7 +82,9 @@ export function LearningFeed() {
         {items.map((it, i) => (
           <section key={it.id} className="flex h-full snap-start snap-always overflow-y-auto px-5 pb-24 pt-20" aria-roledescription="שקופית" aria-label={`${i + 1} מתוך ${items.length}`}>
             <div className="m-auto w-full max-w-md">
-              {it.kind === "card" ? (
+              {it.kind === "video" ? (
+                <VideoSlide it={it} active={index === i} watched={!!done[it.id]} onWatched={() => record(it.id, "video", { correct: null })} onNext={next} />
+              ) : it.kind === "card" ? (
                 <CardSlide it={it} outcome={done[it.id]} onDone={async (ok) => {
                   const r = await reviewCard({ id: it.id, rating: ok ? 3 : 1 });
                   await record(it.id, "card", { correct: ok }, r.ok ? r.data.xp : 0);
@@ -105,6 +107,67 @@ export function LearningFeed() {
 }
 
 const panel = "rounded-3xl border border-white/10 bg-gradient-to-br from-[#1d1a4d] via-[#17163a] to-[#0f2a2c] p-6 shadow-2xl";
+
+const SUBJECT_LABEL = { physics: "פיזיקה", english: "אנגלית", math: "מתמטיקה" } as const;
+
+/** A short verified video. Nothing loads from YouTube until the student taps play; leaving the slide stops it. */
+function VideoSlide({ it, active, watched, onWatched, onNext }: { it: Extract<FeedItem, { kind: "video" }>; active: boolean; watched: boolean; onWatched: () => Promise<void>; onNext: () => void }) {
+  const [playing, setPlaying] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!active) setPlaying(false);
+  }, [active]);
+  return (
+    <div className={panel}>
+      <div className="flex items-center justify-between gap-2 text-xs text-white/70">
+        <span>🎬 סרטון קצר · {SUBJECT_LABEL[it.subject]} · {it.topic}</span>
+        {it.length && <span dir="ltr">{it.length}</span>}
+      </div>
+      <div className="mt-3 aspect-video w-full overflow-hidden rounded-2xl bg-black">
+        {playing ? (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${it.youtubeId}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+            title={it.title}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className="h-full w-full"
+          />
+        ) : (
+          <button onClick={() => setPlaying(true)} className="grid h-full w-full place-items-center bg-gradient-to-br from-white/5 to-white/15" aria-label={`ניגון: ${it.title}`}>
+            <span className="grid h-16 w-16 place-items-center rounded-full bg-white text-[#17163a] shadow-xl">
+              <Play className="h-7 w-7 translate-x-0.5 fill-current" />
+            </span>
+          </button>
+        )}
+      </div>
+      <p className="mt-3 text-lg font-bold leading-snug" dir="ltr">
+        {it.title}
+      </p>
+      <p className="text-xs text-white/60" dir="ltr">
+        {it.channel} · YouTube
+      </p>
+      <p className="mt-2 text-sm text-white/85">{it.about}</p>
+      {it.subject !== "math" && <p className="mt-1 text-xs text-white/60">הסרטון באנגלית — אפשר להפעיל כתוביות (CC) ביוטיוב.</p>}
+      <div className="mt-5">
+        {watched ? (
+          <button onClick={onNext} className="w-full rounded-2xl bg-white/15 py-3 font-medium">
+            נצפה ✓ · להמשך
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <button disabled={busy} onClick={async () => (setBusy(true), await onWatched(), setBusy(false))} className="rounded-2xl bg-emerald-400 py-3 font-semibold text-emerald-950 disabled:opacity-50">
+              צפיתי ✓
+            </button>
+            <button onClick={onNext} className="rounded-2xl bg-white/15 py-3 font-medium">
+              דלג
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function CardSlide({ it, outcome, onDone, onNext }: { it: Extract<BreakActivity, { kind: "card" }>; outcome?: Outcome; onDone: (ok: boolean) => Promise<void>; onNext: () => void }) {
   const [flipped, setFlipped] = useState(false);

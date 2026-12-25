@@ -48,9 +48,9 @@ const usageOf = (r: GResponse): Usage => ({ inputTokens: r.usageMetadata?.prompt
  * How long the model may think before answering. Thinking is what makes Gemini slow: everyday study
  * tasks get a small budget, only high-effort work (research, hard questions) thinks freely.
  */
-export function thinkingConfig(model: string, effort?: CompleteOptions["effort"]): Record<string, unknown> | null {
+export function thinkingConfig(model: string, effort?: CompleteOptions["effort"], streaming = false): Record<string, unknown> | null {
   const m = model.toLowerCase();
-  if (/gemini-2\.5-flash/.test(m)) return { thinkingBudget: effort === "high" ? -1 : effort === "low" ? 0 : 1024 };
+  if (/gemini-2\.5-flash/.test(m)) return { thinkingBudget: effort === "high" ? -1 : effort === "low" ? 0 : streaming ? 256 : 1024 };
   if (/gemini-2\.5-pro/.test(m)) return { thinkingBudget: effort === "high" ? -1 : 1024 };
   if (/gemini-[3-9]/.test(m)) return { thinkingLevel: effort === "high" ? "high" : "low" };
   return null;
@@ -101,7 +101,9 @@ export function geminiAdapter(cfg: { models: Record<Tier, string[]>; baseUrl?: s
       return { text, usage: usageOf(r) };
     },
     async stream(ctx, opts, onText) {
-      const res = await request(f, `${url(ctx.model, "streamGenerateContent")}?alt=sse`, { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(/gemini-2\.5-flash/i.test(ctx.model) ? body(opts, {}, { thinkingConfig: thinkingConfig(ctx.model, opts.effort) }) : body(opts)) }, timeout);
+      // Chat answers: a small thinking budget so the first words arrive fast (high effort still thinks freely).
+      const think = thinkingConfig(ctx.model, opts.effort, true);
+      const res = await request(f, `${url(ctx.model, "streamGenerateContent")}?alt=sse`, { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(think && /gemini-(2\.5-flash|[3-9])/i.test(ctx.model) ? body(opts, {}, { thinkingConfig: think }) : body(opts)) }, timeout, { stream: true });
       let text = "";
       let usage: Usage = { inputTokens: 0, outputTokens: 0 };
       for await (const data of sseData(res)) {

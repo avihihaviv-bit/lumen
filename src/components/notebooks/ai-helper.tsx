@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/react";
-import { Check, Copy, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Copy, RotateCcw, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { Thinking } from "@/components/ui/thinking";
 import { NB_AI_ACTIONS, NB_AI_MAX_INPUT, NB_AI_REPLACES, type NbAiAction } from "@/lib/notebook-ai";
 import { contentToText, markdownToHtml } from "@/lib/notebook-content";
 
@@ -139,9 +140,7 @@ function AIPanel({ editor, run, onClose, onRetry }: { editor: Editor; run: Run; 
       </header>
       <div className="min-h-24 flex-1 overflow-y-auto px-4 py-3" aria-live="polite" aria-busy={!done && run.status !== "error"}>
         {run.status === "loading" && (
-          <div className="flex items-center gap-2 text-sm text-fg-muted">
-            <Loader2 className="h-4 w-4 animate-spin" /> חושב…
-          </div>
+          <Thinking />
         )}
         {run.out && <div className="nb-doc nb-ai-out text-[15px]" dir="auto" dangerouslySetInnerHTML={{ __html: markdownToHtml(run.out) }} />}
         {run.status === "streaming" && <span className="inline-block h-4 w-1.5 animate-pulse rounded bg-primary align-middle" aria-hidden />}

@@ -152,6 +152,12 @@ export class AIRouter implements AIProvider {
     );
     if (!candidates.length) throw new AIError(all.some((p) => p.keys.length) ? "no_provider" : "not_configured");
 
+    // Providers whose keys failed on the last try go after the ones that are working
+    // (stable: otherwise the admin's order is kept), so one struggling provider doesn't slow every request.
+    // Only connection trouble (timeouts, stalls, 5xx) in the last 2 minutes counts; limits and bad keys have their own handling.
+    const struggling = (p: (typeof candidates)[number]) => p.keys.every((k, i) => this.pool.struggling(this.pool.peek(p.adapter.id, k, i)));
+    candidates.sort((a, b) => Number(struggling(a)) - Number(struggling(b)));
+
     const tier = classifyTier(op, opts);
     const started = this.now();
     let attempts = 0;

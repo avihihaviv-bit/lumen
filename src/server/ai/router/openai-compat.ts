@@ -85,6 +85,7 @@ export function openAICompatAdapter(cfg: {
         `${cfg.baseUrl}/chat/completions`,
         { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(body(ctx, opts, { stream: true, stream_options: { include_usage: true } })) },
         timeout,
+        { stream: true },
       );
       let text = "";
       let usage: Usage = { inputTokens: 0, outputTokens: 0 };

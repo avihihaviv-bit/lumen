@@ -1,0 +1,16 @@
+import { getCurrentUser } from "@/server/auth";
+import { loadLesson } from "@/server/lessons";
+import { lessonSheet, renderSheetPage } from "@/lib/lessons/sheet";
+
+/** The tips-and-mistakes sheet of a lesson, as a printable page. */
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) return new Response("Unauthorized", { status: 401 });
+  const lesson = await loadLesson(user.id, id.replace(/-test$/, ""));
+  if (!lesson) return new Response("Not found", { status: 404 });
+  const theme = new URL(req.url).searchParams.get("theme") === "dark" ? "dark" : "light";
+  return new Response(renderSheetPage(lessonSheet(lesson), theme), {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'self'" },
+  });
+}
