@@ -45,6 +45,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/flashcards", key: "flashcards", icon: Layers },
       { href: "/practice", key: "practice", icon: ClipboardCheck },
+      { href: "/study", key: "smartStudy", icon: GraduationCap },
       { href: "/methods", key: "methods", icon: FlaskConical },
       { href: "/love-learning", key: "loveLearning", icon: Heart },
       { href: "/notebooks", key: "notebooks", icon: NotebookPen },

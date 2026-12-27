@@ -291,3 +291,19 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .paper .nb-doc:focus-visible, .paper .ProseMirror:focus-visible { outline: none; }
 .nb-doc img.nb-img { display: block; max-width: 100%; height: auto; max-height: 70vh; margin: calc(var(--lh) / 2) auto; border-radius: 0.75rem; box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.35); }
 .nb-doc img.nb-img.ProseMirror-selectednode { outline: 3px solid var(--primary); outline-offset: 3px; }
+
+/* Smart Study: smooth entrance for feedback, hints and cards */
+@keyframes smart-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-in { animation: smart-in 0.25s ease-out both; }
+@keyframes smart-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.smart-pop { animation: smart-pop 0.3s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-in, .smart-pop { animation: none; }
+}

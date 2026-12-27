@@ -12,6 +12,7 @@ import {
   studySessions,
   topicMastery,
   trickProgress,
+  studyAttempts,
 } from "@/db/schema";
 import { computeStreak, type StatsSnapshot } from "@/lib/domain/gamification";
 import { addDaysISO, localDateISO } from "@/lib/dates";
@@ -40,7 +41,7 @@ export async function studyMinutesByDay(userId: string, tz: string, sinceISO: st
 /** Days with meaningful learning activity (used for streaks). */
 export async function activeDays(userId: string, tz: string): Promise<Set<string>> {
   const since = new Date(Date.now() - 400 * 864e5);
-  const [a, b, c, d] = await Promise.all([
+  const [a, b, c, d, e] = await Promise.all([
     db
       .select({ d: localDate(studySessions.startedAt, tz) })
       .from(studySessions)
@@ -62,8 +63,15 @@ export async function activeDays(userId: string, tz: string): Promise<Set<string
       .from(methodSessions)
       .where(and(eq(methodSessions.userId, userId), gte(methodSessions.createdAt, since)))
       .groupBy(sql`1`),
+    // Smart Study practice: at least 3 answers in a day.
+    db
+      .select({ d: localDate(studyAttempts.createdAt, tz) })
+      .from(studyAttempts)
+      .where(and(eq(studyAttempts.userId, userId), gte(studyAttempts.createdAt, since)))
+      .groupBy(sql`1`)
+      .having(sql`count(*) >= 3`),
   ]);
-  return new Set([...a, ...b, ...c, ...d].map((r) => r.d));
+  return new Set([...a, ...b, ...c, ...d, ...e].map((r) => r.d));
 }
 
 export async function getStreak(userId: string, tz: string) {

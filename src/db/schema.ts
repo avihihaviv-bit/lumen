@@ -731,6 +731,69 @@ export const scrollLogs = pgTable(
   (t) => [uniqueIndex("scroll_logs_user_date").on(t.userId, t.date)],
 );
 
+// ───────────────────────── Smart Study System ─────────────────────────
+/** One practice answer in a Smart Study trainer (real result only — never generated). */
+export const studyAttempts = pgTable(
+  "study_attempts",
+  {
+    id: id(),
+    userId: userRef(),
+    /** english | math | physics | science | arabic | hebrew */
+    subject: text("subject").notNull(),
+    /** method key, e.g. active_recall, feynman, interleaving */
+    method: text("method").notNull(),
+    /** topic label inside the subject, e.g. "שברים", "Present Perfect" */
+    topic: text("topic").notNull(),
+    itemKey: text("item_key").notNull(),
+    correct: boolean("correct").notNull(),
+    /** 0..1 */
+    score: real("score").notNull(),
+    hintsUsed: integer("hints_used").notNull().default(0),
+    /** what went wrong, for the mistakes history (the question, the answer given and the right one) */
+    mistake: jsonb("mistake").$type<{ q: string; given: string; right: string; why?: string; type?: string } | null>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("study_attempts_user_idx").on(t.userId, t.createdAt), index("study_attempts_subject_idx").on(t.userId, t.subject)],
+);
+
+/** Spaced-repetition schedule of each practised item (topic, word or exercise family). */
+export const studyReviews = pgTable(
+  "study_reviews",
+  {
+    userId: userRef(),
+    itemKey: text("item_key").notNull(),
+    subject: text("subject").notNull(),
+    method: text("method").notNull(),
+    topic: text("topic").notNull(),
+    label: text("label").notNull(),
+    state: text("state").notNull().default("new"),
+    intervalDays: real("interval_days").notNull().default(0),
+    ease: real("ease").notNull().default(2.5),
+    reps: integer("reps").notNull().default(0),
+    lapses: integer("lapses").notNull().default(0),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull().defaultNow(),
+    lastScore: real("last_score"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemKey] }), index("study_reviews_due_idx").on(t.userId, t.dueAt)],
+);
+
+/** A concept map the student built. */
+export const conceptMaps = pgTable(
+  "concept_maps",
+  {
+    id: id(),
+    userId: userRef(),
+    subject: text("subject").notNull(),
+    title: text("title").notNull(),
+    nodes: jsonb("nodes").$type<{ id: string; label: string; x: number; y: number }[]>().notNull().default([]),
+    edges: jsonb("edges").$type<{ from: string; to: string; label: string }[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("concept_maps_user_idx").on(t.userId)],
+);
+
 // ───────────────────────── AI provider router ─────────────────────────
 /**
  * One row per provider call (success or failure). Stores no prompt or response

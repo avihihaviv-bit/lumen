@@ -50,6 +50,13 @@
       "when": 1798098272371,
       "tag": "0006_notebook_files",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798386059642,
+      "tag": "0007_smart_study",
+      "breakpoints": true
     }
   ]
 }

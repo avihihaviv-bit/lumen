@@ -20,6 +20,7 @@ export const he = {
     notebooks: "מחברות",
     lashon: "לשון",
     physics: "פיזיקה",
+    smartStudy: "לימוד חכם",
     methods: "שיטות למידה",
     sat: "SAT Academy",
     tricks: "אקדמיית טריקים",

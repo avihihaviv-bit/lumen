@@ -1,3 +1,4 @@
+import { smartCoachText } from "@/server/services/smart";
 import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -89,7 +90,10 @@ export async function POST(req: Request) {
       ? `${plan.summary}\n` + plan.items.map((i) => `- ${i.done ? "[בוצע] " : ""}${i.title} (${i.minutes} דק׳) — ${i.reasons.join("; ")}`).join("\n")
       : plan.summary;
     const insightsText = insights.length ? insights.map((i) => `- ${i.title}: ${i.detail}`).join("\n") : "אין עדיין מספיק נתונים לתובנות.";
-    system = coachSystemPrompt(ctx, planText, insightsText);
+    const smart = await smartCoachText(user.id, user.prefs.timezone ?? "Asia/Jerusalem");
+    system =
+      coachSystemPrompt(ctx, planText, insightsText) +
+      `\n\nנתוני מערכת הלימוד החכמה (תרגולים אמיתיים של התלמיד):\n${smart}\n\nכמאמן לימודים: זהה במה התלמיד מתקשה, המלץ על שיטת הלמידה המתאימה לכל נושא (מתוך השיטות במערכת), והבחן בין הבנה לשינון. כשהתלמיד שואל על תרגיל — אל תיתן מיד את התשובה: תן לו לנסות, ותן רמזים הדרגתיים. אפשר להפנות לעמודים: /study/today (מה ללמוד היום), /study/progress (התקדמות), /study/<מקצוע>/<שיטה>.`;
   } else if (body.kind === "feynman") {
     system = feynmanSystemPrompt(topic?.name ?? "הנושא שהתלמיד בחר", ctx);
   } else system = tutorSystemPrompt(body.mode, ctx);
