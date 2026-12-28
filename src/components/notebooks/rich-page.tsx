@@ -186,7 +186,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
         return true;
       },
     },
-    onUpdate: ({ editor }) => change.current(editor.isEmpty ? "" : editor.getHTML()),
+    onUpdate: ({ editor }) => change.current(editor.isEmpty && editor.state.doc.childCount < 2 ? "" : editor.getHTML()),
   });
   editorRef.current = editor;
   const ai = useNotebookAI(editor, notebookId);
@@ -215,8 +215,57 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
         ) : (
           <div className={cn("min-h-[32rem]", className)} />
         )}
+        {editor && <PageLength editor={editor} />}
       </div>
     </>
+  );
+}
+
+const LINES_STEP = 10;
+
+/** Empty lines at the end of the page. */
+function blankTail(e: Editor) {
+  const { doc } = e.state;
+  let n = 0;
+  while (n < doc.childCount && doc.child(doc.childCount - 1 - n).type.name === "paragraph" && !doc.child(doc.childCount - 1 - n).childCount) n++;
+  return n;
+}
+
+/** Makes the page longer or shorter. The lines are real empty paragraphs, so they are saved and any of them can be tapped and written on. */
+function PageLength({ editor }: { editor: Editor }) {
+  const blank = useEditorState({ editor, selector: ({ editor: e }) => blankTail(e) });
+  /** Line height, the height the page has at least, and the height its content really takes. */
+  const measure = () => {
+    const css = getComputedStyle(editor.view.dom);
+    const box = editor.view.dom.getBoundingClientRect();
+    const used = (editor.view.dom.lastElementChild?.getBoundingClientRect().bottom ?? box.top) - box.top;
+    return { lh: parseFloat(css.lineHeight) || 32, min: parseFloat(css.minHeight) || 0, used, free: box.height - used };
+  };
+  const add = () => {
+    const { lh, free } = measure();
+    // A short page already shows blank paper under the text: fill that too, so the page itself grows.
+    const n = Math.max(0, Math.round(free / lh)) + LINES_STEP;
+    const { state, view } = editor;
+    view.dispatch(state.tr.insert(state.doc.content.size, Array.from({ length: n }, () => state.schema.nodes.paragraph.create())));
+  };
+  const remove = () => {
+    const { lh, min, used } = measure();
+    const { state, view } = editor;
+    const n = Math.min(used - LINES_STEP * lh <= min ? blank : LINES_STEP, blank, state.doc.childCount - 1);
+    // An empty paragraph takes two positions. Only blank lines are ever removed.
+    if (n > 0) view.dispatch(state.tr.delete(state.doc.content.size - n * 2, state.doc.content.size));
+  };
+  return (
+    <div className="flex h-[calc(var(--lh)*2)] items-center justify-center gap-2 font-sans print:hidden" dir="rtl">
+      <button type="button" onClick={add} className="hit inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-elevated px-4 text-sm font-semibold text-fg shadow-sm hover:bg-muted">
+        <Plus className="h-4 w-4" /> עוד {LINES_STEP} שורות
+      </button>
+      {blank >= LINES_STEP && (
+        <button type="button" onClick={remove} className="hit inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-elevated px-3 text-sm text-fg-muted hover:bg-muted">
+          <Minus className="h-4 w-4" /> פחות שורות
+        </button>
+      )}
+    </div>
   );
 }
 
