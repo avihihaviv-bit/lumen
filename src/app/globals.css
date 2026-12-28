@@ -287,6 +287,9 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .nb-ai-out table { font-size: 0.9em; }
 .nb-doc p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: inline-start; height: 0; pointer-events: none; color: color-mix(in srgb, var(--paper-ink) 38%, transparent); }
 .nb-doc .ProseMirror-selectednode { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* A drawing shows its own thin frame while it is edited. */
+.nb-doc .node-drawing.ProseMirror-selectednode { outline: none; }
+.nb-doc .nb-drawing textarea { line-height: inherit; }
 .nb-doc .ProseMirror-gapcursor { position: relative; }
 .paper .nb-doc:focus-visible, .paper .ProseMirror:focus-visible { outline: none; }
 .nb-doc img.nb-img { display: block; max-width: 100%; height: auto; max-height: 70vh; margin: calc(var(--lh) / 2) auto; border-radius: 0.75rem; box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.35); }

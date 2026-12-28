@@ -24,11 +24,22 @@ export const toEditorHtml = (content: string) => (isHtml(content) ? content : pl
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 
-/** Page content → readable text (for the AI tutor, search snippets and word counts). Drawings are left out. */
+/** The words written in a drawing's shapes and labels, still escaped (contentToText unescapes at the end). */
+function drawingWords(figure: string): string {
+  try {
+    const json = (figure.match(/data-drawing="([^"]*)"/)?.[1] ?? "[]").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e: string) => ENT[e]);
+    const words = (JSON.parse(json) as { s?: unknown }[]).map((x) => (typeof x?.s === "string" ? x.s.replace(/\s+/g, " ").trim() : "")).filter(Boolean);
+    return words.length ? `: ${escapeHtml(words.join(", "))}` : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Page content → readable text (for the AI tutor, search snippets and word counts). Of a drawing, only the words in it. */
 export function contentToText(content: string): string {
   if (!isHtml(content)) return content.trim();
   return content
-    .replace(/<figure[^>]*data-drawing[\s\S]*?<\/figure>/gi, "\n[ציור]\n")
+    .replace(/<figure[^>]*data-drawing[\s\S]*?<\/figure>/gi, (f) => `\n[ציור${drawingWords(f)}]\n`)
     .replace(/<img[^>]*>/gi, "\n[תמונה]\n")
     .replace(/<div[^>]*data-file[^>]*>([\s\S]*?)<\/div>/gi, "\n[קובץ: $1]\n")
     .replace(/<(td|th)([^>]*)>\s*<p[^>]*>/gi, "<$1$2>")

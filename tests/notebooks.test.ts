@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NOTEBOOK_COLORS, NOTEBOOK_COLOR_KEYS, NOTEBOOK_STICKERS, coverOf } from "@/lib/notebooks";
 import { SUBJECT_COLORS } from "@/lib/colors";
+import { fitFont, textArea } from "@/lib/shape-text";
 
 describe("notebooks", () => {
   it("unknown cover colors fall back to the default", () => {
@@ -15,7 +16,7 @@ describe("notebooks", () => {
   });
 });
 
-import { contentToText, isHtml, markdownToHtml, plainToHtml, toEditorHtml } from "@/lib/notebook-content";
+import { escapeHtml, contentToText, isHtml, markdownToHtml, plainToHtml, toEditorHtml } from "@/lib/notebook-content";
 describe("notebook content", () => {
   it("old plain-text pages open in the editor as paragraphs, escaped", () => {
     expect(isHtml("שלום\nעולם")).toBe(false);
@@ -38,6 +39,8 @@ describe("notebook content", () => {
     const html = '<h2>כותרת</h2><p>a &amp; b</p><ul><li><p>אחד</p></li></ul><table><tbody><tr><th><p>x</p></th><th><p>y</p></th></tr></tbody></table><figure data-drawing="[]"><svg></svg></figure>';
     expect(contentToText(html)).toBe("כותרת\na & b\n\n• אחד\nx | y\n\n[ציור]");
     expect(contentToText("טקסט רגיל ")).toBe("טקסט רגיל");
+    const words = escapeHtml(JSON.stringify([{ t: "rect", s: "a < b\nשלום" }, { t: "line" }, { t: "text", s: 'צה"ל' }]));
+    expect(contentToText(`<p>x</p><figure data-drawing="${words}" data-h="400"></figure>`)).toBe('x\n\n[ציור: a < b שלום, צה"ל]');
   });
 });
 
@@ -46,5 +49,24 @@ describe("notebook content with attachments", () => {
     const html = '<p>לפני</p><img src="/notebook-files/11111111-1111-1111-1111-111111111111" class="nb-img"><div data-file="" data-url="/notebook-files/x">דף עבודה.pdf</div>';
     expect(contentToText(html)).toBe("לפני\n\n[תמונה]\n\n[קובץ: דף עבודה.pdf]");
     expect(isHtml('<img src="/notebook-files/1">')).toBe(true);
+  });
+});
+
+describe("text inside shapes", () => {
+  it("shrinks the font as the text grows, and stays inside the shape", () => {
+    const b = { x: 100, y: 50, w: 200, h: 120 };
+    for (const t of ["rect", "ellipse", "tri"] as const) {
+      const a = textArea(t, b);
+      expect(a.x).toBeGreaterThanOrEqual(b.x);
+      expect(a.y).toBeGreaterThanOrEqual(b.y);
+      expect(a.x + a.w).toBeLessThanOrEqual(b.x + b.w);
+      expect(a.y + a.h).toBeLessThanOrEqual(b.y + b.h);
+    }
+    const a = textArea("rect", b);
+    expect(fitFont("כן", a)).toBe(30);
+    const long = fitFont("משפט ארוך יותר שצריך להיכנס לתוך הצורה כולו", a);
+    expect(long).toBeLessThan(30);
+    expect(long).toBeGreaterThanOrEqual(10);
+    expect(fitFont("מילה ".repeat(60), a)).toBe(10);
   });
 });
