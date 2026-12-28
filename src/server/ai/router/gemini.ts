@@ -1,5 +1,5 @@
 import type { AIMessage, CompleteOptions, ResearchSource, Usage } from "../types";
-import { request, sseData, type FetchLike } from "./http";
+import { classifyInBody, request, sseData, type FetchLike } from "./http";
 import { parseStructured, schemaInstruction } from "./structured";
 import { ProviderError, type CallContext, type ProviderAdapter, type ResearchOpts, type StructuredOpts, type Tier } from "./types";
 
@@ -107,13 +107,13 @@ export function geminiAdapter(cfg: { models: Record<Tier, string[]>; baseUrl?: s
       let text = "";
       let usage: Usage = { inputTokens: 0, outputTokens: 0 };
       for await (const data of sseData(res)) {
-        let j: GResponse & { error?: { message?: string } };
+        let j: GResponse & { error?: { message?: string; code?: number; status?: string } };
         try {
           j = JSON.parse(data);
         } catch {
           continue;
         }
-        if (j.error) throw new ProviderError("transient", `stream error: ${j.error.message ?? ""}`.slice(0, 240));
+        if (j.error) throw classifyInBody(j.error);
         const d = textOf(j);
         if (d) {
           text += d;

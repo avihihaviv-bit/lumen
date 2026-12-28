@@ -3,8 +3,9 @@ import { z } from "zod";
 import { AIRouter } from "@/server/ai/router/router";
 import { KeyPool } from "@/server/ai/router/keys";
 import { ProviderError, type FailureKind, type ProviderAdapter, type ProviderConfig, type RouterEvent } from "@/server/ai/router/types";
+import { buildProviders } from "@/server/ai/router/config";
 import { AIError } from "@/server/ai/errors";
-import { classifyHttp, parseRetryAfter } from "@/server/ai/router/http";
+import { classifyHttp, classifyInBody, parseRetryAfter } from "@/server/ai/router/http";
 import { backoffDelay } from "@/server/ai/router/backoff";
 import { classifyTier } from "@/server/ai/router/complexity";
 
@@ -414,5 +415,51 @@ describe("stalled streams", () => {
     })();
     await expect(run).rejects.toMatchObject({ kind: "transient" });
     expect(got).toEqual(["one"]);
+  });
+});
+
+describe("a key that ran out", () => {
+  it("is recognised in every provider's wording, not only 429", () => {
+    expect(classifyHttp(400, "Your credit balance is too low to access the API").kind).toBe("quota");
+    expect(classifyHttp(403, "Key limit exceeded (total limit)").kind).toBe("quota");
+    expect(classifyHttp(400, "Organization has reached its spend limit").kind).toBe("quota");
+    expect(classifyHttp(403, "Forbidden").kind).toBe("auth");
+    expect(classifyHttp(400, "max_tokens must be less than the limit").kind).toBe("bad_request");
+    expect(classifyInBody({ code: 402, message: "Insufficient credits" }).kind).toBe("quota");
+    expect(classifyInBody({ code: "rate_limit_exceeded", message: "Rate limit reached" }).kind).toBe("rate_limit");
+    expect(classifyInBody({ status: "RESOURCE_EXHAUSTED", message: "x" }).kind).toBe("rate_limit");
+    expect(classifyInBody({ code: 400, message: "upstream hiccup" }).kind).toBe("transient");
+  });
+
+  const reply = (status: number, body: unknown) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  const good = { choices: [{ message: { content: "ok" }, finish_reason: "stop" }] };
+  for (const [name, first] of [
+    ["400 credit balance", () => reply(400, { error: { message: "Your credit balance is too low" } })],
+    ["403 key limit", () => reply(403, { error: { message: "Key limit exceeded" } })],
+    ["error inside a 200", () => reply(200, { error: { code: 402, message: "Insufficient credits" } })],
+    ["429 daily", () => reply(429, { error: { message: "Limit reached on requests per day (RPD)" } })],
+  ] as const)
+    it(`${name}: moves to the next provider at once, and skips the empty key next time`, async () => {
+      const hosts: string[] = [];
+      const fetchImpl = (async (u: string) => {
+        const h = new URL(u).host;
+        hosts.push(h);
+        return h.includes("groq") ? first() : reply(200, good);
+      }) as unknown as typeof fetch;
+      const env = { GROQ_API_KEY: "g", OPENROUTER_API_KEY: "o", AI_PROVIDER_ORDER: "groq,openrouter" } as unknown as NodeJS.ProcessEnv;
+      const r = mk(buildProviders({ env, fetchImpl }));
+      expect((await r.complete(opts)).text).toBe("ok");
+      expect(hosts).toEqual(["api.groq.com", "openrouter.ai"]);
+      await r.complete(opts);
+      expect(hosts).toEqual(["api.groq.com", "openrouter.ai", "openrouter.ai"]);
+      expect(sleeps).toEqual([]);
+    });
+
+  it("running out in the middle of an answer: the next request goes straight to the other provider", async () => {
+    const r = mk([cfg(fake("a", [{ stream: ["Hel"], failAfter: "quota" }], calls)), cfg(fake("b", ["ok"], calls))]);
+    await expect(r.stream(opts, () => {})).rejects.toBeInstanceOf(AIError);
+    calls.length = 0;
+    expect((await r.stream(opts, () => {})).text).toBe("b");
+    expect(calls.map((c) => c.provider)).toEqual(["b"]);
   });
 });

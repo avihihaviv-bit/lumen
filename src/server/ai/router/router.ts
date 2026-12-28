@@ -206,7 +206,11 @@ export class AIRouter implements AIProvider {
               last = err;
               this.pool.failure(st, `${err.kind}: ${err.message}`);
               await this.emit({ op, provider: p.adapter.id, keyId: st.id, model, tier, ok: false, kind: err.kind, status: err.status, latencyMs: this.now() - t0, attempt: attempts, message: err.message.slice(0, 300) });
-              if (mustNotSwitch?.()) throw new AIError("failed", `stream interrupted after output started (${err.kind})`);
+              if (mustNotSwitch?.()) {
+                // This answer can't continue elsewhere, but the next request should already skip a key that ran out.
+                if (["quota", "rate_limit", "auth"].includes(err.kind)) await this.decide(err, st, retry);
+                throw new AIError("failed", `stream interrupted after output started (${err.kind})`);
+              }
               next = await this.decide(err, st, retry);
             }
             if (next === "retry") continue;

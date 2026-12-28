@@ -16,6 +16,11 @@ export function parseDuration(v: unknown): number | undefined {
   return m ? Math.round(Number(m[1]) * 1000) : undefined;
 }
 
+/** The key or account has used up what it may use, in any wording. Providers send this with different status codes, 400 and 403 included. */
+const USED_UP =
+  /credit balance|insufficient[ _](funds|credits?|quota|balance)|out of credits|(spend|spending|usage|billing|hard|monthly|key)[ _](hard[ _])?limit[^.]{0,30}(reached|exceeded|hit)|(reached|exceeded)[^.]{0,30}(spend|spending|usage|billing|monthly|key)[ _](hard[ _])?limit|quota[ _](exceeded|exhausted)|exceeded your current quota/;
+export const isUsedUp = (message: string) => USED_UP.test(message.toLowerCase());
+
 /**
  * Classifies an HTTP failure. Body text is used only for classification and
  * short log messages; it never contains user content (providers echo errors, not prompts).
@@ -25,6 +30,8 @@ export function classifyHttp(status: number, body: string, retryAfterMs?: number
   const msg = `${status} ${body.slice(0, 240)}`;
   const k = (kind: FailureKind) => new ProviderError(kind, msg, status, retryAfterMs);
 
+  // Used up, but not sent as 429: move on to the next key instead of treating it as a bad key or a bad request.
+  if (status >= 400 && status < 500 && status !== 429 && USED_UP.test(b)) return k("quota");
   // Google returns 400 for a bad key.
   if (status === 401 || status === 403 || b.includes("api_key_invalid") || b.includes("api key not valid") || b.includes("invalid api key") || b.includes("invalid_api_key"))
     return k(status === 403 && (b.includes("quota") || b.includes("billing")) ? "quota" : "auth");
@@ -40,6 +47,15 @@ export function classifyHttp(status: number, body: string, retryAfterMs?: number
   if ([408, 409, 425, 500, 502, 503, 504, 520, 522, 524, 529].includes(status) || b.includes("overloaded") || b.includes("unavailable")) return k("transient");
   if (status >= 500) return k("transient");
   return k("bad_request");
+}
+
+/** An error sent inside a successful (200) response or in the middle of a stream. Limits and bad keys keep their meaning; anything else is transient. */
+export function classifyInBody(e: { message?: string; code?: number | string; status?: string }): ProviderError {
+  const n = Number(e.code);
+  const text = `${e.message ?? ""} ${e.status ?? ""} ${typeof e.code === "string" ? e.code : ""}`.trim();
+  const limit = /rate[ _]limit|resource_exhausted|too many requests/i.test(text);
+  const err = classifyHttp(n >= 400 && n < 600 ? n : isUsedUp(text) ? 402 : limit ? 429 : 503, text);
+  return ["quota", "rate_limit", "auth", "model_unavailable"].includes(err.kind) ? err : new ProviderError("transient", `provider error: ${text}`.slice(0, 240), n || undefined);
 }
 
 export type FetchLike = typeof fetch;

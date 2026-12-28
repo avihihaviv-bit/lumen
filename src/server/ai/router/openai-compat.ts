@@ -1,5 +1,5 @@
 import type { AIMessage, CompleteOptions, Usage } from "../types";
-import { request, sseData, type FetchLike } from "./http";
+import { classifyInBody, request, sseData, type FetchLike } from "./http";
 import { parseStructured, schemaInstruction } from "./structured";
 import { ProviderError, type Capabilities, type CallContext, type ProviderAdapter, type StructuredOpts, type Tier } from "./types";
 
@@ -59,8 +59,8 @@ export function openAICompatAdapter(cfg: {
 
   async function complete(ctx: CallContext, opts: CompleteOptions, extra?: Record<string, unknown>, system?: string) {
     const res = await request(f, `${cfg.baseUrl}/chat/completions`, { method: "POST", headers: headers(ctx.apiKey), body: JSON.stringify(body(ctx, opts, extra, system)) }, timeout);
-    const j = (await res.json()) as { choices?: Choice[]; usage?: Parameters<typeof usageOf>[0]; error?: { message?: string; code?: number } };
-    if (j.error) throw new ProviderError("transient", `provider error: ${j.error.message ?? ""}`.slice(0, 240), j.error.code);
+    const j = (await res.json()) as { choices?: Choice[]; usage?: Parameters<typeof usageOf>[0]; error?: { message?: string; code?: number | string } };
+    if (j.error) throw classifyInBody(j.error);
     const c = j.choices?.[0];
     checkFinish(c);
     const text = c?.message?.content ?? "";
@@ -91,13 +91,13 @@ export function openAICompatAdapter(cfg: {
       let usage: Usage = { inputTokens: 0, outputTokens: 0 };
       for await (const data of sseData(res)) {
         if (data === "[DONE]") break;
-        let j: { choices?: Choice[]; usage?: Parameters<typeof usageOf>[0]; x_groq?: { usage?: Parameters<typeof usageOf>[0] }; error?: { message?: string } };
+        let j: { choices?: Choice[]; usage?: Parameters<typeof usageOf>[0]; x_groq?: { usage?: Parameters<typeof usageOf>[0] }; error?: { message?: string; code?: number | string } };
         try {
           j = JSON.parse(data);
         } catch {
           continue; // keep-alive comments etc.
         }
-        if (j.error) throw new ProviderError("transient", `stream error: ${j.error.message ?? ""}`.slice(0, 240));
+        if (j.error) throw classifyInBody(j.error);
         const c = j.choices?.[0];
         checkFinish(c);
         const d = c?.delta?.content;

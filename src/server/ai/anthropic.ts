@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { AIError } from "./errors";
 import type { AIMessage, CompleteOptions, ResearchSource, Usage } from "./types";
+import { isUsedUp } from "./router/http";
 import { ProviderError, type CallContext, type ProviderAdapter, type Tier } from "./router/types";
 
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
@@ -51,7 +52,7 @@ function mapError(e: unknown): never {
   if (e instanceof Anthropic.InternalServerError) throw new ProviderError("transient", e.message, e.status, retryAfterOf(e));
   if (e instanceof Anthropic.APIError) {
     if (e.status === 413) throw new ProviderError("too_large", e.message, 413);
-    if (e.status === 402) throw new ProviderError("quota", e.message, 402);
+    if (e.status === 402 || isUsedUp(e.message)) throw new ProviderError("quota", e.message, e.status);
     if (e.status === 529) throw new ProviderError("transient", e.message, 529, retryAfterOf(e));
     if (e.status && e.status >= 500) throw new ProviderError("transient", e.message, e.status);
     throw new ProviderError("bad_request", e.message, e.status);
