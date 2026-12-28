@@ -53,14 +53,15 @@ export function Progress({
   );
 }
 
-export function Ring({ value, size = 88, stroke = 9, children }: { value: number; size?: number; stroke?: number; children?: React.ReactNode }) {
+/** `track`: colour of the unfilled part. On a coloured banner pass a translucent white, or 0% looks full. */
+export function Ring({ value, size = 88, stroke = 9, track = "var(--bg-subtle)", children }: { value: number; size?: number; stroke?: number; track?: string; children?: React.ReactNode }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const pct = Math.max(0, Math.min(100, value));
   return (
     <div className="relative grid place-items-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--bg-subtle)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -69,6 +70,7 @@ export function Ring({ value, size = 88, stroke = 9, children }: { value: number
           stroke="currentColor"
           strokeWidth={stroke}
           strokeLinecap="round"
+          strokeOpacity={pct > 0 ? 1 : 0}
           strokeDasharray={c}
           strokeDashoffset={c - (pct / 100) * c}
           style={{ transition: "stroke-dashoffset 0.8s ease-out" }}

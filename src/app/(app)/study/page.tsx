@@ -70,7 +70,7 @@ export default async function StudyHub() {
                     <p className="text-sm text-white/85">{done}/3 שיטות הושלמו</p>
                   </div>
                   <div className="relative text-white">
-                    <Ring value={pct} size={64} stroke={7}>
+                    <Ring value={pct} size={64} stroke={7} track="rgba(255,255,255,0.28)">
                       <span className="text-sm font-bold">{pct}%</span>
                     </Ring>
                   </div>
