@@ -52,11 +52,13 @@ export function ProviderControls({ id, enabled, first, last, configured }: { id:
 }
 
 export function ResetKey({ keyId }: { keyId?: string }) {
+  const toast = useToast();
   const router = useRouter();
   return (
     <button
       onClick={async () => {
-        await resetKeyHealth({ keyId });
+        const r = await resetKeyHealth({ keyId });
+        if (!r.ok) return toast({ tone: "error", title: r.error });
         router.refresh();
       }}
       className="inline-flex items-center gap-1 text-xs text-primary hover:underline"

@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { createSubject, updateSubject } from "@/server/actions/curriculum";
 
 type Kind = "math" | "english" | "history" | "biology" | "physics" | "chemistry" | "language" | "literature" | "other";
+const COLOR_HE: Record<string, string> = { indigo: "כחול-סגול", violet: "סגול", pink: "ורוד", red: "אדום", orange: "כתום", amber: "צהוב-כתום", green: "ירוק", teal: "ירוק-כחול", cyan: "תכלת", blue: "כחול" };
 export type SubjectDraft = { id?: string; name: string; kind: Kind; color: string; difficulty: number };
 
 export function SubjectFormModal({ open, onClose, initial }: { open: boolean; onClose: () => void; initial?: SubjectDraft }) {
@@ -70,7 +71,8 @@ export function SubjectFormModal({ open, onClose, initial }: { open: boolean; on
                 onClick={() => setV({ ...v, color: c })}
                 className={cn("h-8 w-8 rounded-full ring-offset-2 ring-offset-[var(--bg-elevated)]", v.color === c && "ring-2 ring-[var(--fg)]")}
                 style={{ background: colorOf(c) }}
-                aria-label={c}
+                aria-label={COLOR_HE[c] ?? c}
+                type="button"
                 aria-pressed={v.color === c}
               />
             ))}

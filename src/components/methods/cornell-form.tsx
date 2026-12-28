@@ -17,14 +17,14 @@ export function CornellForm({ topicId, subjectId, topicName }: { topicId: string
     const r = await createMaterial({ type: "cornell", title, content: "", sourceUrl: null, subjectId, topicId, examId: null, folderId: null, cornell: c });
     setSaving(false);
     if (!r.ok) return toast({ tone: "error", title: Object.values(r.fieldErrors ?? {})[0] ?? r.error });
-    toast({ tone: "xp", title: "הסיכום נשמר בספרייה", body: `+15 XP` });
+    toast({ tone: "xp", title: "הסיכום נשמר בספרייה", body: r.data.xp ? `+${r.data.xp} XP` : undefined });
     router.push(`/library/${r.data.id}`);
   };
   return (
     <div className="card overflow-hidden">
       <div className="p-4 border-b border-border">
         <Field label="כותרת">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} dir="auto" />
+          <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} dir="auto" />
         </Field>
       </div>
       <div className="grid md:grid-cols-[1fr_2fr]">

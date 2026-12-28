@@ -9,7 +9,7 @@ import { LibraryClient } from "@/components/library/library-client";
 import { aiConfigured } from "@/server/ai";
 
 export const metadata = { title: "ספרייה" };
-const isId = (s?: string) => !!s && /^[0-9a-f-]{36}$/.test(s);
+const isId = (s?: string) => !!s && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
 
 export default async function LibraryPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser();

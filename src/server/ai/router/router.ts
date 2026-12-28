@@ -115,6 +115,7 @@ export class AIRouter implements AIProvider {
       opts,
       async (a, ctx) => {
         const forward = (d: string) => {
+          if (opts.signal?.aborted) throw new AIError("failed", "stopped by the user");
           if (d) emitted = true;
           onText(d);
         };
@@ -202,6 +203,8 @@ export class AIRouter implements AIProvider {
               await this.emit({ op, provider: p.adapter.id, keyId: st.id, model, tier, ok: true, latencyMs, attempt: attempts, usage: (r as { usage?: Usage }).usage });
               return r;
             } catch (e) {
+              // Stopping an answer says nothing about the key, so it isn't marked as failing.
+              if (opts.signal?.aborted) throw new AIError("failed", "stopped by the user");
               const err = toProviderError(e);
               last = err;
               this.pool.failure(st, `${err.kind}: ${err.message}`);

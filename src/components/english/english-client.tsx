@@ -1,4 +1,5 @@
 "use client";
+import { useToast } from "@/components/ui/toast";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, Sparkles, Trash2 } from "lucide-react";
@@ -90,6 +91,7 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
 }
 
 function DeleteButton({ id, onDone }: { id: string; onDone: () => void }) {
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -101,7 +103,8 @@ function DeleteButton({ id, onDone }: { id: string; onDone: () => void }) {
         setBusy(true);
         const r = await deleteLesson({ id });
         setBusy(false);
-        if (r.ok) onDone();
+        if (!r.ok) return toast({ tone: "error", title: r.error });
+        onDone();
       }}
     >
       <Trash2 className="h-4 w-4" /> מחיקה
@@ -135,8 +138,8 @@ function RequestLesson({ aiReady, onCreated, known, subject }: { aiReady: boolea
     const r = await requestLesson({ topic, level, files, subject });
     setBusy(false);
     if (!r.ok) {
-      setFieldError(r.fieldErrors?.topic?.[0]);
-      return setError(r.error);
+      setFieldError(r.fieldErrors?.topic);
+      return setError(r.fieldErrors?.topic ? null : r.error);
     }
     setTopic("");
     setFiles([]);

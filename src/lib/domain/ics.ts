@@ -26,12 +26,19 @@ function toDate(params: string, value: string, tz: string): string | null {
 export function parseIcs(text: string, tz = "Asia/Jerusalem"): IcsEvent[] {
   const out: IcsEvent[] = [];
   let cur: { summary?: string; date?: string | null; description?: string } | null = null;
+  // An alarm inside an event has its own DESCRIPTION, which isn't the event's.
+  let nested = 0;
   for (const line of unfold(text).split("\n")) {
-    if (line === "BEGIN:VEVENT") cur = {};
+    if (line === "BEGIN:VEVENT") {
+      cur = {};
+      nested = 0;
+    }
     else if (line === "END:VEVENT") {
       if (cur?.summary && cur.date) out.push({ summary: cur.summary, date: cur.date, description: cur.description ?? "" });
       cur = null;
-    } else if (cur) {
+    } else if (cur && line.startsWith("BEGIN:")) nested++;
+    else if (cur && line.startsWith("END:")) nested--;
+    else if (cur && !nested) {
       const i = line.indexOf(":");
       if (i < 0) continue;
       const [name, ...params] = line.slice(0, i).split(";");
@@ -46,5 +53,5 @@ export function parseIcs(text: string, tz = "Asia/Jerusalem"): IcsEvent[] {
 
 /** Words schools use for tests (Hebrew, English, Arabic). */
 export function isExamLike(s: string) {
-  return /מבחן|מבחנים|בוחן|בחינ|מבדק|בגרות|מתכונת|הערכה|quiz|test|exam|midterm|final|امتحان|اختبار/i.test(s);
+  return /מבחן|מבחנים|בוחן|בחינ|מבדק|בגרות|מתכונת|הערכה|\b(?:quiz|test|exam|midterm|final)(?:s|zes)?\b|امتحان|اختبار/i.test(s);
 }

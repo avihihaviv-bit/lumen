@@ -10,7 +10,7 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
   const id = user.id;
-  const [subjects, topics, mastery, slots, exams, tasks, sessions, materials, cards, reviews, quizzes, questions, attempts, answers, conversations, messages, methods, xp, achievements] = await Promise.all([
+  const [subjects, topics, mastery, slots, exams, tasks, sessions, materials, cards, reviews, quizzes, questions, attempts, answers, conversations, messages, methods, xp, achievements, projects, notebooks, notebookPages, folders, researchSources, trickProgress, scrollBreaks, scrollLogs, studyAttempts, studyReviews, conceptMaps, dailyPlans, notifications] = await Promise.all([
     db.select().from(s.subjects).where(eq(s.subjects.userId, id)),
     db.select().from(s.topics).where(eq(s.topics.userId, id)),
     db.select().from(s.topicMastery).where(eq(s.topicMastery.userId, id)),
@@ -30,9 +30,22 @@ export async function GET() {
     db.select().from(s.methodSessions).where(eq(s.methodSessions.userId, id)),
     db.select().from(s.xpTransactions).where(eq(s.xpTransactions.userId, id)),
     db.select().from(s.userAchievements).where(eq(s.userAchievements.userId, id)),
+    db.select().from(s.projects).where(eq(s.projects.userId, id)),
+    db.select().from(s.notebooks).where(eq(s.notebooks.userId, id)),
+    db.select().from(s.notebookPages).where(eq(s.notebookPages.userId, id)),
+    db.select().from(s.folders).where(eq(s.folders.userId, id)),
+    db.select().from(s.researchSources).where(eq(s.researchSources.userId, id)),
+    db.select().from(s.trickProgress).where(eq(s.trickProgress.userId, id)),
+    db.select().from(s.scrollBreaks).where(eq(s.scrollBreaks.userId, id)),
+    db.select().from(s.scrollLogs).where(eq(s.scrollLogs.userId, id)),
+    db.select().from(s.studyAttempts).where(eq(s.studyAttempts.userId, id)),
+    db.select().from(s.studyReviews).where(eq(s.studyReviews.userId, id)),
+    db.select().from(s.conceptMaps).where(eq(s.conceptMaps.userId, id)),
+    db.select().from(s.dailyPlans).where(eq(s.dailyPlans.userId, id)),
+    db.select().from(s.notifications).where(eq(s.notifications.userId, id)),
   ]);
   const body = JSON.stringify(
-    { exportedAt: new Date().toISOString(), user: { email: user.email, name: user.name }, preferences: user.prefs, subjects, topics, mastery, slots, exams, tasks, sessions, materials, cards, reviews, quizzes, questions, attempts, answers, conversations, messages, methods, xp, achievements },
+    { exportedAt: new Date().toISOString(), user: { email: user.email, name: user.name }, preferences: user.prefs, subjects, topics, mastery, slots, exams, tasks, sessions, materials, cards, reviews, quizzes, questions, attempts, answers, conversations, messages, methods, xp, achievements, projects, notebooks, notebookPages, folders, researchSources, trickProgress, scrollBreaks, scrollLogs, studyAttempts, studyReviews, conceptMaps, dailyPlans, notifications },
     null,
     2,
   );

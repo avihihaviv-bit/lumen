@@ -8,5 +8,6 @@ export default defineConfig({
       "server-only": path.resolve(__dirname, "tests/stubs/server-only.ts"),
     },
   },
-  test: { include: ["tests/**/*.test.ts"], environment: "node" },
+  oxc: { jsx: { runtime: "automatic" } },
+  test: { include: ["tests/**/*.test.{ts,tsx}"], environment: "node" },
 });

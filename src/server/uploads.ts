@@ -1,9 +1,10 @@
 import "server-only";
 import { z } from "zod";
 import type { AIContentPart } from "./ai/types";
+import { UPLOAD_MAX } from "@/lib/uploads";
 import { UserFacingError } from "./action";
 
-export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 
 export const uploadSchema = z.object({
@@ -19,7 +20,7 @@ export type UploadInput = z.infer<typeof uploadSchema>;
 export function uploadsToParts(files: UploadInput[]): AIContentPart[] {
   const parts: AIContentPart[] = [];
   for (const f of files) {
-    if (f.size > MAX_UPLOAD_BYTES) throw new UserFacingError(`הקובץ "${f.name}" גדול מדי (עד 8MB).`);
+    if (f.size > UPLOAD_MAX) throw new UserFacingError(`הקובץ "${f.name}" גדול מדי (עד 3MB).`);
     if ((IMAGE_TYPES as readonly string[]).includes(f.mediaType)) {
       parts.push({ type: "image", mediaType: f.mediaType as (typeof IMAGE_TYPES)[number], data: f.data });
     } else if (f.mediaType === "application/pdf") {

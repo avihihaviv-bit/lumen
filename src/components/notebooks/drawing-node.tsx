@@ -191,13 +191,49 @@ function DrawingView({ node, updateAttributes, deleteNode, editor, selected: nod
 
   const pt = (e: { clientX: number; clientY: number }) => {
     const r = svg.current!.getBoundingClientRect();
-    return { x: Math.round(((e.clientX - r.left) / r.width) * W), y: Math.round(((e.clientY - r.top) / r.height) * shownH) };
+    // Kept inside the drawing, also when the finger or the mouse leaves it.
+    const keep = (n: number, max: number) => Math.round(Math.min(max, Math.max(0, n)));
+    return { x: keep(((e.clientX - r.left) / r.width) * W, W), y: keep(((e.clientY - r.top) / r.height) * shownH, shownH) };
   };
   const save = (next: Shape[]) => updateAttributes({ shapes: next });
   const at = (x: number, y: number) => {
     for (let i = shapes.length - 1; i >= 0; i--) if (hit(shapes[i], x, y)) return i;
     return null;
   };
+  /** Selects a shape; the toolbar then shows its own color and fill. */
+  const choose = (k: number | null) => {
+    setSel(k);
+    if (k === null || !shapes[k]) return;
+    setColor(shapes[k].c);
+    if (isClosed(shapes[k])) setFill(!!shapes[k].f);
+  };
+  const removeShape = (k: number) => {
+    save(shapes.filter((_, i) => i !== k));
+    setSel(null);
+    setWriting(null);
+  };
+  const editLabel = (k: number) => {
+    const s = prompt("עריכת הטקסט", shapes[k].s ?? "");
+    if (s === null) return;
+    if (!s.trim()) removeShape(k);
+    else save(shapes.map((q, i) => (i === k ? { ...q, s: s.trim().slice(0, 80) } : q)));
+  };
+  // Delete removes the selected shape, not the whole drawing.
+  const onDelete = useRef<(e: KeyboardEvent) => void>(() => {});
+  onDelete.current = (e) => {
+    if (!active || sel === null || writing !== null || (e.key !== "Delete" && e.key !== "Backspace")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    removeShape(sel);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => onDelete.current(e);
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [open]);
+  /** The least height that still shows every shape. */
+  const minH = Math.max(160, Math.ceil(bottom));
   const write = (k: number) => {
     setSel(k);
     setWriting(k);
@@ -209,7 +245,7 @@ function DrawingView({ node, updateAttributes, deleteNode, editor, selected: nod
     const k = at(x, y);
     setOpen(true);
     setTool("select");
-    setSel(k);
+    choose(k);
   };
 
   const down = (e: React.PointerEvent) => {
@@ -220,7 +256,7 @@ function DrawingView({ node, updateAttributes, deleteNode, editor, selected: nod
     const k = at(x, y);
     tap.current = { x, y, k, again: k !== null && k === sel };
     if (tool === "select") {
-      setSel(k);
+      choose(k);
       if (k !== null) {
         (e.target as Element).setPointerCapture?.(e.pointerId);
         setMoving({ x, y, shapes });
@@ -239,7 +275,12 @@ function DrawingView({ node, updateAttributes, deleteNode, editor, selected: nod
   const moveP = (e: React.PointerEvent) => {
     if (moving && sel !== null) {
       const { x, y } = pt(e);
-      save(moving.shapes.map((s, i) => (i === sel ? move(s, x - moving.x, y - moving.y) : s)));
+      // A shape can't be dragged out of the drawing, where it could not be reached again.
+      const b = box(moving.shapes[sel]);
+      const keep = (d: number, from: number, size: number, max: number) => Math.min(Math.max(d, Math.min(0, -from)), Math.max(0, max - from - size));
+      const dx = keep(x - moving.x, b.x, b.w, W);
+      const dy = keep(y - moving.y, b.y, b.h, h);
+      save(moving.shapes.map((s, i) => (i === sel ? move(s, dx, dy) : s)));
       return;
     }
     if (!draft) return;
@@ -258,6 +299,10 @@ function DrawingView({ node, updateAttributes, deleteNode, editor, selected: nod
         write(d.k);
         return;
       }
+    }
+    if (d && d.again && d.k !== null && e.type === "pointerup" && tool === "select" && shapes[d.k]?.t === "text") {
+      const { x, y } = pt(e);
+      if (Math.hypot(x - d.x, y - d.y) < 8) return editLabel(d.k);
     }
     if (!draft) return;
     const b = box(draft);
@@ -308,18 +353,23 @@ function DrawingView({ node, updateAttributes, deleteNode, editor, selected: nod
               <PenLine className="h-4 w-4" /> כתיבה בצורה
             </button>
           )}
+          {sel !== null && shapes[sel]?.t === "text" && (
+            <button type="button" className="hit flex items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-xs font-medium text-primary" onClick={() => editLabel(sel)}>
+              <PenLine className="h-4 w-4" /> עריכת הטקסט
+            </button>
+          )}
           {sel !== null && (
-            <button type="button" className={iconBtn(false)} onClick={() => (save(shapes.filter((_, i) => i !== sel)), setSel(null), setWriting(null))} aria-label="מחיקת הצורה" title="מחיקת הצורה">
+            <button type="button" className={iconBtn(false)} onClick={() => removeShape(sel)} aria-label="מחיקת הצורה" title="מחיקת הצורה">
               <Trash2 className="h-4 w-4 text-danger" />
             </button>
           )}
           <button type="button" className={iconBtn(false)} onClick={() => (save(shapes.slice(0, -1)), setSel(null), setWriting(null))} disabled={!shapes.length} aria-label="ביטול הצורה האחרונה" title="ביטול הצורה האחרונה">
             <Undo2 className="h-4 w-4" />
           </button>
-          <button type="button" className="hit rounded-lg px-2 py-1 text-xs hover:bg-subtle" onClick={() => updateAttributes({ h: Math.min(900, h + 120) })}>
+          <button type="button" className="hit rounded-lg px-2 py-1 text-xs hover:bg-subtle disabled:opacity-40" onClick={() => updateAttributes({ h: Math.min(900, h + 120) })} disabled={h >= 900}>
             הגדלה
           </button>
-          <button type="button" className="hit rounded-lg px-2 py-1 text-xs hover:bg-subtle" onClick={() => updateAttributes({ h: Math.max(160, h - 120) })} disabled={h <= 160}>
+          <button type="button" className="hit rounded-lg px-2 py-1 text-xs hover:bg-subtle disabled:opacity-40" onClick={() => updateAttributes({ h: Math.min(h, Math.max(minH, h - 120)) })} disabled={h <= minH}>
             הקטנה
           </button>
           <button type="button" className="hit rounded-lg px-2 py-1 text-xs text-danger hover:bg-danger-soft" onClick={() => confirm("למחוק את כל הציור?") && deleteNode()}>

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { useToast } from "@/components/ui/toast";
 import { useRouter } from "next/navigation";
 import { saveLessonResult } from "@/server/actions/lessons";
 
@@ -10,6 +11,7 @@ import { saveLessonResult } from "@/server/actions/lessons";
  */
 export function useDeckMessages(onSaved: (pct: number) => void) {
   const router = useRouter();
+  const toast = useToast();
   const saved = useRef("");
   const cb = useRef(onSaved);
   cb.current = onSaved;
@@ -29,12 +31,16 @@ export function useDeckMessages(onSaved: (pct: number) => void) {
       if (saved.current === key) return;
       saved.current = key;
       const r = await saveLessonResult({ lessonId: d.id, ok: d.ok ?? 0, total: d.total });
-      if (r.ok) {
+      if (!r.ok) {
+        // Not saved: the same result may be sent again.
+        saved.current = "";
+        toast({ tone: "error", title: "התוצאה לא נשמרה", body: r.error });
+      } else {
         cb.current(r.data.pct);
         router.refresh();
       }
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [router]);
+  }, [router, toast]);
 }

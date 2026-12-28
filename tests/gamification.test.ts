@@ -30,7 +30,16 @@ describe("grading", () => {
   it("numeric tolerance and fractions", () => {
     expect(parseNumber("3/4")).toBe(0.75);
     expect(autoGrade({ type: "numeric", answer: "0.75" }, "3/4")).toBe(true);
-    expect(autoGrade({ type: "numeric", answer: "12" }, "1,2")).toBe(true);
+    expect(autoGrade({ type: "numeric", answer: "1200" }, "1,200")).toBe(true);
+    // A comma can be a decimal point, but never disappears: 1,2 isn't 12.
+    expect(parseNumber("1,2")).toBe(1.2);
+    expect(parseNumber("1 1/2")).toBe(1.5);
+    expect(parseNumber("x = -3")).toBe(-3);
+    expect(parseNumber("12 ס\"מ")).toBe(12);
+    expect(parseNumber("50%")).toBe(50);
+    expect(parseNumber("3 + 4")).toBeNull();
+    expect(autoGrade({ type: "numeric", answer: "250" }, "251")).toBe(false);
+    expect(autoGrade({ type: "numeric", answer: "3.14159" }, "3.14")).toBe(true);
     expect(autoGrade({ type: "numeric", answer: "12" }, "13")).toBe(false);
     expect(autoGrade({ type: "mcq", answer: "2" }, "2")).toBe(true);
     expect(autoGrade({ type: "open", answer: "x" }, "y")).toBeNull();

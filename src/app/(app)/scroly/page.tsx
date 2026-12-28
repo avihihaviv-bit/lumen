@@ -25,7 +25,7 @@ export default async function ScrolyPage() {
     db
       .select({ d: sql<string>`to_char((${scrollBreaks.createdAt} at time zone ${tz})::date, 'YYYY-MM-DD')`, n: count() })
       .from(scrollBreaks)
-      .where(and(eq(scrollBreaks.userId, user.id), eq(scrollBreaks.completed, true), gte(scrollBreaks.createdAt, new Date(since + "T00:00:00Z"))))
+      .where(and(eq(scrollBreaks.userId, user.id), eq(scrollBreaks.completed, true), gte(scrollBreaks.createdAt, new Date(addDaysISO(since, -1) + "T00:00:00Z"))))
       .groupBy(sql`1`),
   ]);
   const logMap = new Map(logs.map((l) => [l.date, l.minutes]));

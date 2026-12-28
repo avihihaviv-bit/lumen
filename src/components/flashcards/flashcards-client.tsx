@@ -51,7 +51,7 @@ export function FlashcardsClient({ cards, subjects, topics, aiReady, initialTopi
       (c) =>
         (!subjectId || c.subjectId === subjectId) &&
         (!topicId || c.topicId === topicId) &&
-        (!state || (state === "due" ? Date.parse(c.dueAt) <= now : c.state === state)) &&
+        (!state || (state === "due" ? Date.parse(c.dueAt) <= now : state === "learning" ? c.state === "learning" || c.state === "relearning" : c.state === state)) &&
         (!qq || c.front.toLowerCase().includes(qq) || c.back.toLowerCase().includes(qq)),
     );
   }, [cards, q, subjectId, topicId, state, now]);
@@ -64,7 +64,8 @@ export function FlashcardsClient({ cards, subjects, topics, aiReady, initialTopi
   };
 
   const reviewHref = `/flashcards/review${topicId ? `?topic=${topicId}` : subjectId ? `?subject=${subjectId}` : ""}`;
-  const dueInFilter = filtered.filter((c) => Date.parse(c.dueAt) <= now).length;
+  // What the review will really have: it follows the subject and topic, not the search.
+  const dueInFilter = cards.filter((c) => (topicId ? c.topicId === topicId : !subjectId || c.subjectId === subjectId) && Date.parse(c.dueAt) <= now).length;
 
   return (
     <div className="space-y-4">
@@ -107,9 +108,7 @@ export function FlashcardsClient({ cards, subjects, topics, aiReady, initialTopi
           <Button variant="outline" onClick={() => setEditing({ front: "", back: "", subjectId: subjectId || null, topicId: topicId || null, difficulty: 2 })}>
             <Plus className="h-4 w-4" /> ידנית
           </Button>
-          <LinkButton href={reviewHref} className={dueInFilter ? "" : "pointer-events-none opacity-50"}>
-            חזרה ({dueInFilter})
-          </LinkButton>
+          {dueInFilter ? <LinkButton href={reviewHref}>חזרה ({dueInFilter})</LinkButton> : <Button disabled>חזרה (0)</Button>}
         </div>
       </div>
 

@@ -21,7 +21,7 @@ const materialInput = z.object({
   type: typeEnum,
   title: z.string().trim().min(1, "נא להזין כותרת").max(200),
   content: z.string().max(200000).default(""),
-  sourceUrl: z.string().url("קישור לא תקין").max(2000).nullish().or(z.literal("").transform(() => null)),
+  sourceUrl: z.string().url("קישור לא תקין").max(2000).regex(/^https?:\/\//i, "הקישור צריך להתחיל ב-https://").nullish().or(z.literal("").transform(() => null)),
   subjectId: optionalUuid,
   topicId: optionalUuid,
   examId: optionalUuid,
@@ -55,14 +55,15 @@ export const createMaterial = authedAction(materialInput, async (input, userId) 
     .insert(materials)
     .values({ userId, type: input.type, title: input.title, content, sourceUrl: input.sourceUrl ?? null, ...r, data: input.cornell ? { cornell: input.cornell } : {}, origin: "user" })
     .returning();
+  let xp = 0;
   if (input.type === "cornell") {
     await db.insert(methodSessions).values({ userId, method: "cornell", topicId: r.topicId, input: "", result: { materialId: m.id } });
-    await grantXp(userId, "method_session", `cornell:${m.id}`, XP_RULES.methodSession);
+    xp = await grantXp(userId, "method_session", `cornell:${m.id}`, XP_RULES.methodSession);
     const u = await getCurrentUser();
     if (u) await evaluateAchievements(userId, u.prefs.timezone);
   }
   revalidatePath("/library");
-  return { id: m.id };
+  return { id: m.id, xp };
 });
 
 export const updateMaterial = authedAction(materialInput.extend({ id: uuid }), async ({ id, ...input }, userId) => {
@@ -103,6 +104,8 @@ export const deleteFolder = authedAction(z.object({ id: uuid }), async ({ id }, 
   revalidatePath("/library");
 });
 
+const plainName = (file: string) => file.replace(/\.[a-z0-9]{1,5}$/i, "").trim().slice(0, 200) || "מסמך";
+
 async function ownedMaterial(userId: string, id: string) {
   const [m] = await db.select().from(materials).where(and(eq(materials.id, id), eq(materials.userId, userId)));
   if (!m) throw new UserFacingError("החומר לא נמצא");
@@ -117,7 +120,8 @@ export const importDocument = authedAction(
     const textOnly = input.files.every((f) => f.mediaType.startsWith("text/") || /\.(md|txt|csv)$/i.test(f.name));
     if (textOnly) {
       const content = input.files.map((f) => (input.files.length > 1 ? `## ${f.name}\n\n${f.data}` : f.data)).join("\n\n");
-      const [m] = await db.insert(materials).values({ userId, type: "document", title: input.title || input.files[0].name, content: content.slice(0, 200000), ...r, origin: "user" }).returning();
+      if (content.length > 200000) throw new UserFacingError("הטקסט ארוך מדי: אפשר עד 200,000 תווים בחומר אחד. חלקו אותו לכמה קבצים.");
+      const [m] = await db.insert(materials).values({ userId, type: "document", title: input.title || plainName(input.files[0].name), content, ...r, origin: "user" }).returning();
       revalidatePath("/library");
       return { id: m.id };
     }
@@ -141,7 +145,7 @@ export const importDocument = authedAction(
       maxTokens: 16000,
     });
     await recordUsage(userId, "import", usage);
-    const title = input.title || text.match(/^#\s+(.+)$/m)?.[1]?.slice(0, 200) || input.files[0].name;
+    const title = input.title || text.match(/^#\s+(.+)$/m)?.[1]?.slice(0, 200) || plainName(input.files[0].name);
     const [m] = await db.insert(materials).values({ userId, type: "document", title, content: text, ...r, origin: "ai" }).returning();
     revalidatePath("/library");
     return { id: m.id };

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, countDistinct, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { and, count, countDistinct, eq, gte, isNotNull, lte, sql, lt } from "drizzle-orm";
 import { db } from "@/db";
 import {
   flashcardReviews,
@@ -162,11 +162,12 @@ export async function weeklyStats(userId: string, tz: string, weekStartISO: stri
   const byDay = await studyMinutesByDay(userId, tz, weekStartISO);
   let minutes = 0;
   for (const [d, m] of byDay) if (d < end) minutes += m;
-  const start = new Date(weekStartISO + "T00:00:00Z");
-  start.setUTCHours(start.getUTCHours() - 3);
+  // The week starts at midnight where the student lives, in summer and in winter.
+  const start = sql`(${weekStartISO}::timestamp at time zone ${tz})`;
+  const until = sql`(${end}::timestamp at time zone ${tz})`;
   const [[rev], [qz]] = await Promise.all([
-    db.select({ n: count() }).from(flashcardReviews).where(and(eq(flashcardReviews.userId, userId), gte(flashcardReviews.reviewedAt, start))),
-    db.select({ n: count() }).from(quizAttempts).where(and(eq(quizAttempts.userId, userId), gte(quizAttempts.submittedAt, start))),
+    db.select({ n: count() }).from(flashcardReviews).where(and(eq(flashcardReviews.userId, userId), gte(flashcardReviews.reviewedAt, start), lt(flashcardReviews.reviewedAt, until))),
+    db.select({ n: count() }).from(quizAttempts).where(and(eq(quizAttempts.userId, userId), gte(quizAttempts.submittedAt, start), lt(quizAttempts.submittedAt, until))),
   ]);
   const days = [...(await activeDays(userId, tz))].filter((d) => d >= weekStartISO && d < end).length;
   return { minutes, reviews: rev.n, quizzes: qz.n, activeDays: days };

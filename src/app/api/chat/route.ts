@@ -11,6 +11,7 @@ import { uploadSchema, uploadsToParts } from "@/server/uploads";
 import { getTodayPlan } from "@/server/services/plan";
 import { getInsights } from "@/server/services/analytics";
 import { assertTopic } from "@/server/ownership";
+import { firstIssues } from "@/lib/validation";
 import { UserFacingError } from "@/server/action";
 import { grantXp, evaluateAchievements } from "@/server/services/xp";
 import { XP_RULES } from "@/lib/domain/gamification";
@@ -23,7 +24,7 @@ const bodySchema = z.object({
   kind: z.enum(["tutor", "coach", "feynman"]).default("tutor"),
   mode: z.enum(Object.keys(TUTOR_MODES) as [TutorMode, ...TutorMode[]]).default("guided"),
   topicId: z.string().uuid().nullish(),
-  message: z.string().trim().min(1).max(20000),
+  message: z.string().trim().min(1, "ההודעה ריקה").max(20000, "ההודעה ארוכה מדי. אפשר עד 20,000 תווים."),
   files: z.array(uploadSchema).max(3).default([]),
 });
 
@@ -42,8 +43,8 @@ export async function POST(req: Request) {
   let body: z.infer<typeof bodySchema>;
   try {
     body = bodySchema.parse(await req.json());
-  } catch {
-    return errorResponse(400, "בקשה לא תקינה");
+  } catch (e) {
+    return errorResponse(400, e instanceof z.ZodError ? firstIssues(e).error : "בקשה לא תקינה");
   }
 
   let ai;
@@ -104,28 +105,42 @@ export async function POST(req: Request) {
 
   const encoder = new TextEncoder();
   const conversationId = convId;
+  // Stopped or left: the answer ends, and the part that was already written stays in the conversation.
+  const stopped = new AbortController();
+  let written = "";
   const stream = new ReadableStream({
+    cancel() {
+      stopped.abort();
+    },
     async start(controller) {
       controller.enqueue(encoder.encode(JSON.stringify({ conversationId }) + "\n"));
       try {
-        const result = await ai.stream({ system, messages: msgs, effort: body.mode === "quick" || body.mode === "conversation" || body.mode === "guided" ? "low" : "medium" }, (delta) => controller.enqueue(encoder.encode(delta)));
+        const result = await ai.stream({ system, messages: msgs, effort: body.mode === "quick" || body.mode === "conversation" || body.mode === "guided" ? "low" : "medium", signal: stopped.signal }, (delta) => {
+          written += delta;
+          controller.enqueue(encoder.encode(delta));
+        });
         await db.insert(messages).values({ userId: user.id, conversationId, role: "assistant", content: result.text });
         await recordUsage(user.id, body.kind, result.usage);
         // Feynman summary → record a method session with the coverage score.
-        if (body.kind === "feynman" && /סיכום/.test(body.message)) {
-          const m = result.text.match(/ציון[:\s]*([0-9]{1,3})/);
+        if (body.kind === "feynman" && body.message === "סיכום") {
+          const m = result.text.match(/ציון[^0-9\n]{0,20}([0-9]{1,3})/);
           const score = m ? Math.min(100, Number(m[1])) : null;
           await db.insert(methodSessions).values({ userId: user.id, method: "feynman", topicId: topic?.id ?? null, input: "", result: { conversationId, feedback: result.text }, score });
           await grantXp(user.id, "method_session", `feynman:${conversationId}`, XP_RULES.methodSession);
           await evaluateAchievements(user.id, user.prefs.timezone);
         }
       } catch (e) {
+        if (stopped.signal.aborted && written.trim()) {
+          await db.insert(messages).values({ userId: user.id, conversationId, role: "assistant", content: written }).catch(() => {});
+          return;
+        }
         // Drop the unanswered question so a retry doesn't duplicate it in the history.
         await db.delete(messages).where(eq(messages.id, userMsg.id)).catch(() => {});
+        if (stopped.signal.aborted) return;
         const msg = e instanceof AIError ? e.userMessage : "התשובה נקטעה. נסו שוב.";
         controller.enqueue(encoder.encode(`\n[[ERROR]]${msg}`));
       } finally {
-        controller.close();
+        if (!stopped.signal.aborted) controller.close();
       }
     },
   });

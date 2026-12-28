@@ -6,7 +6,7 @@ import { Card, CardHeader, StatTile } from "@/components/ui/card";
 import { Badge, EmptyState, PageHeader, Progress } from "@/components/ui/misc";
 import { BarSeries, LineSeries } from "@/components/analytics/charts";
 import { DataTable } from "@/components/analytics/data-table";
-import { formatMinutes, formatDateHe } from "@/lib/dates";
+import { formatMinutes, formatDateHe, relativeDaysHe } from "@/lib/dates";
 import { he } from "@/i18n/he";
 
 export const metadata = { title: "התקדמות" };
@@ -162,12 +162,13 @@ export default async function AnalyticsPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-semibold">{r.title}</div>
-                    <div className="text-xs text-fg-muted">בעוד {r.days} ימים · {r.topics} נושאים</div>
+                    <div className="text-xs text-fg-muted">{relativeDaysHe(r.days)} · {r.topics === 1 ? "נושא אחד" : `${r.topics} נושאים`}</div>
                   </div>
-                  <span className="text-2xl font-bold tabular-nums">{r.readiness}%</span>
+                  <span className="text-2xl font-bold tabular-nums">{r.topics ? `${r.readiness}%` : "—"}</span>
                 </div>
                 <Progress value={r.readiness} tone={r.readiness >= 75 ? "success" : r.readiness >= 50 ? "primary" : "warning"} className="mt-3" label={`מוכנות ל${r.title}`} />
-                {r.untested > 0 && <p className="mt-2 text-xs text-warning">{r.untested} נושאים עוד לא נבדקו</p>}
+                {!r.topics && <p className="mt-2 text-xs text-fg-muted">אין נושאים במבחן הזה, ולכן אין הערכה.</p>}
+                {r.untested > 0 && <p className="mt-2 text-xs text-warning">{r.untested === 1 ? "נושא אחד עוד לא נבדק" : `${r.untested} נושאים עוד לא נבדקו`}</p>}
                 {r.weakest.length > 0 && <p className="mt-1 text-xs text-fg-muted">לחיזוק: {r.weakest.join(", ")}</p>}
               </div>
             ))}

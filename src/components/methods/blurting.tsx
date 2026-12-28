@@ -15,7 +15,7 @@ type Result = Awaited<ReturnType<typeof submitBlurting>> extends infer R ? (R ex
 export function Blurting({ topicId, topicName, materials }: { topicId: string | null; topicName: string | null; materials: Mat[] }) {
   const toast = useToast();
   const [step, setStep] = useState<"study" | "write" | "result">("study");
-  const [source, setSource] = useState(materials[0]?.content ?? "");
+  const [source, setSource] = useState((materials[0]?.content ?? "").slice(0, 60000));
   const [recall, setRecall] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -30,7 +30,7 @@ export function Blurting({ topicId, topicName, materials }: { topicId: string | 
 
   const submit = async () => {
     setLoading(true);
-    const r = await submitBlurting({ topicId, source, recall, durationSec: Math.round((Date.now() - started.current) / 1000) });
+    const r = await submitBlurting({ topicId, source, recall, durationSec: Math.min(36000, Math.round((Date.now() - started.current) / 1000)) });
     setLoading(false);
     if (!r.ok) return toast({ tone: "error", title: r.error });
     setResult(r.data);
@@ -61,7 +61,7 @@ export function Blurting({ topicId, topicName, materials }: { topicId: string | 
             <Badge tone="accent">⏱ {Math.floor(studySec / 60)}:{String(studySec % 60).padStart(2, "0")}</Badge>
           </div>
           {materials.length > 0 && (
-            <Select onChange={(e) => setSource(materials.find((m) => m.id === e.target.value)?.content ?? "")} defaultValue={materials[0].id} aria-label="חומר מהספרייה">
+            <Select onChange={(e) => setSource((materials.find((m) => m.id === e.target.value)?.content ?? "").slice(0, 60000))} defaultValue={materials[0].id} aria-label="חומר מהספרייה">
               {materials.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.title}
@@ -69,7 +69,7 @@ export function Blurting({ topicId, topicName, materials }: { topicId: string | 
               ))}
             </Select>
           )}
-          <Textarea value={source} onChange={(e) => setSource(e.target.value)} placeholder="הדביקו כאן את החומר שתלמדו (סיכום, פסקה מהספר…). אפשר גם להשאיר ריק וללמוד מהמחברת." className="min-h-64" dir="auto" />
+          <Textarea value={source} maxLength={60000} aria-label="חומר הלימוד" onChange={(e) => setSource(e.target.value)} placeholder="הדביקו כאן את החומר שתלמדו (סיכום, פסקה מהספר…). אפשר גם להשאיר ריק וללמוד מהמחברת." className="min-h-64" dir="auto" />
           <p className="text-xs text-fg-muted">קראו והבינו את החומר. כשתרגישו מוכנים — החומר יוסתר ותכתבו כל מה שאתם זוכרים.</p>
           <Button
             onClick={() => {
@@ -86,7 +86,7 @@ export function Blurting({ topicId, topicName, materials }: { topicId: string | 
         <div className="card p-5 space-y-4">
           <h2 className="font-semibold">כתבו כל מה שאתם זוכרים — בלי להציץ</h2>
           <p className="text-xs text-fg-muted">רעיונות, מושגים, תאריכים, קשרים, דוגמאות. גם נקודות חלקיות זה בסדר.</p>
-          <Textarea value={recall} onChange={(e) => setRecall(e.target.value)} className="min-h-72" autoFocus dir="auto" aria-label="מה שזכרתי" />
+          <Textarea value={recall} maxLength={30000} onChange={(e) => setRecall(e.target.value)} className="min-h-72" autoFocus dir="auto" aria-label="מה שזכרתי" />
           <div className="flex gap-2">
             <Button onClick={submit} loading={loading} disabled={!recall.trim()}>
               <Sparkles className="h-4 w-4" /> השוואה למקור
@@ -103,7 +103,7 @@ export function Blurting({ topicId, topicName, materials }: { topicId: string | 
           <div className="card p-5">
             <div className="flex items-center justify-between mb-2">
               <h2 className="font-semibold">כיסוי</h2>
-              <span className="text-2xl font-bold">{result.score ?? "—"}%</span>
+              <span className="text-2xl font-bold">{result.score === null ? "—" : `${result.score}%`}</span>
             </div>
             <Progress value={result.score ?? 0} tone={(result.score ?? 0) >= 70 ? "success" : (result.score ?? 0) >= 40 ? "primary" : "warning"} label="כיסוי" />
             {result.aiFailed && <Alert tone="warning" title="השוואת ה-AI נכשלה — מוצגת השוואה לפי מונחי מפתח." className="mt-3" />}
@@ -166,6 +166,7 @@ export function Blurting({ topicId, topicName, materials }: { topicId: string | 
               setRecall("");
               setResult(null);
               started.current = Date.now();
+              setStudySec(0);
               setStep("study");
             }}
           >

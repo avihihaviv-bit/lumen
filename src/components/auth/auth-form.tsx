@@ -13,6 +13,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const t = dict.auth;
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "login" ? loginAction : registerAction, undefined);
   const [tz, setTz] = useState("");
+  // Kept here because React empties the form after every submit, also a failed one.
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   useEffect(() => setTz(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   const fe = state?.fieldErrors ?? {};
   return (
@@ -25,11 +28,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       {state?.error && <Alert tone="danger" title={state.error} />}
       {mode === "register" && (
         <Field label={t.name} htmlFor="name" error={fe.name}>
-          <Input id="name" name="name" autoComplete="nickname" required />
+          <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="nickname" required />
         </Field>
       )}
       <Field label={t.email} htmlFor="email" error={fe.email}>
-        <Input id="email" name="email" type="email" dir="ltr" autoComplete="email" required />
+        <Input id="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} type="email" dir="ltr" autoComplete="email" required />
       </Field>
       <Field label={t.password} htmlFor="password" error={fe.password} hint={mode === "register" ? t.passwordHint : undefined}>
         <Input id="password" name="password" type="password" dir="ltr" autoComplete={mode === "login" ? "current-password" : "new-password"} required />

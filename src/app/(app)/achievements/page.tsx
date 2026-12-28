@@ -119,7 +119,7 @@ export default async function AchievementsPage() {
                   </div>
                 </div>
                 {unlockedAt ? (
-                  <p className="mt-3 text-[11px] text-fg-subtle">נפתח ב-{unlockedAt.toLocaleDateString("he-IL")}</p>
+                  <p className="mt-3 text-[11px] text-fg-subtle">נפתח ב-{unlockedAt.toLocaleDateString("he-IL", { timeZone: user.prefs.timezone })}</p>
                 ) : (
                   <>
                     <Progress value={p} max={a.target} className="mt-3" label={a.title} />

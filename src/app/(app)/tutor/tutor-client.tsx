@@ -82,7 +82,7 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const scroller = useRef<HTMLDivElement>(null);
-  const { messages, setMessages, send, streaming, stop, error, setError } = useChatStream({ kind: "tutor", mode, topicId, conversationId: convId, onConversation: setConvId });
+  const { messages, setMessages, send, ask, back, streaming, stop, error, setError } = useChatStream({ kind: "tutor", mode, topicId, conversationId: convId, onConversation: setConvId });
 
   // "לא הבנתי" from a lesson deck: the slide text waits in sessionStorage and is sent once.
   const asked = useRef(false);
@@ -97,17 +97,18 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
     router.replace("/tutor");
     if (q) {
       setMode("guided");
-      void send(q);
+      void ask(q);
     }
-  }, [aiReady, sp, router, send]);
+  }, [aiReady, sp, router, ask]);
 
   const refreshHistory = async () => {
     const r = await listConversations({ kind: "tutor" });
     if (r.ok) setHistory(r.data);
   };
+  // The list also follows the order: the conversation being answered moves to the top.
   useEffect(() => {
-    void refreshHistory();
-  }, [convId]);
+    if (!streaming) void refreshHistory();
+  }, [convId, streaming]);
 
   // The history drawer on phones closes with Escape.
   useEffect(() => {
@@ -118,12 +119,14 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
   }, [showHistory]);
 
   const open = async (id: string) => {
+    stop();
+    setError(null);
     const r = await getConversation({ id });
     if (!r.ok) return toast({ tone: "error", title: r.error });
     setConvId(id);
     setMessages(r.data.messages);
-    setMode(r.data.conversation.mode);
-    setTopicId(r.data.conversation.topicId ?? "");
+    setMode(MODES.some((m) => m.v === r.data.conversation.mode) ? r.data.conversation.mode : "guided");
+    setTopicId(topics.some((t) => t.id === r.data.conversation.topicId) ? r.data.conversation.topicId! : "");
     setShowHistory(false);
   };
   const newChat = () => {
@@ -135,7 +138,8 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
   };
   const remove = async (id: string) => {
     setConfirmDel(null);
-    await deleteConversation({ id });
+    const r = await deleteConversation({ id });
+    if (!r.ok) return toast({ tone: "error", title: r.error });
     if (id === convId) newChat();
     void refreshHistory();
     toast({ tone: "info", title: "השיחה נמחקה" });
@@ -153,7 +157,7 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
     if (!lastUser) return;
     setMessages((m) => m.slice(0, m.lastIndexOf(lastUser)));
     setError(null);
-    void send(lastUser.content);
+    void ask(lastUser.content, lastUser.files);
   };
 
   const modeInfo = MODES.find((m) => m.v === mode)!;
@@ -175,6 +179,7 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
   return (
     <div className="grid h-[calc(100dvh-10rem)] grid-cols-1 gap-5 lg:h-[calc(100dvh-8.5rem)] lg:grid-cols-[1fr_270px]">
       <div className="flex min-h-0 min-w-0 flex-col">
+        <h1 className="sr-only">מורה פרטי AI</h1>
         {/* Top bar: topic, actions */}
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <label className="relative flex items-center">
@@ -213,9 +218,9 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
         {/* Mode chips (compact once the chat started) */}
         {messages.length > 0 && (
           <div className="mb-2 flex items-center gap-2">
-            <div className="flex min-w-0 gap-1 overflow-x-auto scrollbar-thin" role="tablist" aria-label="מצב הוראה">
+            <div className="flex min-w-0 gap-1 overflow-x-auto scrollbar-thin" role="group" aria-label="מצב הוראה">
               {MODES.map((m) => (
-                <button key={m.v} role="tab" aria-selected={mode === m.v} title={m.hint} onClick={() => setMode(m.v)} className={cn("flex items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors", mode === m.v ? "border-primary bg-primary-soft text-primary" : "border-transparent text-fg-muted hover:bg-subtle hover:text-fg")}>
+                <button key={m.v} type="button" aria-pressed={mode === m.v} title={m.hint} onClick={() => setMode(m.v)} className={cn("flex items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors", mode === m.v ? "border-primary bg-primary-soft text-primary" : "border-transparent text-fg-muted hover:bg-subtle hover:text-fg")}>
                   <span aria-hidden>{m.emoji}</span> {m.label}
                 </button>
               ))}
@@ -252,9 +257,9 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
                   </p>
 
                   <p className="mt-7 mb-2 text-start text-xs font-semibold text-fg-muted">איך ללמד אותך?</p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="מצב הוראה">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="מצב הוראה">
                     {MODES.map((m) => (
-                      <button key={m.v} role="tab" aria-selected={mode === m.v} onClick={() => setMode(m.v)} className={cn("rounded-2xl border p-3 text-start transition-all hover:-translate-y-0.5", mode === m.v ? "border-primary bg-primary-soft shadow-sm" : "border-border bg-elevated hover:border-primary/40", m.v === "conversation" && "col-span-2 sm:col-span-1")}>
+                      <button key={m.v} type="button" aria-pressed={mode === m.v} onClick={() => setMode(m.v)} className={cn("rounded-2xl border p-3 text-start transition-all hover:-translate-y-0.5", mode === m.v ? "border-primary bg-primary-soft shadow-sm" : "border-border bg-elevated hover:border-primary/40", m.v === "conversation" && "col-span-2 sm:col-span-1")}>
                         <span className="text-xl" aria-hidden>{m.emoji}</span>
                         <p className={cn("mt-1 text-sm font-semibold", mode === m.v && "text-primary")}>{m.label}</p>
                         <p className="line-clamp-2 text-[11px] leading-snug text-fg-muted">{m.hint}</p>
@@ -265,7 +270,7 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
                   <p className="mt-6 mb-2 text-start text-xs font-semibold text-fg-muted">אפשר להתחיל מכאן</p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {suggestions.map((s) => (
-                      <button key={s.text} onClick={() => send(s.text)} className="group flex items-center gap-3 rounded-2xl border border-border bg-elevated p-3 text-start text-sm transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-[var(--shadow-md)]">
+                      <button key={s.text} type="button" onClick={() => ask(s.text)} className="group flex items-center gap-3 rounded-2xl border border-border bg-elevated p-3 text-start text-sm transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-[var(--shadow-md)]">
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-subtle text-lg" aria-hidden>{s.emoji}</span>
                         <span className="flex-1" dir="auto">{s.text}</span>
                       </button>
@@ -287,13 +292,13 @@ export function TutorClient({ topics, aiReady }: { topics: Opt[]; aiReady: boole
           {messages.length > 0 && !streaming && mode !== "conversation" && (
             <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
               {QUICK.map((q) => (
-                <button key={q.label} onClick={() => send(q.text)} className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary hover:text-primary">
+                <button key={q.label} type="button" onClick={() => ask(q.text)} className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary hover:text-primary">
                   <q.icon className="h-3.5 w-3.5" /> {q.label}
                 </button>
               ))}
             </div>
           )}
-          {aiReady && <ChatComposer onSend={send} streaming={streaming} onStop={stop} initial={initialQ} speechLang={mode === "conversation" ? "en-US" : "he-IL"} placeholder={mode === "conversation" ? "Write in English…" : `${modeInfo.emoji} ${modeInfo.label}: שאלה, תרגיל, או "בדוק לי את המשפט…"`} />}
+          {aiReady && <ChatComposer back={back} onSend={send} streaming={streaming} onStop={stop} initial={initialQ} speechLang={mode === "conversation" ? "en-US" : "he-IL"} placeholder={mode === "conversation" ? "Write in English…" : `${modeInfo.emoji} ${modeInfo.label}: שאלה, תרגיל, או "בדוק לי את המשפט…"`} />}
           <p className="mt-1.5 text-center text-[11px] text-fg-subtle">
             <Sparkles className="inline h-3 w-3" /> AI עלול לטעות, אז כדאי לבדוק מידע חשוב. <span className="max-sm:hidden">· Enter לשליחה, Shift+Enter לשורה חדשה</span>
           </p>

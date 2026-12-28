@@ -1,4 +1,5 @@
 "use client";
+import { useToast } from "@/components/ui/toast";
 import { useOptimistic, useTransition } from "react";
 import Link from "next/link";
 import { Check, ChevronLeft, Info } from "lucide-react";
@@ -14,11 +15,13 @@ export function PlanList({ planId, items, showReasons = true, limit }: { planId:
   const { dict } = useI18n();
   const [optimistic, setOptimistic] = useOptimistic(items, (s, u: { id: string; done: boolean }) => s.map((i) => (i.id === u.id ? { ...i, done: u.done } : i)));
   const [, start] = useTransition();
+  const toast = useToast();
   const shown = limit ? optimistic.slice(0, limit) : optimistic;
   const toggle = (it: PlanItem) =>
     start(async () => {
       setOptimistic({ id: it.id, done: !it.done });
-      await togglePlanItem({ planId, itemId: it.id, done: !it.done });
+      const r = await togglePlanItem({ planId, itemId: it.id, done: !it.done });
+      if (!r.ok) toast({ tone: "error", title: r.error });
     });
 
   return (

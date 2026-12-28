@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { desc, and, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { attemptAnswers, exams, flashcardReviews, quizAttempts, quizQuestions, quizzes, studySessions, subjects } from "@/db/schema";
 import { addDaysISO, daysBetween, localDateISO } from "@/lib/dates";
@@ -110,7 +110,7 @@ export async function getAnalytics(user: CurrentUser) {
       .from(quizAttempts)
       .innerJoin(quizzes, eq(quizzes.id, quizAttempts.quizId))
       .where(and(eq(quizAttempts.userId, user.id), isNotNull(quizAttempts.submittedAt)))
-      .orderBy(quizAttempts.submittedAt)
+      .orderBy(desc(quizAttempts.submittedAt))
       .limit(200),
     db
       .select({ subjectId: studySessions.subjectId, m: sql<number>`sum(${studySessions.durationMinutes})::int` })
@@ -169,7 +169,7 @@ export async function getAnalytics(user: CurrentUser) {
     daily,
     weekly,
     bySubject,
-    scores: attempts.map((a) => ({ id: a.id, date: a.at!.toISOString().slice(0, 10), score: Math.round(a.score ?? 0), title: a.title, mode: a.mode })),
+    scores: [...attempts].reverse().map((a) => ({ id: a.id, date: localDateISO(a.at!, tz), score: Math.round(a.score ?? 0), title: a.title, mode: a.mode })),
     mastery,
     readiness,
     streak,

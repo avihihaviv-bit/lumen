@@ -1,4 +1,5 @@
 "use client";
+import { useToast } from "@/components/ui/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, Flame, Play, RotateCcw, X } from "lucide-react";
@@ -12,7 +13,7 @@ import { checkBreakQuestion, completeBreak, getFeedBatch, type BreakActivity, ty
 type Outcome = { correct: boolean | null; answer?: string; explanation?: string };
 
 export function LearningFeed() {
-  const [items, setItems] = useState<FeedItem[]>([]);
+  const [items, setItems] = useState<(FeedItem & { uid: string })[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Record<string, Outcome>>({});
@@ -20,21 +21,31 @@ export function LearningFeed() {
   const [index, setIndex] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const fetching = useRef(false);
+  const toast = useToast();
 
-  const load = useCallback(async (exclude: string[]) => {
+  // What was shown in this round. When everything was shown, a new round starts and the same items may come again.
+  const round = useRef({ n: 0, ids: [] as string[] });
+  const load = useCallback(async () => {
     if (fetching.current) return;
     fetching.current = true;
-    const r = await getFeedBatch({ exclude });
+    const r = await getFeedBatch({ exclude: round.current.ids });
     fetching.current = false;
     setLoading(false);
     if (!r.ok) return setError(r.error);
     // Pool exhausted: start a fresh round instead of showing an empty feed.
-    if (!r.data.length && exclude.length) return load([]);
-    setItems((cur) => [...cur, ...r.data.filter((n) => !cur.some((c) => c.id === n.id))]);
+    if (!r.data.length && round.current.ids.length) {
+      round.current = { n: round.current.n + 1, ids: [] };
+      return load();
+    }
+    setError(null);
+    const { n, ids } = round.current;
+    const fresh = r.data.filter((x) => !ids.includes(x.id)).map((x) => ({ ...x, uid: `${n}:${x.id}` }));
+    round.current.ids = [...ids, ...fresh.map((x) => x.id)];
+    setItems((cur) => [...cur, ...fresh]);
   }, []);
 
   useEffect(() => {
-    void load([]);
+    void load();
   }, [load]);
 
   const onScroll = () => {
@@ -42,7 +53,7 @@ export function LearningFeed() {
     if (!el) return;
     const i = Math.round(el.scrollTop / el.clientHeight);
     setIndex(i);
-    if (i >= items.length - 3) void load(items.map((x) => x.id));
+    if (i >= items.length - 3) void load();
   };
   const next = () => box.current?.scrollBy({ top: box.current.clientHeight, behavior: "smooth" });
 
@@ -76,28 +87,36 @@ export function LearningFeed() {
           <Spinner className="h-8 w-8" />
         </div>
       )}
-      {error && <p className="grid h-full place-items-center px-6 text-center">{error}</p>}
+      {error && !items.length && (
+        <div className="grid h-full place-content-center gap-4 px-6 text-center">
+          <p role="alert">{error}</p>
+          <button onClick={() => (setError(null), setLoading(true), void load())} className="rounded-2xl bg-white px-6 py-3 font-semibold text-[#17163a]">
+            לנסות שוב
+          </button>
+        </div>
+      )}
 
       <div ref={box} onScroll={onScroll} className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain scrollbar-thin" tabIndex={0} aria-label="פיד למידה">
         {items.map((it, i) => (
-          <section key={it.id} className="flex h-full snap-start snap-always overflow-y-auto px-5 pb-24 pt-20" aria-roledescription="שקופית" aria-label={`${i + 1} מתוך ${items.length}`}>
+          <section key={it.uid} className="flex h-full snap-start snap-always overflow-y-auto px-5 pb-24 pt-20" aria-roledescription="שקופית" aria-label={`${i + 1} מתוך ${items.length}`}>
             <div className="m-auto w-full max-w-md">
               {it.kind === "video" ? (
-                <VideoSlide it={it} active={index === i} watched={!!done[it.id]} onWatched={() => record(it.id, "video", { correct: null })} onNext={next} />
+                <VideoSlide it={it} active={index === i} watched={!!done[it.uid]} onWatched={() => record(it.uid, "video", { correct: null })} onNext={next} />
               ) : it.kind === "card" ? (
-                <CardSlide it={it} outcome={done[it.id]} onDone={async (ok) => {
+                <CardSlide it={it} outcome={done[it.uid]} onDone={async (ok) => {
                   const r = await reviewCard({ id: it.id, rating: ok ? 3 : 1 });
-                  await record(it.id, "card", { correct: ok }, r.ok ? r.data.xp : 0);
+                  if (!r.ok) return toast({ tone: "error", title: r.error });
+                  await record(it.uid, "card", { correct: ok }, r.data.xp);
                 }} onNext={next} />
               ) : (
-                <QuestionSlide it={it} outcome={done[it.id]} onDone={(o) => record(it.id, it.source, o)} onNext={next} />
+                <QuestionSlide it={it} outcome={done[it.uid]} onDone={(o) => record(it.uid, it.source, o)} onNext={next} />
               )}
             </div>
           </section>
         ))}
       </div>
 
-      {items.length > 0 && index < items.length - 1 && !done[items[index]?.id] && (
+      {items.length > 0 && index < items.length - 1 && !done[items[index]?.uid] && (
         <button onClick={next} className="absolute bottom-[max(16px,env(safe-area-inset-bottom,0px))] start-1/2 grid h-11 w-11 -translate-x-1/2 place-items-center rounded-full bg-white/10 backdrop-blur rtl:translate-x-1/2 animate-bounce motion-reduce:animate-none" aria-label="לשקופית הבאה">
           <ChevronDown className="h-5 w-5" />
         </button>
@@ -209,10 +228,13 @@ function CardSlide({ it, outcome, onDone, onNext }: { it: Extract<BreakActivity,
 function QuestionSlide({ it, outcome, onDone, onNext }: { it: Extract<BreakActivity, { kind: "question" }>; outcome?: Outcome; onDone: (o: Outcome) => Promise<void>; onNext: () => void }) {
   const [resp, setResp] = useState("");
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
   const check = async () => {
+    if (busy || !resp.trim()) return;
     setBusy(true);
     const r = await checkBreakQuestion({ source: it.source, id: it.id, response: resp });
-    if (r.ok) await onDone({ correct: r.data.correct, answer: r.data.answer, explanation: r.data.explanation });
+    if (!r.ok) toast({ tone: "error", title: r.error });
+    else await onDone({ correct: r.data.correct, answer: r.data.answer, explanation: r.data.explanation });
     setBusy(false);
   };
   return (
@@ -245,7 +267,7 @@ function QuestionSlide({ it, outcome, onDone, onNext }: { it: Extract<BreakActiv
             </button>
           </div>
         ) : (
-          <button disabled={!resp || busy} onClick={check} className="w-full rounded-2xl bg-white py-3 font-semibold text-[#17163a] disabled:opacity-40">
+          <button disabled={!resp.trim() || busy} onClick={check} className="w-full rounded-2xl bg-white py-3 font-semibold text-[#17163a] disabled:opacity-40">
             {busy ? "בודק…" : "בדיקה"}
           </button>
         )}

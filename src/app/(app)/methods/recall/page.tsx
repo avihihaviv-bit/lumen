@@ -35,7 +35,7 @@ export default async function RecallPage({ searchParams }: { searchParams: Promi
           <EmptyState icon={<Layers className="h-6 w-6" />} title="בחרו נושא" description="השליפה מתבססת על הכרטיסיות של הנושא." />
         </div>
       ) : cards.length ? (
-        <RecallSession cards={cards} topicId={t?.id ?? null} />
+        <RecallSession key={t?.id ?? "x"} cards={cards} topicId={t?.id ?? null} />
       ) : (
         <div className="card">
           <EmptyState

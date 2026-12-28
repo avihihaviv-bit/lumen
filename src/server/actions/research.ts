@@ -57,7 +57,7 @@ export const runResearch = authedAction(
 
     // ── Step 1: research with real web search (sources come only from tool results).
     const userLinks = input.links.length ? `\n\nקישורים שהתלמיד סיפק (קרא אותם עם web_fetch אם רלוונטי):\n${input.links.map((l) => `- ${l}`).join("\n")}` : "";
-    const userText = input.text.trim() ? `\n\nחומר שהתלמיד סיפק:\n"""${input.text.slice(0, 40000)}"""` : "";
+    const userText = input.text.trim() ? `\n\nחומר שהתלמיד סיפק:\n"""${input.text}"""` : "";
     const research = await ai.research({
       system: `אתה חוקר חינוכי שמכין חומר לימוד לתלמיד ישראלי. ${TEACHING_PRINCIPLES}
 תהליך העבודה:

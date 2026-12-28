@@ -12,6 +12,16 @@ export function DeckViewer({ id, title, hasTest, theme, extra }: { id: string; t
     <button
       type="button"
       role="tab"
+      tabIndex={view === v ? 0 : -1}
+      onKeyDown={(e) => {
+        const all = [...(e.currentTarget.parentElement?.children ?? [])] as HTMLElement[];
+        const step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const to = all[(all.indexOf(e.currentTarget) + step + all.length) % all.length];
+        to.focus();
+        to.click();
+      }}
       aria-selected={view === v}
       onClick={() => setView(v)}
       className={cn("rounded-lg px-4 py-1.5 text-sm font-semibold", view === v ? "bg-elevated shadow-sm text-fg" : "text-fg-muted hover:text-fg")}

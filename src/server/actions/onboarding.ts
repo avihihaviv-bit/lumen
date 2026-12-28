@@ -39,11 +39,15 @@ export const completeOnboarding = authedAction(schema, async (input, userId) => 
   await db.transaction(async (tx) => {
     if (input.name) await tx.update(users).set({ name: input.name }).where(eq(users.id, userId));
     const idMap = new Map<string, string>();
+    // Doing the setup again adds to what exists instead of making every subject twice.
+    const mine = await tx.select({ id: subjects.id, name: subjects.name }).from(subjects).where(eq(subjects.userId, userId));
     for (const s of input.subjects) {
-      const [row] = await tx.insert(subjects).values({ userId, name: s.name, kind: s.kind, color: s.color }).returning();
+      const row = mine.find((m) => m.name === s.name) ?? (await tx.insert(subjects).values({ userId, name: s.name, kind: s.kind, color: s.color }).returning())[0];
       idMap.set(s.tempId, row.id);
-      if (s.topics.length)
-        await tx.insert(topics).values(s.topics.map((name, i) => ({ userId, subjectId: row.id, name, position: i })));
+      const have = new Set((await tx.select({ name: topics.name }).from(topics).where(eq(topics.subjectId, row.id))).map((t) => t.name));
+      const fresh = s.topics.filter((name) => !have.has(name));
+      if (fresh.length)
+        await tx.insert(topics).values(fresh.map((name, i) => ({ userId, subjectId: row.id, name, position: have.size + i })));
     }
     for (const e of input.exams)
       await tx.insert(exams).values({ userId, title: e.title, date: e.date, subjectId: e.subjectTempId ? (idMap.get(e.subjectTempId) ?? null) : null });

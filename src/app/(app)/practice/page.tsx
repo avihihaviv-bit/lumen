@@ -42,7 +42,7 @@ export default async function PracticePage() {
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-soft text-primary">
               <m.icon className="h-5 w-5" />
             </span>
-            <h3 className="mt-3 font-semibold">{m.title}</h3>
+            <h2 className="mt-3 font-semibold">{m.title}</h2>
             <p className="mt-1 text-sm text-fg-muted">{m.body}</p>
           </Link>
         ))}
@@ -62,7 +62,7 @@ export default async function PracticePage() {
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium truncate">{q.title}</div>
                 <div className="text-xs text-fg-muted">
-                  {a.startedAt.toLocaleDateString("he-IL", { day: "numeric", month: "short" })} · {a.submittedAt ? `${a.correct} נכונות, ${a.incorrect} שגויות` : "בתהליך — לחצו להמשך"}
+                  {a.startedAt.toLocaleDateString("he-IL", { timeZone: user.prefs.timezone, day: "numeric", month: "short" })} · {a.submittedAt ? `${a.correct} נכונות, ${a.incorrect} שגויות` : "בתהליך — לחצו להמשך"}
                 </div>
               </div>
               <div className="flex gap-1.5">

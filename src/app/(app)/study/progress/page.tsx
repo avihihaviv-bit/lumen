@@ -127,7 +127,7 @@ export default async function ProgressPage() {
                 return (
                   <li key={r.itemKey} className="flex justify-between gap-2 rounded-lg px-2 py-1 odd:bg-subtle">
                     <span className="truncate" dir="auto">{r.label}</span>
-                    <span className={isDue ? "shrink-0 font-medium text-warning" : "shrink-0 text-fg-muted"}>{isDue ? "עכשיו" : r.dueAt.toLocaleDateString("he-IL", { timeZone: tz, day: "numeric", month: "numeric" })} · כל {r.intervalDays < 1 ? "<1" : Math.round(r.intervalDays)} ימים</span>
+                    <span className={isDue ? "shrink-0 font-medium text-warning" : "shrink-0 text-fg-muted"}>{isDue ? "עכשיו" : r.dueAt.toLocaleDateString("he-IL", { timeZone: tz, day: "numeric", month: "numeric" })} · {r.intervalDays < 1.5 ? "כל יום" : `כל ${Math.round(r.intervalDays)} ימים`}</span>
                   </li>
                 );
               })}

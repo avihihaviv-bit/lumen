@@ -50,7 +50,11 @@ export function MaterialEditor({ initial, subjects, topics, exams, folders, onCl
     const payload = { type: v.type, title: v.title, content: v.content, sourceUrl: v.sourceUrl || null, subjectId: v.subjectId, topicId: v.topicId, examId: v.examId, folderId: v.folderId, cornell: isCornell ? c : undefined };
     const r = v.id ? await updateMaterial({ ...payload, id: v.id }) : await createMaterial(payload);
     setSaving(false);
-    if (!r.ok) return setErrs(r.fieldErrors ?? { title: r.error });
+    if (!r.ok) {
+      const fe = r.fieldErrors ?? {};
+      return setErrs(fe.title || (isUrl && fe.sourceUrl) ? fe : { ...fe, title: r.error });
+    }
+    setErrs({});
     toast({ tone: "success", title: "נשמר בספרייה" });
     onClose();
     if (!v.id && r.data) router.push(`/library/${(r.data as { id: string }).id}`);
@@ -62,7 +66,7 @@ export function MaterialEditor({ initial, subjects, topics, exams, folders, onCl
       open
       size="lg"
       onClose={onClose}
-      title={v.id ? "עריכה" : `${TYPE_LABEL[v.type]} חדש/ה`}
+      title={v.id ? "עריכה" : `${TYPE_LABEL[v.type]} ${["note", "conversation"].includes(v.type) ? "חדשה" : "חדש"}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -126,7 +130,7 @@ function Classification({ v, setV, subjects, topics, exams, folders }: { v: Mate
         </Select>
       </Field>
       <Field label="נושא">
-        <Select value={v.topicId ?? ""} onChange={(e) => setV({ ...v, topicId: e.target.value || null })}>
+        <Select value={v.topicId ?? ""} onChange={(e) => setV({ ...v, topicId: e.target.value || null, subjectId: v.subjectId ?? topics.find((t) => t.id === e.target.value)?.subjectId ?? null })}>
           <option value="">—</option>
           {topics
             .filter((t) => !v.subjectId || t.subjectId === v.subjectId)
@@ -202,7 +206,7 @@ export function ImportModal({ subjects, topics, folders, aiReady, onClose }: { s
         </p>
         <FilePicker files={files} onChange={setFiles} />
         <Field label="כותרת (אופציונלי)">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
         </Field>
         <div className="grid grid-cols-3 gap-3">
           <Field label="מקצוע">
@@ -216,7 +220,7 @@ export function ImportModal({ subjects, topics, folders, aiReady, onClose }: { s
             </Select>
           </Field>
           <Field label="נושא">
-            <Select value={topicId} onChange={(e) => setTopicId(e.target.value)}>
+            <Select value={topicId} onChange={(e) => (setTopicId(e.target.value), setSubjectId((s) => s || (topics.find((t) => t.id === e.target.value)?.subjectId ?? "")))}>
               <option value="">—</option>
               {topics
                 .filter((t) => !subjectId || t.subjectId === subjectId)

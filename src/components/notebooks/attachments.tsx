@@ -2,6 +2,8 @@
 import { Node, NodeViewWrapper, ReactNodeViewRenderer, mergeAttributes, type Editor, type NodeViewProps } from "@tiptap/react";
 import { Image } from "@tiptap/extension-image";
 import { Archive, Download, File as FileIcon, FileText, Music, Presentation, Sheet } from "lucide-react";
+import { addBlocks } from "./editor-commands";
+import { shrinkImage } from "@/lib/uploads";
 import { NOTEBOOK_FILE_MAX, NOTEBOOK_FILE_TYPES, formatSize } from "@/lib/notebooks";
 
 const OURS = /^\/notebook-files\/[0-9a-f-]{36}$/i;
@@ -66,25 +68,6 @@ export const NotebookFile = Node.create({
   },
 });
 
-/** Shrinks a photo before upload (max 1600px, JPEG/WebP), so pages stay light. GIFs and small images are kept as they are. */
-async function shrinkImage(f: File): Promise<File> {
-  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 300_000) return f;
-  try {
-    const bmp = await createImageBitmap(f);
-    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * scale);
-    c.height = Math.round(bmp.height * scale);
-    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-    const type = f.type === "image/png" ? "image/webp" : "image/jpeg";
-    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, type, 0.85));
-    if (!blob || blob.size >= f.size) return f;
-    return new File([blob], f.name.replace(/\.\w+$/, type === "image/webp" ? ".webp" : ".jpg"), { type });
-  } catch {
-    return f;
-  }
-}
-
 export type Uploaded = { url: string; name: string; size: number; type: string };
 
 /** Uploads one file to the notebook; throws with a message the student can read. */
@@ -94,7 +77,8 @@ export async function uploadToNotebook(notebookId: string, raw: File): Promise<U
   if (f.size > NOTEBOOK_FILE_MAX) throw new Error(`"${raw.name}" גדול מדי (${formatSize(f.size)}). אפשר עד ${formatSize(NOTEBOOK_FILE_MAX)}.`);
   const body = new FormData();
   body.append("file", f);
-  const r = await fetch(`/api/notebooks/${notebookId}/files`, { method: "POST", body });
+  const r = await fetch(`/api/notebooks/${notebookId}/files`, { method: "POST", body }).catch(() => null);
+  if (!r) throw new Error("אין חיבור לשרת. הקובץ לא עלה.");
   const j = (await r.json().catch(() => ({}))) as Partial<Uploaded> & { error?: string };
   if (!r.ok || !j.url) throw new Error(j.error ?? "ההעלאה נכשלה. נסו שוב.");
   return j as Uploaded;
@@ -103,6 +87,7 @@ export async function uploadToNotebook(notebookId: string, raw: File): Promise<U
 /** Puts an uploaded file on the page where the cursor is (or at a given position): images inline, other files as a card. */
 export function insertUploaded(editor: Editor, u: Uploaded, pos?: number) {
   const node = u.type.startsWith("image/") ? { type: "image", attrs: { src: u.url, alt: u.name } } : { type: "notebookFile", attrs: u };
-  const chain = editor.chain().focus();
-  (pos !== undefined ? chain.insertContentAt(pos, [node, { type: "paragraph" }]) : chain.insertContent([node, { type: "paragraph" }])).run();
+  // Dropped in the middle of a line: it goes after that line, not into it.
+  if (pos !== undefined) editor.commands.setTextSelection(Math.min(pos, editor.state.doc.content.size));
+  addBlocks(editor, [node]);
 }

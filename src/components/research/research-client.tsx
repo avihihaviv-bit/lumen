@@ -37,22 +37,39 @@ export function ResearchClient({ subjects, topics, aiReady, recent }: { subjects
     return () => clearInterval(i);
   }, [loading]);
 
-  const addLink = () => {
+  /** The list with the typed link added, or null when it isn't a link. */
+  const withLink = () => {
+    const raw = link.trim();
+    if (!raw) return links;
     try {
-      const u = new URL(link.trim());
-      if (!/^https?:$/.test(u.protocol)) throw new Error();
-      setLinks((l) => [...new Set([...l, u.toString()])].slice(0, 8));
-      setLink("");
+      const u = new URL(/^[a-z]+:/i.test(raw) ? raw : `https://${raw}`);
+      if (!/^https?:$/.test(u.protocol) || !u.hostname.includes(".")) throw new Error();
+      return [...new Set([...links, u.toString()])];
     } catch {
-      setError("קישור לא תקין");
+      setError("הקישור שכתבתם לא תקין");
+      return null;
     }
+  };
+  const addLink = () => {
+    const next = withLink();
+    if (!next) return;
+    if (next.length > 8) return setError("אפשר לצרף עד 8 קישורים");
+    setError(null);
+    setLinks(next);
+    setLink("");
   };
 
   const go = async () => {
+    // A link that was typed but not added with the plus still counts.
+    const all = withLink();
+    if (!all) return;
+    if (all.length > 8) return setError("אפשר לצרף עד 8 קישורים");
+    setLinks(all);
+    setLink("");
     setLoading(true);
     setError(null);
     setResult(null);
-    const r = await runResearch({ request, links, text, files, subjectId: subjectId || null, topicId: topicId || null, makeCards, makeQuiz });
+    const r = await runResearch({ request, links: all, text, files, subjectId: subjectId || null, topicId: topicId || null, makeCards, makeQuiz });
     setLoading(false);
     if (!r.ok) return setError(r.error);
     setResult(r.data);
@@ -133,7 +150,7 @@ export function ResearchClient({ subjects, topics, aiReady, recent }: { subjects
                 </Select>
               </Field>
               <Field label="נושא">
-                <Select value={topicId} onChange={(e) => setTopicId(e.target.value)}>
+                <Select value={topicId} onChange={(e) => (setTopicId(e.target.value), setSubjectId((s) => s || (topics.find((t) => t.id === e.target.value)?.subjectId ?? "")))}>
                   <option value="">—</option>
                   {topics
                     .filter((t) => !subjectId || t.subjectId === subjectId)
@@ -160,13 +177,13 @@ export function ResearchClient({ subjects, topics, aiReady, recent }: { subjects
                     <span className="truncate flex-1" dir="ltr">
                       {l}
                     </span>
-                    <button onClick={() => setLinks(links.filter((x) => x !== l))} aria-label="הסרה">
+                    <button type="button" className="hit" onClick={() => setLinks(links.filter((x) => x !== l))} aria-label={`הסרת הקישור ${l}`}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
                 <p className="text-xs text-fg-muted">קישורים לאתרים נקראים ישירות. בסרטוני YouTube נשמור את הקישור ונשלב אותו כמקור — תמליל הסרטון לא תמיד זמין לקריאה.</p>
-                <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="הדבקת טקסט / סיכום / הערות" className="min-h-24" dir="auto" />
+                <Textarea value={text} onChange={(e) => setText(e.target.value)} aria-label="טקסט משלכם" placeholder="הדבקת טקסט / סיכום / הערות" className="min-h-24" dir="auto" />
                 <FilePicker files={files} onChange={setFiles} />
               </div>
             </details>
@@ -187,7 +204,7 @@ export function ResearchClient({ subjects, topics, aiReady, recent }: { subjects
           <p>• AI עלול לטעות בסיכום — המקורות זמינים לבדיקה.</p>
         </div>
       </div>
-      <aside className="card p-4 h-fit">
+      <aside aria-label="מחקרים אחרונים" className="card p-4 h-fit">
         <h2 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
           <Sparkles className="h-4 w-4 text-primary" /> מחקרים אחרונים
         </h2>

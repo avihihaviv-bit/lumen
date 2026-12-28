@@ -10,7 +10,10 @@ export async function GET(req: NextRequest) {
   const next = req.nextUrl.searchParams.get("next");
   const target = next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/api/") && next !== "/login" && next !== "/register" && next !== "/" ? next : "/dashboard";
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  if (!checkRateLimit(`${ip}:guest`, 30)) return new NextResponse("Too many requests", { status: 429 });
+  if (!checkRateLimit(`${ip}:guest`, 30)) return new NextResponse(
+      `<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>רגע אחד</title><body style="font-family:sans-serif;padding:2rem"><h1>יותר מדי כניסות מהרשת הזו</h1><p>חכו כמה דקות ונסו שוב.</p><p><a href="">ניסיון נוסף</a></p></body></html>`,
+      { status: 429, headers: { "content-type": "text/html; charset=utf-8", "retry-after": "300" } },
+    );
   try {
     await createGuestSession();
   } catch (e) {

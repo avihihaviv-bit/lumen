@@ -33,6 +33,8 @@ export function CoverForm({
   const toast = useToast();
   const [v, setV] = useState<CoverValues>(initial ?? { title: "", subtitle: "", color: "indigo", emoji: "", paper: "lines", subjectId: null });
   const [error, setError] = useState("");
+  /** The sticker that was filled in with the subject. */
+  const [autoEmoji, setAutoEmoji] = useState("");
   const [pending, start] = useTransition();
   const set = (p: Partial<CoverValues>) => setV((x) => ({ ...x, ...p }));
 
@@ -43,15 +45,18 @@ export function CoverForm({
   ];
   const pickSubject = (s: SubjectOption) => {
     const color = (s.color in NOTEBOOK_COLORS ? s.color : v.color) as NotebookColor;
-    const emoji = v.emoji || schoolSubject(s.name)?.emoji || "";
-    set({ title: s.name, subjectId: s.id || null, color, emoji: (NOTEBOOK_STICKERS as readonly string[]).includes(emoji) ? emoji : v.emoji });
+    // A sticker the student chose stays; one that came with another subject is replaced.
+    const own = schoolSubject(s.name)?.emoji ?? "";
+    const auto = (NOTEBOOK_STICKERS as readonly string[]).includes(own) ? own : "";
+    set({ title: s.name, subjectId: s.id || null, color, emoji: v.emoji && v.emoji !== autoEmoji ? v.emoji : auto });
+    setAutoEmoji(auto);
     setError("");
   };
 
   const submit = () =>
     start(async () => {
       if (!v.title.trim()) return setError("בחרו מקצוע או כתבו שם למחברת");
-      const r = editId ? await updateNotebook({ id: editId, ...v }) : await createNotebook(v);
+      const r = await (editId ? updateNotebook({ id: editId, ...v }) : createNotebook(v)).catch(() => ({ ok: false as const, error: "אין חיבור. נסו שוב.", fieldErrors: undefined }));
       if (!r.ok) return setError(r.fieldErrors?.title ?? r.error);
       toast({ tone: "success", title: editId ? "הכריכה עודכנה" : "המחברת מוכנה ✏️" });
       onSaved(editId ?? (r.data as { id: string }).id, v);
@@ -74,7 +79,14 @@ export function CoverForm({
         </>
       }
     >
-      <div className="grid gap-6 sm:grid-cols-[1fr_11rem]">
+      <div
+        className="grid gap-6 sm:grid-cols-[1fr_11rem]"
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || pending) return;
+          e.preventDefault();
+          submit();
+        }}
+      >
         <div className="space-y-5">
           <section>
             <h3 className="mb-2 text-sm font-semibold">מה המקצוע?</h3>

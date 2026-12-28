@@ -1,14 +1,16 @@
 "use client";
 import { Thinking } from "@/components/ui/thinking";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Bot, Check, Copy, Mic, Paperclip, RotateCcw, Square, User, Volume2, VolumeX } from "lucide-react";
+import { ArrowUp, Bot, Check, Copy, Mic, Paperclip, RotateCcw, Square, User, Volume2, VolumeX, X } from "lucide-react";
 import { canSpeak, recognitionCtor, speakMixed, stopSpeaking, type Rec } from "@/lib/speech";
 import { Markdown } from "@/components/markdown";
 import { FilePicker, type PickedFile } from "@/components/ui/file-picker";
 import { Alert } from "@/components/ui/misc";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 
-export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; attachments?: string[]; error?: boolean };
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; attachments?: string[]; error?: boolean; files?: PickedFile[] };
+let serial = 0;
 
 export function useChatStream({ kind, mode, topicId, conversationId, onConversation }: { kind: "tutor" | "coach" | "feynman"; mode?: string; topicId?: string | null; conversationId: string | null; onConversation?: (id: string) => void }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -24,8 +26,12 @@ export function useChatStream({ kind, mode, topicId, conversationId, onConversat
     async (text: string, files: PickedFile[] = []) => {
       if (!text.trim() || streaming) return false;
       setError(null);
-      const userMsg: ChatMessage = { id: `u${Date.now()}`, role: "user", content: text, attachments: files.map((f) => f.name) };
-      const asstId = `a${Date.now()}`;
+      const n = ++serial;
+      const userMsg: ChatMessage = { id: `u${n}`, role: "user", content: text, attachments: files.map((f) => f.name), files };
+      const asstId = `a${n}`;
+      // Nothing was answered: both bubbles go, and the text goes back to the box.
+      const undo = () => setMessages((m) => m.filter((x) => x.id !== asstId && x.id !== userMsg.id));
+      let acc = "";
       setMessages((m) => [...m, userMsg, { id: asstId, role: "assistant", content: "" }]);
       setStreaming(true);
       const ctrl = new AbortController();
@@ -38,16 +44,15 @@ export function useChatStream({ kind, mode, topicId, conversationId, onConversat
           signal: ctrl.signal,
         });
         if (!res.ok || !res.body) {
-          const j = await res.json().catch(() => ({ error: "הבקשה נכשלה" }));
-          setMessages((m) => m.filter((x) => x.id !== asstId));
-          setError(j.error ?? "הבקשה נכשלה");
+          const j = (await res.json().catch(() => ({}))) as { error?: string };
+          undo();
+          setError(j.error ?? (res.status === 413 ? "הקבצים גדולים מדי לשליחה אחת." : "השרת לא ענה. נסו שוב."));
           return false;
         }
         const reader = res.body.getReader();
         const dec = new TextDecoder();
         let buf = "";
         let headerParsed = false;
-        let acc = "";
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -73,8 +78,7 @@ export function useChatStream({ kind, mode, topicId, conversationId, onConversat
           if (errIdx >= 0) {
             setError(acc.slice(errIdx + 9).trim());
             if (!visible.trim()) {
-              // Nothing was answered: remove both bubbles so the user can retry the same text.
-              setMessages((m) => m.filter((x) => x.id !== asstId && x.id !== userMsg.id));
+              undo();
               return false;
             }
             setMessages((m) => m.map((x) => (x.id === asstId ? { ...x, error: true } : x)));
@@ -82,18 +86,40 @@ export function useChatStream({ kind, mode, topicId, conversationId, onConversat
         }
         return true;
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setError("החיבור נקטע. נסו שוב.");
-        return false;
+        const stopped = ctrl.signal.aborted;
+        if (!stopped) setError("החיבור נקטע. נסו שוב.");
+        if (!acc.trim()) {
+          undo();
+          return false;
+        }
+        // The part that arrived stays on the screen.
+        if (!stopped) setMessages((m) => m.map((x) => (x.id === asstId ? { ...x, error: true } : x)));
+        return true;
       } finally {
-        setStreaming(false);
-        abortRef.current = null;
+        if (abortRef.current === ctrl) {
+          setStreaming(false);
+          abortRef.current = null;
+        }
       }
     },
     [kind, mode, topicId, streaming, onConversation],
   );
 
-  const stop = () => abortRef.current?.abort();
-  return { messages, setMessages, send, streaming, stop, error, setError };
+  const stop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+  };
+  // Leaving the page ends the answer too.
+  useEffect(() => () => abortRef.current?.abort(), []);
+  /** For buttons that send a ready text: if it fails, the text waits in the composer. */
+  const [back, setBack] = useState<{ text: string; files: PickedFile[] } | null>(null);
+  const ask = async (text: string, files: PickedFile[] = []) => {
+    const ok = await send(text, files);
+    if (!ok) setBack({ text, files });
+    return ok;
+  };
+  return { messages, setMessages, send, ask, back, streaming, stop, error, setError };
 }
 
 /** The element that scrolls the chat: the nearest scrollable parent, or the page. */
@@ -125,7 +151,7 @@ export function ChatMessages({ messages, streaming, empty, assistantName = "Lume
   }, [messages]);
   if (!messages.length) return <>{empty}</>;
   return (
-    <div className="space-y-5 pb-2" aria-live="polite">
+    <div className="space-y-5 pb-2" aria-live="polite" aria-busy={streaming}>
       {messages.map((m, i) => {
         const last = i === messages.length - 1;
         return (
@@ -157,8 +183,8 @@ export function ChatMessages({ messages, streaming, empty, assistantName = "Lume
                 )}
                 {m.attachments && m.attachments.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1">
-                    {m.attachments.map((a) => (
-                      <span key={a} className="flex items-center gap-1 rounded-md bg-black/10 px-1.5 py-0.5 text-[11px]">
+                    {m.attachments.map((a, k) => (
+                      <span key={k} className="flex items-center gap-1 rounded-md bg-black/10 px-1.5 py-0.5 text-[11px]">
                         <Paperclip className="h-3 w-3" />
                         {a}
                       </span>
@@ -180,15 +206,22 @@ function MessageActions({ text }: { text: string }) {
   const [speaking, setSpeaking] = useState(false);
   const [copied, setCopied] = useState(false);
   const [speech, setSpeech] = useState(false);
+  const toast = useToast();
+  const speakingRef = useRef(false);
+  useEffect(() => void (speakingRef.current = speaking), [speaking]);
   useEffect(() => {
     setSpeech(canSpeak());
-    return () => stopSpeaking();
+    return () => {
+      // Only the answer being read is stopped when it leaves the screen.
+      if (speakingRef.current) stopSpeaking();
+    };
   }, []);
   const btn = "inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-fg-muted hover:bg-subtle hover:text-fg";
   return (
     <div className="mt-2 -mb-1 flex gap-1 border-t border-border/60 pt-1.5">
       {speech && (
         <button
+          type="button"
           className={btn}
           onClick={() => {
             if (speaking) {
@@ -196,8 +229,8 @@ function MessageActions({ text }: { text: string }) {
               setSpeaking(false);
               return;
             }
-            setSpeaking(true);
             speakMixed(text, () => setSpeaking(false));
+            setSpeaking(true);
           }}
           aria-pressed={speaking}
         >
@@ -205,13 +238,16 @@ function MessageActions({ text }: { text: string }) {
         </button>
       )}
       <button
+        type="button"
         className={btn}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(text);
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
-          } catch {}
+          } catch {
+            toast({ tone: "error", title: "הדפדפן חסם את ההעתקה. סמנו את הטקסט והעתיקו ידנית." });
+          }
         }}
       >
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copied ? "הועתק" : "העתקה"}
@@ -220,11 +256,20 @@ function MessageActions({ text }: { text: string }) {
   );
 }
 
+const MIC_ERRORS: Record<string, string> = {
+  "not-allowed": "אין הרשאה למיקרופון. אפשרו אותו בהגדרות הדפדפן לאתר הזה.",
+  "service-not-allowed": "הדפדפן לא מרשה כאן זיהוי דיבור.",
+  "audio-capture": "לא נמצא מיקרופון.",
+  network: "זיהוי הדיבור צריך חיבור לאינטרנט.",
+  "no-speech": "לא שמעתי כלום. נסו שוב.",
+};
+
 /** Dictation button: speech → text in the composer (browser speech recognition, where supported). */
 function MicButton({ lang, onText }: { lang: string; onText: (t: string) => void }) {
   const [on, setOn] = useState(false);
   const [ok, setOk] = useState(false);
   const rec = useRef<Rec | null>(null);
+  const toast = useToast();
   useEffect(() => {
     setOk(!!recognitionCtor());
     return () => rec.current?.stop();
@@ -247,10 +292,18 @@ function MicButton({ lang, onText }: { lang: string; onText: (t: string) => void
       if (t.trim()) onText(t.trim());
     };
     r.onend = () => setOn(false);
-    r.onerror = () => setOn(false);
+    r.onerror = (e) => {
+      setOn(false);
+      const why = MIC_ERRORS[e.error];
+      if (why) toast({ tone: "error", title: why });
+    };
     rec.current = r;
-    setOn(true);
-    r.start();
+    try {
+      r.start();
+      setOn(true);
+    } catch {
+      setOn(false);
+    }
   };
   return (
     <button
@@ -266,7 +319,7 @@ function MicButton({ lang, onText }: { lang: string; onText: (t: string) => void
   );
 }
 
-export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFiles = true, initial = "", speechLang = "he-IL" }: { onSend: (text: string, files: PickedFile[]) => Promise<boolean>; streaming: boolean; onStop: () => void; placeholder?: string; allowFiles?: boolean; initial?: string; speechLang?: string }) {
+export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFiles = true, initial = "", speechLang = "he-IL", back }: { back?: { text: string; files: PickedFile[] } | null; onSend: (text: string, files: PickedFile[]) => Promise<boolean>; streaming: boolean; onStop: () => void; placeholder?: string; allowFiles?: boolean; initial?: string; speechLang?: string }) {
   const [text, setText] = useState(initial);
   const [files, setFiles] = useState<PickedFile[]>([]);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -276,16 +329,23 @@ export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFile
     el.style.height = "auto";
     el.style.height = Math.min(220, el.scrollHeight) + "px";
   }, [text]);
+  // A question sent from a button that didn't go through waits here, so it isn't lost.
+  const [seen, setSeen] = useState(back);
+  if (back && back !== seen) {
+    setSeen(back);
+    if (!text.trim()) setText(back.text);
+    if (!files.length) setFiles(back.files);
+  }
   const submit = async () => {
-    const t = text;
+    const t = text.trim() ? text : files.length ? "הסתכל על הקובץ שצירפתי ועזור לי איתו." : "";
     const f = files;
-    if (!t.trim()) return;
+    if (!t || streaming) return;
     setText("");
     setFiles([]);
     const ok = await onSend(t, f);
     if (!ok) {
-      setText(t);
-      setFiles(f);
+      setText((cur) => cur || t);
+      setFiles((cur) => (cur.length ? cur : f));
     }
   };
   return (
@@ -312,14 +372,15 @@ export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFile
           className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] focus:outline-none max-h-56"
           dir="auto"
           aria-label="הודעה"
+          maxLength={20000}
         />
         {!streaming && <MicButton lang={speechLang} onText={(t) => setText((cur) => (cur.trim() ? cur.trimEnd() + " " : "") + t)} />}
         {streaming ? (
-          <button onClick={onStop} className="grid h-9 w-9 place-items-center rounded-xl bg-fg text-bg" aria-label="עצירת התשובה" title="עצירה">
+          <button type="button" onClick={onStop} className="grid h-9 w-9 place-items-center rounded-xl bg-fg text-bg" aria-label="עצירת התשובה" title="עצירה">
             <Square className="h-4 w-4" />
           </button>
         ) : (
-          <button onClick={submit} disabled={!text.trim()} className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-fg shadow-sm transition-transform enabled:hover:scale-105 enabled:active:scale-95 disabled:opacity-40" aria-label="שליחה" title="שליחה (Enter)">
+          <button type="button" onClick={submit} disabled={!text.trim() && !files.length} className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-fg shadow-sm transition-transform enabled:hover:scale-105 enabled:active:scale-95 disabled:opacity-40" aria-label="שליחה" title="שליחה (Enter)">
             <ArrowUp className="h-[18px] w-[18px]" />
           </button>
         )}
@@ -331,8 +392,11 @@ export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFile
 export function ChatError({ error, onClose }: { error: string | null; onClose: () => void }) {
   if (!error) return null;
   return (
-    <div className="mb-3" onClick={onClose}>
-      <Alert tone="danger" title={error} />
+    <div className="relative mb-3">
+      <Alert tone="danger" title={error} className="pe-11" />
+      <button type="button" onClick={onClose} aria-label="סגירת ההודעה" className="hit absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-lg text-danger hover:bg-black/5">
+        <X className="h-4 w-4" />
+      </button>
     </div>
   );
 }

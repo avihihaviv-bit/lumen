@@ -38,7 +38,7 @@ export default async function AIAdminPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="ספק פעיל (הצלחה אחרונה)" value={o.activeProvider ?? "—"} hint={o.activeModel ? `${o.activeModel}${o.activeAt ? ` · ${o.activeAt.toLocaleTimeString("he-IL")}` : ""}` : "אין עדיין בקשות"} icon={<Activity className="h-5 w-5" />} />
+        <StatTile label="ספק פעיל (הצלחה אחרונה)" value={o.activeProvider ?? "—"} hint={o.activeModel ? `${o.activeModel}${o.activeAt ? ` · ${o.activeAt.toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem" })}` : ""}` : "אין עדיין בקשות"} icon={<Activity className="h-5 w-5" />} />
         <StatTile label="בקשות (24 שעות)" value={o.totals.requests} hint={successRate === null ? undefined : `${successRate}% הצלחה`} icon={<ListTree className="h-5 w-5" />} tone="accent" />
         <StatTile label="ספקים זמינים" value={`${available.length}/${o.providers.length}`} hint={available.map((p) => p.id).join(", ") || "אין"} icon={<CheckCircle2 className="h-5 w-5" />} tone={available.length ? "success" : "danger"} />
         <StatTile label="מפתחות מוגדרים" value={o.providers.reduce((a, p) => a + p.keys.length, 0)} icon={<KeyRound className="h-5 w-5" />} tone="warning" />
@@ -154,7 +154,7 @@ export default async function AIAdminPage() {
               <tbody>
                 {o.recent.map((e) => (
                   <tr key={e.id} className="border-t border-border">
-                    <td className="px-2 py-1.5 tabular-nums whitespace-nowrap">{new Date(e.createdAt).toLocaleTimeString("he-IL")}</td>
+                    <td className="px-2 py-1.5 tabular-nums whitespace-nowrap">{new Date(e.createdAt).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem" })}</td>
                     <td className="px-2 py-1.5">{e.op}</td>
                     <td className="px-2 py-1.5">{e.provider}</td>
                     <td className="px-2 py-1.5 font-mono" dir="ltr">

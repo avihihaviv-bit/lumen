@@ -1,4 +1,5 @@
 "use client";
+import { NumberInput } from "@/components/ui/number-input";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Plus, Sparkles, Trash2, X } from "lucide-react";
@@ -58,19 +59,46 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
   const [reminder, setReminder] = useState("17:00");
   const [scroly, setScroly] = useState(false);
 
+  const removeSubject = (id: string) => {
+    setSubjects((s) => s.filter((x) => x.tempId !== id));
+    setExams((l) => l.map((x) => (x.subjectTempId === id ? { ...x, subjectTempId: null } : x)));
+    setSlots((l) => l.map((x) => (x.subjectTempId === id ? { ...x, subjectTempId: null } : x)));
+  };
   const toggleSubject = (p: (typeof PRESETS)[number]) => {
     const existing = subjects.find((s) => s.name === p.name);
-    if (existing) setSubjects((s) => s.filter((x) => x.tempId !== existing.tempId));
+    if (existing) removeSubject(existing.tempId);
     else setSubjects((s) => [...s, { tempId: tmp(), name: p.name, kind: p.kind, color: COLOR_KEYS[s.length % COLOR_KEYS.length], topics: p.topics }]);
   };
   const addCustom = () => {
     const n = customSubject.trim();
     if (!n) return;
+    if (subjects.some((s) => s.name === n)) return setCustomSubject("");
+    const preset = PRESETS.find((p) => p.name === n);
+    if (preset) return toggleSubject(preset), setCustomSubject("");
     setSubjects((s) => [...s, { tempId: tmp(), name: n, kind: "other", color: COLOR_KEYS[s.length % COLOR_KEYS.length], topics: [] }]);
     setCustomSubject("");
   };
 
+  // A half-filled row is shown to the student instead of being dropped silently.
+  const problem = (at: number) => {
+    if (at === 2) {
+      const e = exams.find((x) => (x.title.trim() || x.date) && !(x.title.trim() && x.date));
+      if (e) return e.title.trim() ? `חסר תאריך למבחן "${e.title}"` : "יש מבחן בלי שם";
+    }
+    if (at === 3) {
+      const s = slots.find((x) => !x.startTime || !x.endTime || x.startTime >= x.endTime);
+      if (s) return `בשיעור "${s.title}" שעת הסיום צריכה להיות אחרי שעת ההתחלה`;
+    }
+    return null;
+  };
+  const go = (to: number) => {
+    const bad = to > step ? problem(step) : null;
+    setError(bad);
+    if (!bad) setStep(to);
+  };
+
   const finish = async () => {
+    if (!reminder) return setError("בחרו שעת תזכורת");
     setSaving(true);
     setError(null);
     const r = await completeOnboarding({
@@ -78,8 +106,8 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
       locale,
       grade: grade || undefined,
       subjects,
-      exams: exams.filter((e) => e.title && e.date),
-      slots: slots.filter((s) => s.title && s.startTime < s.endTime),
+      exams: exams.filter((e) => e.title.trim() && e.date),
+      slots: slots.filter((s) => s.title.trim() && s.startTime < s.endTime),
       availability,
       dailyGoalMinutes: dailyGoal,
       learningGoals: goals,
@@ -98,7 +126,8 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
   };
 
   const skipAll = async () => {
-    await skipOnboarding({});
+    const r = await skipOnboarding({});
+    if (!r.ok) return setError(r.error);
     router.push("/dashboard");
     router.refresh();
   };
@@ -112,7 +141,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
         </Button>
       </header>
 
-      <div className="mx-auto w-full max-w-2xl px-5 pb-10 flex-1 flex flex-col">
+      <main className="mx-auto w-full max-w-2xl px-5 pb-10 flex-1 flex flex-col">
         <ol className="flex gap-1.5 mb-8" aria-label="שלבי ההגדרה">
           {STEPS.map((s, i) => (
             <li key={s} className="flex-1">
@@ -127,7 +156,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
             <div className="space-y-5">
               <StepTitle title="נעים להכיר!" subtitle="כמה פרטים בסיסיים כדי להתאים את החוויה אליך." />
               <Field label="איך לקרוא לך?" htmlFor="name">
-                <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="שם או כינוי" />
+                <Input id="name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="שם או כינוי" />
               </Field>
               <div className="grid sm:grid-cols-2 gap-4">
                 <Field label="שפת הממשק" htmlFor="locale">
@@ -171,7 +200,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
                 })}
               </div>
               <div className="flex gap-2">
-                <Input value={customSubject} onChange={(e) => setCustomSubject(e.target.value)} placeholder="מקצוע אחר…" onKeyDown={(e) => e.key === "Enter" && addCustom()} />
+                <Input value={customSubject} onChange={(e) => setCustomSubject(e.target.value)} placeholder="מקצוע אחר…" maxLength={60} aria-label="מקצוע אחר" onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && addCustom()} />
                 <Button variant="secondary" onClick={addCustom} aria-label="הוספת מקצוע">
                   <Plus className="h-4 w-4" />
                 </Button>
@@ -182,7 +211,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
                     key={s.tempId}
                     subject={s}
                     onChange={(n) => setSubjects((list) => list.map((x) => (x.tempId === s.tempId ? n : x)))}
-                    onRemove={() => setSubjects((list) => list.filter((x) => x.tempId !== s.tempId))}
+                    onRemove={() => removeSubject(s.tempId)}
                   />
                 ))}
               </div>
@@ -210,7 +239,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
                   <Field label="תאריך">
                     <Input type="date" value={e.date} onChange={(ev) => setExams((l) => l.map((x, j) => (j === i ? { ...x, date: ev.target.value } : x)))} />
                   </Field>
-                  <Button variant="ghost" size="icon" onClick={() => setExams((l) => l.filter((_, j) => j !== i))} aria-label="הסרה">
+                  <Button variant="ghost" size="icon" onClick={() => setExams((l) => l.filter((_, j) => j !== i))} aria-label={`הסרת מבחן ${i + 1}`}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
@@ -228,7 +257,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
                 <div key={i} className="grid gap-2 grid-cols-2 sm:grid-cols-[1fr_auto_auto_1.4fr_auto] items-end">
                   <Field label="יום">
                     <Select value={s.dayOfWeek} onChange={(e) => setSlots((l) => l.map((x, j) => (j === i ? { ...x, dayOfWeek: Number(e.target.value) } : x)))}>
-                      {dict.weekdays.slice(0, 6).map((d, di) => (
+                      {dict.weekdays.map((d, di) => (
                         <option key={d} value={di}>
                           {d}
                         </option>
@@ -246,7 +275,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
                       value={s.subjectTempId ?? ""}
                       onChange={(e) => {
                         const subj = subjects.find((x) => x.tempId === e.target.value);
-                        setSlots((l) => l.map((x, j) => (j === i ? { ...x, subjectTempId: e.target.value || null, title: subj?.name ?? x.title } : x)));
+                        setSlots((l) => l.map((x, j) => (j === i ? { ...x, subjectTempId: e.target.value || null, title: subj?.name ?? "שיעור" } : x)));
                       }}
                     >
                       <option value="">אחר</option>
@@ -257,7 +286,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
                       ))}
                     </Select>
                   </Field>
-                  <Button variant="ghost" size="icon" onClick={() => setSlots((l) => l.filter((_, j) => j !== i))} aria-label="הסרה">
+                  <Button variant="ghost" size="icon" onClick={() => setSlots((l) => l.filter((_, j) => j !== i))} aria-label={`הסרת שיעור ${i + 1}`}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
@@ -299,7 +328,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
                 ))}
               </div>
               <Field label="יעד יומי (דקות)" htmlFor="goal" hint="יעד ריאלי שקל לעמוד בו עדיף על יעד שאפתני.">
-                <Input id="goal" type="number" min={5} max={600} value={dailyGoal} onChange={(e) => setDailyGoal(Number(e.target.value) || 30)} />
+                <NumberInput id="goal" min={5} max={600} value={dailyGoal} onChange={setDailyGoal} />
               </Field>
             </div>
           )}
@@ -324,17 +353,17 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
         </div>
 
         <div className="mt-6 flex items-center justify-between">
-          <Button variant="ghost" onClick={() => setStep((s) => s - 1)} disabled={step === 0}>
+          <Button variant="ghost" onClick={() => go(step - 1)} disabled={step === 0}>
             <ArrowRight className="h-4 w-4 rtl:rotate-0 ltr:rotate-180" /> {dict.common.back}
           </Button>
           <div className="flex gap-2">
             {step > 0 && step < STEPS.length - 1 && (
-              <Button variant="ghost" onClick={() => setStep((s) => s + 1)}>
+              <Button variant="ghost" onClick={() => go(step + 1)}>
                 {dict.common.skip}
               </Button>
             )}
             {step < STEPS.length - 1 ? (
-              <Button onClick={() => setStep((s) => s + 1)}>
+              <Button onClick={() => go(step + 1)}>
                 {dict.common.next} <ArrowLeft className="h-4 w-4 ltr:rotate-180" />
               </Button>
             ) : (
@@ -344,7 +373,7 @@ export function OnboardingWizard({ initialName }: { initialName: string }) {
             )}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
@@ -365,7 +394,7 @@ function SubjectTopicsEditor({ subject, onChange, onRemove }: { subject: Subj; o
       .split(/[,\n]/)
       .map((x) => x.trim())
       .filter(Boolean);
-    if (parts.length) onChange({ ...subject, topics: [...subject.topics, ...parts] });
+    if (parts.length) onChange({ ...subject, topics: [...new Set([...subject.topics, ...parts])] });
     setDraft("");
   };
   return (
@@ -390,7 +419,7 @@ function SubjectTopicsEditor({ subject, onChange, onRemove }: { subject: Subj; o
         ))}
       </div>
       <div className="flex gap-2">
-        <Input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())} placeholder="נושאים (מופרדים בפסיק)" className="h-9" />
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={add} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (e.preventDefault(), add())} aria-label={`נושאים ב${subject.name}`} placeholder="נושאים (מופרדים בפסיק)" className="h-9" />
         <Button size="sm" variant="secondary" onClick={add}>
           הוספה
         </Button>

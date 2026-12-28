@@ -1,9 +1,10 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, GraduationCap, ListTodo, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
+import { NumberInput } from "@/components/ui/number-input";
 import { Modal } from "@/components/ui/modal";
 import { Tabs } from "@/components/ui/tabs";
 import { Badge, EmptyState } from "@/components/ui/misc";
@@ -11,7 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { useI18n } from "@/components/providers/i18n";
 import { cn } from "@/lib/cn";
 import { colorOf } from "@/lib/colors";
-import { addDaysISO, daysBetween, formatDateHe, relativeDaysHe } from "@/lib/dates";
+import { addDaysISO, daysBetween, formatDateHe, relativeDaysHe, timeToMinutes } from "@/lib/dates";
 import { createExam, createSlot, createTask, deleteExam, deleteSlot, deleteTask, toggleTask, updateExam, updateSlot, updateTask } from "@/server/actions/schedule";
 
 type Subject = { id: string; name: string; color: string };
@@ -32,11 +33,24 @@ type Task = {
 };
 
 type Tab = "week" | "timetable" | "exams" | "tasks";
+const TABS: Tab[] = ["week", "timetable", "exams", "tasks"];
+type Errors = Record<string, string>;
+/** Errors by field; one that belongs to no field goes to the title. */
+const errorsOf = (r: { error: string; fieldErrors?: Errors }): Errors => {
+  const own = Object.entries(r.fieldErrors ?? {}).map(([k, v]) => [k.replace(/^data\./, ""), v]);
+  return own.length ? Object.fromEntries(own) : { title: r.error };
+};
 
 export function ScheduleClient(props: { today: string; subjects: Subject[]; topics: Topic[]; slots: Slot[]; exams: Exam[]; tasks: Task[]; availability: number[] }) {
   const sp = useSearchParams();
-  const initial = (sp.get("tab") as Tab) || "week";
-  const [tab, setTab] = useState<Tab>(["week", "timetable", "exams", "tasks"].includes(initial) ? initial : "week");
+  const asked = TABS.find((t) => t === sp.get("tab")) ?? "week";
+  const [tab, setTabState] = useState<Tab>(asked);
+  // A link to another tab (from a reminder, for example) works also when the page is already open.
+  useEffect(() => setTabState(asked), [asked]);
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    window.history.replaceState(null, "", t === "week" ? "/schedule" : `/schedule?tab=${t}`);
+  };
   return (
     <div>
       <Tabs
@@ -67,6 +81,11 @@ function WeekView({ today, subjects, slots, exams, tasks, availability }: Parame
   const days = Array.from({ length: 7 }, (_, i) => addDaysISO(start, i));
   const [selected, setSelected] = useState(today);
   const subj = (id: string | null) => subjects.find((s) => s.id === id);
+  // The chosen day of the week stays chosen when moving between weeks.
+  const move = (to: number) => {
+    setSelected(addDaysISO(addDaysISO(today, -wd + to * 7), Math.max(0, days.indexOf(selected))));
+    setOffset(to);
+  };
 
   const dayContent = (d: string, i: number) => {
     const daySlots = slots.filter((s) => s.dayOfWeek === i).sort((a, b) => a.startTime.localeCompare(b.startTime));
@@ -112,7 +131,7 @@ function WeekView({ today, subjects, slots, exams, tasks, availability }: Parame
   return (
     <div className="card p-4 sm:p-5">
       <div className="flex items-center justify-between mb-4">
-        <Button variant="ghost" size="icon" onClick={() => setOffset((o) => o - 1)} aria-label="שבוע קודם">
+        <Button variant="ghost" size="icon" onClick={() => move(offset - 1)} aria-label="שבוע קודם">
           <ChevronRight className="h-5 w-5 ltr:rotate-180" />
         </Button>
         <div className="text-center">
@@ -120,12 +139,12 @@ function WeekView({ today, subjects, slots, exams, tasks, availability }: Parame
             {formatDateHe(days[0])} – {formatDateHe(days[6])}
           </div>
           {offset !== 0 && (
-            <button className="text-xs text-primary" onClick={() => setOffset(0)}>
+            <button className="text-xs text-primary" onClick={() => (setOffset(0), setSelected(today))}>
               חזרה לשבוע הנוכחי
             </button>
           )}
         </div>
-        <Button variant="ghost" size="icon" onClick={() => setOffset((o) => o + 1)} aria-label="שבוע הבא">
+        <Button variant="ghost" size="icon" onClick={() => move(offset + 1)} aria-label="שבוע הבא">
           <ChevronLeft className="h-5 w-5 ltr:rotate-180" />
         </Button>
       </div>
@@ -136,7 +155,10 @@ function WeekView({ today, subjects, slots, exams, tasks, availability }: Parame
           {days.map((d, i) => (
             <button
               key={d}
+              type="button"
               onClick={() => setSelected(d)}
+              aria-pressed={selected === d}
+              aria-label={`יום ${dict.weekdays[i]}, ${formatDateHe(d)}`}
               className={cn("rounded-xl py-2 text-center text-xs", selected === d ? "bg-primary text-primary-fg" : d === today ? "bg-primary-soft text-primary" : "bg-subtle")}
             >
               <div>{dict.weekdaysShort[i]}</div>
@@ -144,7 +166,7 @@ function WeekView({ today, subjects, slots, exams, tasks, availability }: Parame
             </button>
           ))}
         </div>
-        {renderDay(selected, days.indexOf(selected) >= 0 ? days.indexOf(selected) : 0, false)}
+        {renderDay(selected, Math.max(0, days.indexOf(selected)), false)}
       </div>
 
       {/* Desktop grid */}
@@ -164,13 +186,20 @@ function WeekView({ today, subjects, slots, exams, tasks, availability }: Parame
 }
 
 // ───────────────────────── Timetable ─────────────────────────
+/** A 45-minute lesson that starts when the last one ends, still on the same day. */
+function nextHour(after = "08:00") {
+  const from = Math.min(timeToMinutes(after), 23 * 60);
+  const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  return { startTime: hm(from), endTime: hm(from + 45) };
+}
+
 function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[0]) {
   const { dict } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const [editing, setEditing] = useState<Partial<Slot> | null>(null);
   const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string>();
+  const [errs, setErrs] = useState<Errors>({});
 
   const save = async () => {
     if (!editing) return;
@@ -186,11 +215,12 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
     };
     const r = editing.id ? await updateSlot({ id: editing.id, data }) : await createSlot(data);
     setSaving(false);
-    if (!r.ok) return setErr(Object.values(r.fieldErrors ?? {})[0] ?? r.error);
+    if (!r.ok) return setErrs(errorsOf(r));
     setEditing(null);
     router.refresh();
   };
   const remove = async (id: string) => {
+    if (!confirm(dict.common.confirmDelete)) return;
     const r = await deleteSlot({ id });
     if (!r.ok) toast({ tone: "error", title: r.error });
     router.refresh();
@@ -200,7 +230,7 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <p className="text-sm text-fg-muted">מערכת קבועה שחוזרת כל שבוע. שיעורים, זמני למידה קבועים ומחויבויות אישיות.</p>
-        <Button onClick={() => (setErr(undefined), setEditing({ dayOfWeek: 0, startTime: "08:00", endTime: "08:45", kind: "school" }))}>
+        <Button onClick={() => (setErrs({}), setEditing({ dayOfWeek: 0, startTime: "08:00", endTime: "08:45", kind: "school" }))}>
           <Plus className="h-4 w-4" /> הוספה
         </Button>
       </div>
@@ -211,7 +241,7 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
             <div key={day} className="card p-4">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-semibold">{day}</h3>
-                <button onClick={() => (setErr(undefined), setEditing({ dayOfWeek: i, startTime: list.at(-1)?.endTime ?? "08:00", endTime: "", kind: "school" }))} className="text-primary text-xs flex items-center gap-1">
+                <button onClick={() => (setErrs({}), setEditing({ dayOfWeek: i, ...nextHour(list.at(-1)?.endTime), kind: "school" }))} className="text-primary text-xs flex items-center gap-1">
                   <Plus className="h-3.5 w-3.5" /> הוספה
                 </button>
               </div>
@@ -229,7 +259,7 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
                           </div>
                         </div>
                         <Badge>{{ school: "שיעור", study: "למידה", commitment: "מחויבות" }[s.kind] ?? s.kind}</Badge>
-                        <button onClick={() => (setErr(undefined), setEditing(s))} className="p-1 text-fg-subtle hover:text-fg" aria-label={`עריכת ${s.title}`}>
+                        <button onClick={() => (setErrs({}), setEditing(s))} className="p-1 text-fg-subtle hover:text-fg" aria-label={`עריכת ${s.title}`}>
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
                         <button onClick={() => remove(s.id)} className="p-1 text-fg-subtle hover:text-danger" aria-label={`מחיקת ${s.title}`}>
@@ -287,7 +317,7 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
                 value={editing.subjectId ?? ""}
                 onChange={(e) => {
                   const s = subjects.find((x) => x.id === e.target.value);
-                  setEditing({ ...editing, subjectId: e.target.value || null, title: s ? s.name : editing.title });
+                  setEditing({ ...editing, subjectId: e.target.value || null, title: s && (!editing.title?.trim() || subjects.some((x) => x.name === editing.title)) ? s.name : editing.title });
                 }}
               >
                 <option value="">—</option>
@@ -298,18 +328,18 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
                 ))}
               </Select>
             </Field>
-            <Field label="כותרת" error={err}>
+            <Field label="כותרת" error={errs.title}>
               <Input value={editing.title ?? ""} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="למשל: מתמטיקה / חוג כדורסל" />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="התחלה">
+              <Field label="התחלה" error={errs.startTime}>
                 <Input type="time" value={editing.startTime ?? ""} onChange={(e) => setEditing({ ...editing, startTime: e.target.value })} />
               </Field>
-              <Field label="סיום">
+              <Field label="סיום" error={errs.endTime}>
                 <Input type="time" value={editing.endTime ?? ""} onChange={(e) => setEditing({ ...editing, endTime: e.target.value })} />
               </Field>
             </div>
-            <Field label="מיקום" hint={dict.common.optional}>
+            <Field label="מיקום" error={errs.location} hint={dict.common.optional}>
               <Input value={editing.location ?? ""} onChange={(e) => setEditing({ ...editing, location: e.target.value })} />
             </Field>
           </div>
@@ -322,10 +352,11 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
 // ───────────────────────── Exams ─────────────────────────
 function ExamsView({ today, subjects, topics, exams }: Parameters<typeof ScheduleClient>[0]) {
   const { dict } = useI18n();
+  const toast = useToast();
   const router = useRouter();
   const [editing, setEditing] = useState<Partial<Exam> | null>(null);
   const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string>();
+  const [errs, setErrs] = useState<Errors>({});
   const upcoming = exams.filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
   const past = exams.filter((e) => e.date < today).sort((a, b) => b.date.localeCompare(a.date));
 
@@ -342,24 +373,29 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
     };
     const r = editing.id ? await updateExam({ ...base, id: editing.id, resultScore: editing.resultScore ?? null }) : await createExam(base);
     setSaving(false);
-    if (!r.ok) return setErr(Object.values(r.fieldErrors ?? {})[0] ?? r.error);
+    if (!r.ok) return setErrs(errorsOf(r));
     setEditing(null);
     router.refresh();
   };
   const remove = async (id: string) => {
     if (!confirm(dict.common.confirmDelete)) return;
-    await deleteExam({ id });
+    const r = await deleteExam({ id });
+    if (!r.ok) toast({ tone: "error", title: r.error });
     router.refresh();
   };
 
-  const ExamCard = ({ e }: { e: Exam }) => {
+  const examCard = (e: Exam) => {
     const s = subjects.find((x) => x.id === e.subjectId);
     const d = daysBetween(today, e.date);
     const names = e.topicIds.map((id) => topics.find((t) => t.id === id)?.name).filter(Boolean);
     return (
-      <div className="card p-4 flex gap-4">
+      <div key={e.id} className="card p-4 flex gap-4">
         <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-center" style={{ background: `${colorOf(s?.color)}1f`, color: colorOf(s?.color) }}>
-          {d >= 0 ? (
+          {d === 0 ? (
+            <div className="text-sm font-bold">היום</div>
+          ) : d === 1 ? (
+            <div className="text-sm font-bold">מחר</div>
+          ) : d > 0 ? (
             <div>
               <div className="text-xl font-bold leading-none">{d}</div>
               <div className="text-[10px]">ימים</div>
@@ -377,16 +413,16 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
               </p>
             </div>
             <div className="flex gap-1">
-              <button onClick={() => (setErr(undefined), setEditing(e))} className="p-1.5 text-fg-subtle hover:text-fg" aria-label="עריכה">
+              <button onClick={() => (setErrs({}), setEditing(e))} className="p-1.5 text-fg-subtle hover:text-fg" aria-label={`עריכת ${e.title}`}>
                 <Pencil className="h-4 w-4" />
               </button>
-              <button onClick={() => remove(e.id)} className="p-1.5 text-fg-subtle hover:text-danger" aria-label="מחיקה">
+              <button onClick={() => remove(e.id)} className="p-1.5 text-fg-subtle hover:text-danger" aria-label={`מחיקת ${e.title}`}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {names.length ? names.map((n) => <Badge key={n}>{n}</Badge>) : <Badge>כל נושאי המקצוע</Badge>}
+            {names.length ? names.map((n, i) => <Badge key={i}>{n}</Badge>) : <Badge>כל נושאי המקצוע</Badge>}
             {e.targetScore != null && <Badge tone="primary">יעד: {e.targetScore}</Badge>}
             {e.resultScore != null && <Badge tone="success">ציון: {e.resultScore}</Badge>}
           </div>
@@ -401,7 +437,7 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
   return (
     <div className="space-y-5">
       <div className="flex justify-end">
-        <Button onClick={() => (setErr(undefined), setEditing({ date: addDaysISO(today, 7), topicIds: [], subjectId: subjects[0]?.id ?? null }))}>
+        <Button onClick={() => (setErrs({}), setEditing({ date: addDaysISO(today, 7), topicIds: [], subjectId: subjects[0]?.id ?? null }))}>
           <Plus className="h-4 w-4" /> מבחן חדש
         </Button>
       </div>
@@ -411,11 +447,11 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
         </div>
       ) : (
         <>
-          <div className="grid gap-3 md:grid-cols-2">{upcoming.map((e) => <ExamCard key={e.id} e={e} />)}</div>
+          <div className="grid gap-3 md:grid-cols-2">{upcoming.map(examCard)}</div>
           {past.length > 0 && (
             <>
               <h3 className="text-sm font-semibold text-fg-muted pt-2">מבחנים שעברו</h3>
-              <div className="grid gap-3 md:grid-cols-2 opacity-80">{past.map((e) => <ExamCard key={e.id} e={e} />)}</div>
+              <div className="grid gap-3 md:grid-cols-2 opacity-80">{past.map(examCard)}</div>
             </>
           )}
         </>
@@ -438,7 +474,7 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
           }
         >
           <div className="space-y-4">
-            <Field label="שם המבחן" error={err}>
+            <Field label="שם המבחן" error={errs.title}>
               <Input value={editing.title ?? ""} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
             </Field>
             <div className="grid sm:grid-cols-2 gap-3">
@@ -452,7 +488,7 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
                   ))}
                 </Select>
               </Field>
-              <Field label="תאריך">
+              <Field label="תאריך" error={errs.date}>
                 <Input type="date" value={editing.date ?? ""} onChange={(e) => setEditing({ ...editing, date: e.target.value })} />
               </Field>
             </div>
@@ -465,6 +501,7 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
                     return (
                       <button
                         key={t.id}
+                        type="button"
                         onClick={() => setEditing({ ...editing, topicIds: on ? editing.topicIds!.filter((x) => x !== t.id) : [...(editing.topicIds ?? []), t.id] })}
                         className={cn("flex items-center gap-1 rounded-full border px-3 py-1 text-sm", on ? "border-primary bg-primary-soft text-primary" : "border-border")}
                         aria-pressed={on}
@@ -478,11 +515,11 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">
-              <Field label="ציון יעד" hint={dict.common.optional}>
+              <Field label="ציון יעד" error={errs.targetScore} hint={dict.common.optional}>
                 <Input type="number" min={0} max={100} value={editing.targetScore ?? ""} onChange={(e) => setEditing({ ...editing, targetScore: e.target.value === "" ? null : Number(e.target.value) })} />
               </Field>
               {editing.id && (
-                <Field label="ציון שהתקבל" hint="אחרי המבחן">
+                <Field label="ציון שהתקבל" error={errs.resultScore} hint="אחרי המבחן">
                   <Input type="number" min={0} max={100} value={editing.resultScore ?? ""} onChange={(e) => setEditing({ ...editing, resultScore: e.target.value === "" ? null : Number(e.target.value) })} />
                 </Field>
               )}
@@ -504,10 +541,10 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
   const toast = useToast();
   const [editing, setEditing] = useState<Partial<Task> | null>(null);
   const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string>();
+  const [errs, setErrs] = useState<Errors>({});
   const [showDone, setShowDone] = useState(false);
   const open = useMemo(() => tasks.filter((t) => !t.completedAt).sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.priority - b.priority), [tasks]);
-  const done = tasks.filter((t) => t.completedAt);
+  const done = tasks.filter((t) => t.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!));
 
   const groups = {
     big: open.filter((t) => t.size === "big"),
@@ -530,7 +567,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
     };
     const r = editing.id ? await updateTask({ ...data, id: editing.id }) : await createTask(data);
     setSaving(false);
-    if (!r.ok) return setErr(Object.values(r.fieldErrors ?? {})[0] ?? r.error);
+    if (!r.ok) return setErrs(errorsOf(r));
     setEditing(null);
     router.refresh();
   };
@@ -540,20 +577,23 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
     router.refresh();
   };
   const remove = async (id: string) => {
-    await deleteTask({ id });
+    if (!confirm(dict.common.confirmDelete)) return;
+    const r = await deleteTask({ id });
+    if (!r.ok) toast({ tone: "error", title: r.error });
     router.refresh();
   };
 
-  const Row = ({ t }: { t: Task }) => {
+  const row = (t: Task) => {
     const s = subjects.find((x) => x.id === t.subjectId);
     const d = t.dueDate ? daysBetween(today, t.dueDate) : null;
     return (
-      <li className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-subtle">
+      <li key={t.id} className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-subtle">
         <button
           onClick={() => toggle(t)}
           className={cn("grid h-5 w-5 shrink-0 place-items-center rounded-md border-2", t.completedAt ? "border-success bg-success text-white" : "border-border-strong hover:border-primary")}
-          aria-label={t.completedAt ? "סימון כלא הושלם" : "סימון כהושלם"}
-          aria-pressed={!!t.completedAt}
+          role="checkbox"
+          aria-checked={!!t.completedAt}
+          aria-label={`הושלם: ${t.title}`}
         >
           {t.completedAt && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
         </button>
@@ -566,10 +606,10 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
           </div>
         </div>
         {t.priority === 1 && <Badge tone="danger">דחוף</Badge>}
-        <button onClick={() => (setErr(undefined), setEditing(t))} className="p-1 text-fg-subtle hover:text-fg" aria-label="עריכה">
+        <button onClick={() => (setErrs({}), setEditing(t))} className="p-1 text-fg-subtle hover:text-fg" aria-label={`עריכת ${t.title}`}>
           <Pencil className="h-4 w-4" />
         </button>
-        <button onClick={() => remove(t.id)} className="p-1 text-fg-subtle hover:text-danger" aria-label="מחיקה">
+        <button onClick={() => remove(t.id)} className="p-1 text-fg-subtle hover:text-danger" aria-label={`מחיקת ${t.title}`}>
           <Trash2 className="h-4 w-4" />
         </button>
       </li>
@@ -582,7 +622,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
         <p className="text-sm text-fg-muted max-w-xl">
           המשימות מאורגנות בשיטת <b>1-3-5</b>: משימה גדולה אחת, שלוש בינוניות וחמש קטנות. זו מסגרת לתעדוף — לא חובה למלא אותה כל יום.
         </p>
-        <Button onClick={() => (setErr(undefined), setEditing({ dueDate: today, priority: 2, size: "medium", estimatedMinutes: 30, kind: "homework" }))}>
+        <Button onClick={() => (setErrs({}), setEditing({ dueDate: today, priority: 2, size: "medium", estimatedMinutes: 30, kind: "homework" }))}>
           <Plus className="h-4 w-4" /> משימה חדשה
         </Button>
       </div>
@@ -607,7 +647,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
                 </Badge>
               </div>
               {groups[k].length ? (
-                <ul className="-mx-2">{groups[k].map((t) => <Row key={t.id} t={t} />)}</ul>
+                <ul className="-mx-2">{groups[k].map(row)}</ul>
               ) : (
                 <p className="text-xs text-fg-subtle px-1">אין משימות</p>
               )}
@@ -621,7 +661,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
           <button className="text-sm text-fg-muted hover:text-fg" onClick={() => setShowDone((s) => !s)}>
             {showDone ? "הסתרת" : "הצגת"} משימות שהושלמו ({done.length})
           </button>
-          {showDone && <ul className="card mt-2 p-2">{done.map((t) => <Row key={t.id} t={t} />)}</ul>}
+          {showDone && <ul className="card mt-2 p-2">{done.map(row)}</ul>}
         </div>
       )}
 
@@ -642,7 +682,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
           }
         >
           <div className="space-y-4">
-            <Field label="משימה" error={err}>
+            <Field label="משימה" error={errs.title}>
               <Input value={editing.title ?? ""} onChange={(e) => setEditing({ ...editing, title: e.target.value })} autoFocus />
             </Field>
             <div className="grid grid-cols-2 gap-3">
@@ -655,7 +695,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
                   <option value="other">אחר</option>
                 </Select>
               </Field>
-              <Field label="תאריך יעד">
+              <Field label="תאריך יעד" error={errs.dueDate}>
                 <Input type="date" value={editing.dueDate ?? ""} onChange={(e) => setEditing({ ...editing, dueDate: e.target.value })} />
               </Field>
             </div>
@@ -699,7 +739,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
                 </Select>
               </Field>
               <Field label="דקות">
-                <Input type="number" min={5} max={600} value={editing.estimatedMinutes ?? 30} onChange={(e) => setEditing({ ...editing, estimatedMinutes: Number(e.target.value) || 30 })} />
+                <NumberInput min={5} max={600} value={editing.estimatedMinutes ?? 30} onChange={(n) => setEditing({ ...editing, estimatedMinutes: n })} />
               </Field>
             </div>
           </div>

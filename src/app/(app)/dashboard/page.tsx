@@ -273,7 +273,7 @@ export default async function DashboardPage() {
             <CardHeader
               title="זמן למידה השבוע"
               icon={<Clock className="h-4 w-4" />}
-              subtitle={d.weekMinutes ? `סה״כ ${formatMinutes(d.weekMinutes)} · ממוצע ${formatMinutes(Math.round(d.weekMinutes / 7))} ליום` : undefined}
+              subtitle={d.weekMinutes ? `סה״כ ${formatMinutes(d.weekMinutes)} · ממוצע ${formatMinutes(Math.round(d.weekMinutes / (d.week.findIndex((w) => w.date === d.today) + 1 || 7)))} ליום` : undefined}
             />
             <div className="relative">
               <div className={`flex items-end justify-between gap-2 ${d.weekMinutes ? "h-44" : "h-28"}`} role="img" aria-label={`דקות למידה לפי יום: ${d.week.map((w, i) => `${t.weekdaysShort[i]} ${w.minutes}`).join(", ")}`}>

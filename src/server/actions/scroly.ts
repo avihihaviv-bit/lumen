@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { flashcards, scrollBreaks, scrollLogs } from "@/db/schema";
 import { authedAction, isoDate, uuid } from "../action";
 import { getCurrentUser } from "../auth";
-import { localDateISO } from "@/lib/dates";
+import { localDateISO, localMinutesNow } from "@/lib/dates";
 import { XP_RULES } from "@/lib/domain/gamification";
 import { grantXp, evaluateAchievements } from "../services/xp";
 import { TRICKS } from "@/content/tricks";
@@ -64,7 +64,8 @@ export const completeBreak = authedAction(z.object({ activity: z.string().max(40
   const user = await getCurrentUser();
   const tz = user?.prefs.timezone ?? "Asia/Jerusalem";
   const [b] = await db.insert(scrollBreaks).values({ userId, activity, completed: true, correct }).returning();
-  const startOfDay = new Date(Date.now() - 24 * 3600 * 1000);
+  // "Today" is the student's day, not the last 24 hours.
+  const startOfDay = new Date(Date.now() - localMinutesNow(new Date(), tz) * 60_000 - 60_000);
   const [{ n }] = await db.select({ n: count() }).from(scrollBreaks).where(and(eq(scrollBreaks.userId, userId), eq(scrollBreaks.completed, true), gte(scrollBreaks.createdAt, startOfDay)));
   // Capped per day so breaks motivate without becoming an XP farm.
   const xp = n <= XP_RULES.learningBreaksPerDay ? await grantXp(userId, "learning_break", b.id, XP_RULES.learningBreak) : 0;
@@ -95,7 +96,7 @@ const shuffle = <T,>(a: T[]) => {
 /** A feed item: a break activity, or a short verified teaching video. */
 export type FeedItem = BreakActivity | ({ kind: "video" } & Omit<ShortVideo, "id"> & { id: string; youtubeId: string });
 
-export const getFeedBatch = authedAction(z.object({ exclude: z.array(z.string().max(80)).max(500).default([]) }), async ({ exclude }, userId): Promise<FeedItem[]> => {
+export const getFeedBatch = authedAction(z.object({ exclude: z.array(z.string().max(80)).max(5000).default([]) }), async ({ exclude }, userId): Promise<FeedItem[]> => {
   const seen = new Set(exclude);
   const cards = (
     await db

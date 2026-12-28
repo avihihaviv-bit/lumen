@@ -86,7 +86,8 @@ export async function questionsFromCards(userId: string, topicIds: string[], sub
   // Prefer cards the student struggles with (lapses, low ease), then random.
   const pick = [...cards].sort((a, b) => b.lapses - a.lapses || a.ease - b.ease || Math.random() - 0.5).slice(0, count);
   return pick.map((c) => {
-    const pool = cards.filter((x) => x.id !== c.id && x.back !== c.back && x.back.length < 200);
+    // Two cards can have the same answer: each option appears once.
+    const pool = [...new Map(cards.filter((x) => x.id !== c.id && x.back.trim() !== c.back.trim() && x.back.length < 200).map((x) => [x.back.trim(), x])).values()];
     if (pool.length >= 3 && c.back.length < 200) {
       const distractors = shuffle(pool).slice(0, 3).map((x) => x.back);
       const options = shuffle([c.back, ...distractors]);
@@ -176,6 +177,57 @@ export async function applyAnswerEffects(userId: string, attemptId: string, q: t
 export type ReportItem = { questionId: string; whatWentWrong: string; howToAvoid: string; similarQuestion: string; similarAnswer: string };
 export type FullReport = AttemptReport & { items?: ReportItem[]; adaptive?: boolean; aiError?: string };
 
+export async function topicNamesOf(userId: string) {
+  return new Map((await db.select({ id: topics.id, name: topics.name }).from(topics).where(eq(topics.userId, userId))).map((t) => [t.id, t.name]));
+}
+
+/** The numbers of a report, from the graded answers. Also used again after the student grades or classifies an answer. */
+export function summarize(
+  scored: Pick<typeof quizQuestions.$inferSelect, "id" | "topicId" | "topicLabel">[],
+  answers: Map<string, Pick<typeof attemptAnswers.$inferSelect, "response" | "score" | "mistakeType">>,
+  topicNames: Map<string, string>,
+) {
+  let correct = 0,
+    incorrect = 0,
+    unanswered = 0,
+    points = 0,
+    gradedCount = 0;
+  const topicMap = new Map<string, { label: string; topicId: string | null; correct: number; total: number; waiting: number }>();
+  const mistakes: Record<string, number> = {};
+  for (const q of scored) {
+    const a = answers.get(q.id);
+    const label = q.topicId ? (topicNames.get(q.topicId) ?? q.topicLabel ?? "כללי") : q.topicLabel || "כללי";
+    const key = q.topicId ?? `l:${label}`;
+    const t = topicMap.get(key) ?? { label, topicId: q.topicId, correct: 0, total: 0, waiting: 0 };
+    t.total++;
+    if (!a?.response) unanswered++;
+    else if (a.score === null) t.waiting++;
+    else if (a.score >= 0.6) correct++;
+    else incorrect++;
+    if (a?.score != null) {
+      points += a.score;
+      if (a.response) gradedCount++;
+      if (a.score >= 0.6) t.correct++;
+      else if (a.mistakeType) mistakes[a.mistakeType] = (mistakes[a.mistakeType] ?? 0) + 1;
+    }
+    topicMap.set(key, t);
+  }
+  const all = [...topicMap.values()];
+  // A topic whose answers wait for the student's own grade isn't weak yet.
+  const judged = all.map((t) => ({ ...t, n: t.total - t.waiting })).filter((t) => t.n > 0);
+  return {
+    correct,
+    incorrect,
+    unanswered,
+    gradedCount,
+    score: scored.length ? Math.round((points / scored.length) * 1000) / 10 : 0,
+    byTopic: all.map(({ label, topicId, correct: c, total }) => ({ label, topicId, correct: c, total })),
+    strong: judged.filter((t) => t.n >= 2 && t.correct / t.n >= 0.8).map((t) => t.label),
+    weak: judged.filter((t) => t.correct / t.n < 0.6).map((t) => t.label),
+    mistakes,
+  };
+}
+
 /** Finalizes an attempt: grades what's left, computes the report, applies mastery/XP, runs AI analysis if available. */
 export async function submitAttempt(userId: string, attemptId: string, tz: string) {
   const data = await loadAttempt(userId, attemptId);
@@ -201,41 +253,8 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
     else if (g.score === 0 && q.topicId && quiz.mode === "exam") await recordMasteryEvent(userId, q.topicId, { score: 0, level: q.cognitiveLevel as CognitiveLevel, mistakeType: g.mistakeType });
   }
 
-  // Stats
-  let correct = 0,
-    incorrect = 0,
-    unanswered = 0,
-    points = 0,
-    gradedCount = 0;
-  const topicMap = new Map<string, { label: string; topicId: string | null; correct: number; total: number }>();
-  const mistakes: Record<string, number> = {};
-  const topicNames = new Map(
-    (await db.select({ id: topics.id, name: topics.name }).from(topics).where(eq(topics.userId, userId))).map((t) => [t.id, t.name]),
-  );
-  for (const q of scored) {
-    const a = answers.get(q.id);
-    const label = q.topicId ? (topicNames.get(q.topicId) ?? q.topicLabel ?? "כללי") : q.topicLabel || "כללי";
-    const key = q.topicId ?? `l:${label}`;
-    const t = topicMap.get(key) ?? { label, topicId: q.topicId, correct: 0, total: 0 };
-    t.total++;
-    if (!a?.response) unanswered++;
-    else if (a.score === null) {
-      /* awaiting self-grade */
-    } else if ((a.score ?? 0) >= 0.6) correct++;
-    else incorrect++;
-    if (a?.score != null) {
-      points += a.score;
-      gradedCount++;
-      if (a.score >= 0.6) t.correct++;
-    }
-    if (a && a.score !== null && a.score < 0.6 && a.mistakeType) mistakes[a.mistakeType] = (mistakes[a.mistakeType] ?? 0) + 1;
-    topicMap.set(key, t);
-  }
-  const total = scored.length;
-  const score = total ? Math.round((points / total) * 1000) / 10 : 0;
-  const byTopic = [...topicMap.values()];
-  const strong = byTopic.filter((t) => t.total >= 2 && t.correct / t.total >= 0.8).map((t) => t.label);
-  const weak = byTopic.filter((t) => t.correct / t.total < 0.6).map((t) => t.label);
+  const topicNames = await topicNamesOf(userId);
+  const { correct, incorrect, unanswered, gradedCount, score, byTopic, strong, weak, mistakes } = summarize(scored, answers, topicNames);
   const plan = rulePlan(byTopic, mistakes);
   const durationSec = Math.max(1, Math.round((Date.now() - attempt.startedAt.getTime()) / 1000));
 

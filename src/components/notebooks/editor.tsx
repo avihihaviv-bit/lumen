@@ -35,7 +35,9 @@ function readLocal(id: string): LocalDraft | null {
 /** Drops the device copy once the server has it (unless it changed again meanwhile). */
 function clearLocal(p: PageView) {
   const d = readLocal(p.id);
-  if (d && d.title === p.title && d.content === p.content) localStorage.removeItem(localKey(p.id));
+  if (d && d.title === p.title && d.content === p.content) try {
+      localStorage.removeItem(localKey(p.id));
+    } catch {}
 }
 const SIZES = ["text-base", "text-lg", "text-xl"] as const;
 
@@ -52,6 +54,8 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   const [state, setState] = useState<SaveState>("saved");
   const [editCover, setEditCover] = useState(false);
   const [size, setSize] = useState(0);
+  /** Counts page clearings, so the editor opens again on the empty page. */
+  const [cleared, setCleared] = useState(0);
   const [fresh, setFresh] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Pages with changes the server has not confirmed yet, by page id. */
@@ -88,7 +92,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
 
   /** Sends everything unsaved. True when the server has it all. */
   const flush = useCallback(
-    async (leaving = false) => {
+    async (leaving = false, quiet = false) => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
       if (!unsaved.current.size) return true;
@@ -104,7 +108,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
         }),
       );
       setState(error ? "error" : unsaved.current.size ? "dirty" : "saved");
-      if (error && !leaving) toast({ tone: "error", title: "לא נשמר בשרת", body: error });
+      if (error && !leaving && !quiet) toast({ tone: "error", title: "לא נשמר בשרת", body: error });
       return unsaved.current.size === 0;
     },
     [send, toast],
@@ -186,16 +190,43 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     };
   }, [flush]);
 
-  const go = async (k: number) => {
+  // Back online, or the server is back: what was not saved is sent without waiting for the next letter.
+  useEffect(() => {
+    const online = () => void flush();
+    window.addEventListener("online", online);
+    const again = state === "error" ? setInterval(() => navigator.onLine && void flush(false, true), 15_000) : null;
+    return () => {
+      window.removeEventListener("online", online);
+      if (again) clearInterval(again);
+    };
+  }, [state, flush]);
+
+  // With many pages, the tab of the open page is scrolled into view.
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = tabs.current;
+    const tab = box?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (!box || !tab) return;
+    const b = box.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    if (t.left < b.left || t.right > b.right) box.scrollBy({ left: t.left + t.width / 2 - (b.left + b.width / 2) });
+  }, [i, pages.length]);
+
+  // The page being left is saved in the background: what is unsaved is kept by page, so there is nothing to wait for.
+  const go = (k: number) => {
     if (k < 0 || k >= pages.length || k === i) return;
-    await flush();
+    void flush();
     setI(k);
     window.scrollTo({ top: 0 });
   };
 
+  const adding = useRef(false);
   const newPage = async () => {
-    await flush();
-    const r = await addPage({ notebookId: id });
+    if (adding.current) return;
+    adding.current = true;
+    void flush();
+    const r = await addPage({ notebookId: id }).catch(() => ({ ok: false as const, error: "אין חיבור. נסו שוב." }));
+    adding.current = false;
     if (!r.ok) return toast({ tone: "error", title: r.error });
     setPages((ps) => [...ps, r.data]);
     setI(pages.length);
@@ -206,10 +237,19 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     const empty = !page.title.trim() && !contentToText(page.content);
     if (!empty && !confirm(pages.length > 1 ? "למחוק את הדף הזה?" : "זה הדף היחיד — לנקות אותו?")) return;
     if (timer.current) clearTimeout(timer.current);
+    const pending = unsaved.current.get(page.id);
     unsaved.current.delete(page.id);
-    localStorage.removeItem(localKey(page.id));
-    const r = await deletePage({ id: page.id });
-    if (!r.ok) return toast({ tone: "error", title: r.error });
+    const r = await deletePage({ id: page.id }).catch(() => ({ ok: false as const, error: "אין חיבור. נסו שוב." }));
+    if (!r.ok) {
+      // Still here: its last changes still have to be saved.
+      if (pending && !unsaved.current.has(page.id)) unsaved.current.set(page.id, pending);
+      void flush();
+      return toast({ tone: "error", title: r.error });
+    }
+    try {
+      localStorage.removeItem(localKey(page.id));
+    } catch {}
+    setCleared((n) => n + 1);
     if (r.data.emptied) setPages((ps) => ps.map((p, k) => (k === i ? { ...p, title: "", content: "" } : p)));
     else {
       setPages((ps) => ps.filter((_, k) => k !== i));
@@ -220,7 +260,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
 
   const removeNotebook = async () => {
     if (!confirm(`למחוק את המחברת "${c.title}" על כל הדפים שלה? אי אפשר לשחזר.`)) return;
-    const r = await deleteNotebook({ id });
+    const r = await deleteNotebook({ id }).catch(() => ({ ok: false as const, error: "אין חיבור. נסו שוב." }));
     if (!r.ok) return toast({ tone: "error", title: r.error });
     // Nothing left to save: the pages are gone.
     if (timer.current) clearTimeout(timer.current);
@@ -229,7 +269,8 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   };
 
   const plain = contentToText(page.content);
-  const words = plain ? plain.split(/\s+/).length : 0;
+  // List marks, table lines and dividers are not words.
+  const words = plain.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
   /** Sends this page to the AI tutor with a request (the tutor page reads it from sessionStorage). */
   const askTutor = async (request: string) => {
@@ -285,7 +326,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
 
       {/* page tabs */}
       {pages.length > 1 && (
-        <div className="scrollbar-thin -mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1 print:hidden" role="tablist" aria-label="דפים">
+        <div className="scrollbar-thin -mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1 print:hidden" role="tablist" aria-label="דפים" ref={tabs}>
           {pages.map((p, k) => (
             <button
               key={p.id}
@@ -307,7 +348,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
         <div className="absolute inset-y-0 -right-1.5 w-3 rounded-r-lg sm:-right-2.5 sm:w-4" style={{ background: `linear-gradient(to left, ${col.to}, ${col.from})` }} aria-hidden />
         <article className={cn("paper relative overflow-clip rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]", c.paper !== "blank" && `paper-${c.paper}`)}>
           <RichPage
-            key={`${page.id}:${synced ? 1 : 0}`}
+            key={`${page.id}:${synced ? 1 : 0}:${cleared}`}
             notebookId={id}
             content={page.content}
             onChange={(html) => edit({ content: html })}

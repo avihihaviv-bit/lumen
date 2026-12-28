@@ -10,7 +10,8 @@ import { ExplainAnother, Hints, SessionBar, Verdict, shuffle, usePractice } from
 
 type Mode = "deliberate" | "worked" | "interleave";
 const LEVEL_HE: Record<Level, string> = { 1: "קל", 2: "בינוני", 3: "מאתגר" };
-const topicByHe = (he?: string | null) => MATH_TOPICS.find((t) => t.he === he || t.key === he)?.key;
+/** From a topic's name, its key, or the key of a due review ("math:fractions"). */
+const topicByHe = (he?: string | null) => MATH_TOPICS.find((t) => t.he === he || t.key === he?.replace(/^math:/, ""))?.key;
 
 export function MathTrainer({ mode, startTopic, weak, due }: { mode: Mode; startTopic?: string | null; weak: string[]; due: string[] }) {
   const method = mode === "deliberate" ? "deliberate_practice" : mode === "worked" ? "worked_examples" : "interleaving";
@@ -60,8 +61,14 @@ export function MathTrainer({ mode, startTopic, weak, due }: { mode: Mode; start
     if (!r.ok) setMisses((m) => ({ ...m, [prob.topic]: (m[prob.topic] ?? 0) + 1 }));
     // Adaptive level: 3 right in a row → harder; 2 wrong in a row → easier.
     if (mode === "deliberate") {
-      if (rec.slice(-3).length === 3 && rec.slice(-3).every(Boolean) && hints === 0 && level < 3) setLevel((l) => (l + 1) as Level);
-      if (rec.slice(-2).length === 2 && rec.slice(-2).every((x) => !x) && level > 1) setLevel((l) => (l - 1) as Level);
+      if (rec.slice(-3).length === 3 && rec.slice(-3).every(Boolean) && hints === 0 && level < 3) {
+        setLevel((l) => (l + 1) as Level);
+        setRecent([]);
+      }
+      if (rec.slice(-2).length === 2 && rec.slice(-2).every((x) => !x) && level > 1) {
+        setLevel((l) => (l - 1) as Level);
+        setRecent([]);
+      }
     }
     await p.record({
       method,
@@ -107,15 +114,15 @@ export function MathTrainer({ mode, startTopic, weak, due }: { mode: Mode; start
           ))}
         </div>
       )}
-      {mode === "deliberate" && (
+      {mode !== "interleave" && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge tone="primary">רמה: {LEVEL_HE[level]}</Badge>
-          <span className="text-fg-muted">3 נכונות ברצף בלי רמז ← הרמה עולה · 2 טעויות ← יורדת</span>
+          {mode === "deliberate" && <span className="text-fg-muted">3 נכונות ברצף בלי רמז ← הרמה עולה · 2 טעויות ← יורדת</span>}
           <div className="ms-auto flex gap-1">
-            <Button size="sm" variant="ghost" disabled={level === 1} onClick={() => (setLevel((level - 1) as Level), fresh(topic, (level - 1) as Level))}>
+            <Button size="sm" variant="ghost" disabled={level === 1} onClick={() => (setRecent([]), setLevel((level - 1) as Level), fresh(topic, (level - 1) as Level))}>
               <TrendingDown className="h-4 w-4" /> קל יותר
             </Button>
-            <Button size="sm" variant="ghost" disabled={level === 3} onClick={() => (setLevel((level + 1) as Level), fresh(topic, (level + 1) as Level))}>
+            <Button size="sm" variant="ghost" disabled={level === 3} onClick={() => (setRecent([]), setLevel((level + 1) as Level), fresh(topic, (level + 1) as Level))}>
               <TrendingUp className="h-4 w-4" /> קשה יותר
             </Button>
           </div>

@@ -9,7 +9,7 @@ export const metadata = { title: "תרגול" };
 export default async function AttemptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ n?: string }> }) {
   const { id } = await params;
   const { n } = await searchParams;
-  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
   const user = await requireUser();
   const data = await loadAttempt(user.id, id);
   if (!data) notFound();

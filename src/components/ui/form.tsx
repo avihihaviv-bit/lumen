@@ -59,7 +59,7 @@ export function Field({
 }) {
   const auto = useId();
   const child = Children.count(children) === 1 && isValidElement(children) ? (children as React.ReactElement<Record<string, unknown>>) : null;
-  const isControl = !!child && (FIELD_CONTROLS.includes(child.type) || child.type === Input || child.type === Select || child.type === Textarea);
+  const isControl = !!child && (FIELD_CONTROLS.includes(child.type) || child.type === Input || child.type === Select || child.type === Textarea || (typeof child.type !== "string" && "min" in child.props));
   const id = htmlFor ?? (isControl ? ((child!.props.id as string | undefined) ?? auto) : undefined);
   const noteId = hint || error ? `${id ?? auto}-note` : undefined;
   const control = isControl

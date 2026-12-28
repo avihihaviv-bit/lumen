@@ -12,13 +12,14 @@ export function FeynmanAI({ topicId, topicName }: { topicId: string | null; topi
   const [convId, setConvId] = useState<string | null>(null);
   const started = useRef(Date.now());
   const logged = useRef(false);
-  const { messages, send, streaming, stop, error, setError } = useChatStream({ kind: "feynman", topicId, conversationId: convId, onConversation: setConvId });
+  const { messages, send, ask, back, streaming, stop, error, setError } = useChatStream({ kind: "feynman", topicId, conversationId: convId, onConversation: setConvId });
   const finish = async () => {
-    await send("סיכום");
+    if (!(await ask("סיכום"))) return;
     const sec = Math.round((Date.now() - started.current) / 1000);
     if (!logged.current && sec >= 60) {
       logged.current = true;
-      await logMethodTime({ method: "feynman", topicId, durationSec: sec });
+      const r = await logMethodTime({ method: "feynman", topicId, durationSec: Math.min(36000, sec) });
+      if (!r.ok) logged.current = false;
     }
   };
   return (
@@ -38,7 +39,7 @@ export function FeynmanAI({ topicId, topicName }: { topicId: string | null; topi
         />
       </div>
       <ChatError error={error} onClose={() => setError(null)} />
-      <ChatComposer onSend={send} streaming={streaming} onStop={stop} allowFiles={false} placeholder="הסבירו במילים פשוטות…" />
+      <ChatComposer back={back} onSend={send} streaming={streaming} onStop={stop} allowFiles={false} placeholder="הסבירו במילים פשוטות…" />
       {messages.length >= 4 && (
         <Button variant="soft" className="mt-3" onClick={finish} disabled={streaming}>
           סיכום ומשוב
@@ -57,10 +58,11 @@ export function FeynmanSelf({ topicId, topicName }: { topicId: string | null; to
   const [loading, setLoading] = useState(false);
   const save = async () => {
     setLoading(true);
-    const r = await submitFeynmanSelf({ topicId, explanation: text, checklist: c, durationSec: Math.round((Date.now() - started.current) / 1000) });
+    const r = await submitFeynmanSelf({ topicId, explanation: text, checklist: c, durationSec: Math.min(36000, Math.round((Date.now() - started.current) / 1000)) });
     setLoading(false);
     if (!r.ok) return toast({ tone: "error", title: r.error });
     setDone(r.data.score);
+    started.current = Date.now();
     if (r.data.xp) toast({ tone: "xp", title: `+${r.data.xp} XP` });
   };
   return (

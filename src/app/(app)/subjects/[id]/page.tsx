@@ -16,7 +16,7 @@ import { getT } from "@/server/i18n";
 
 export default async function SubjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
   const user = await requireUser();
   const t = await getT();
   const [s] = await db.select().from(subjects).where(and(eq(subjects.id, id), eq(subjects.userId, user.id)));

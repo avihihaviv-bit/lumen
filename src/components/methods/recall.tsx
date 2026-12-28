@@ -21,21 +21,25 @@ export function RecallSession({ cards, topicId }: { cards: Card[]; topicId: stri
   const done = i >= cards.length;
   const card = cards[i];
 
+  const [busy, setBusy] = useState(false);
   const rate = async (rating: 1 | 2 | 3 | 4) => {
+    if (busy) return;
+    setBusy(true);
     const r = await reviewCard({ id: card.id, rating });
+    setBusy(false);
     if (!r.ok) return toast({ tone: "error", title: r.error });
     const s = { good: score.good + (rating >= 3 ? 1 : 0), total: score.total + 1, xp: score.xp + r.data.xp };
     setScore(s);
     setAnswer("");
     setRevealed(false);
+    setI(i + 1);
     if (i + 1 >= cards.length) {
       const sec = Math.round((Date.now() - started.current) / 1000);
       if (sec >= 60) {
-        const l = await logMethodTime({ method: "active_recall", topicId, durationSec: sec });
+        const l = await logMethodTime({ method: "active_recall", topicId, durationSec: Math.min(36000, sec) });
         if (l.ok) setScore({ ...s, xp: s.xp + l.data.xp });
       }
     }
-    setI(i + 1);
   };
 
   if (done)
@@ -86,7 +90,7 @@ export function RecallSession({ cards, topicId }: { cards: Card[]; topicId: stri
                   [4, "בקלות", "bg-primary-soft text-primary"],
                 ] as const
               ).map(([r, l, cls]) => (
-                <button key={r} onClick={() => rate(r)} className={cn("rounded-xl py-3 text-sm font-semibold", cls)}>
+                <button key={r} type="button" disabled={busy} onClick={() => rate(r)} className={cn("rounded-xl py-3 text-sm font-semibold", cls)}>
                   {l}
                 </button>
               ))}

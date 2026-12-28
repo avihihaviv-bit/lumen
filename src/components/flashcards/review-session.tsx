@@ -32,15 +32,19 @@ export function ReviewSession({ cards, topicId, subjectId }: { cards: ReviewCard
   const total = useRef(cards.length);
   const card = queue[0];
 
+  const log = useCallback(
+    (reviewed: number) => finishReviewSession({ minutes: Math.min(300, Math.round((Date.now() - startedAt.current) / 60000)), reviewed, topicId: topicId ?? null, subjectId: subjectId ?? null }),
+    [topicId, subjectId],
+  );
   const finish = useCallback(
     async (reviewed: number) => {
       setDone(true);
-      const minutes = Math.round((Date.now() - startedAt.current) / 60000);
-      const r = await finishReviewSession({ minutes, reviewed, topicId: topicId ?? null, subjectId: subjectId ?? null });
+      const r = await log(reviewed);
       setSummaryXp(r.ok ? r.data.xp : 0);
+      if (!r.ok) toast({ tone: "error", title: "זמן הלמידה לא נשמר", body: r.error });
       router.refresh();
     },
-    [router, topicId, subjectId],
+    [router, log, toast],
   );
 
   const rate = useCallback(
@@ -70,7 +74,13 @@ export function ReviewSession({ cards, topicId, subjectId }: { cards: ReviewCard
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (done || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
+      const el = e.target as HTMLElement;
+      if (done || e.repeat || e.ctrlKey || e.metaKey || e.altKey || el.closest?.("input, textarea, select, dialog")) return;
+      if (e.code === "Space" || e.key === "Enter") {
+        // A focused button or link keeps its own Enter and Space.
+        if (flipped && el.closest?.("a, button")) return;
+        if (el.closest?.("a")) return;
+      }
       if (e.code === "Space" || e.key === "Enter") {
         e.preventDefault();
         if (!flipped) setFlipped(true);
@@ -134,9 +144,10 @@ export function ReviewSession({ cards, topicId, subjectId }: { cards: ReviewCard
           {total.current - queue.length}/{total.current}
         </span>
       </div>
-      <div className="flip">
+      {/* A new card is a new element: turning back would show its answer for a moment. */}
+      <div className="flip" key={stats.reviewed}>
         <div className={cn("flip-inner min-h-72", flipped && "flipped")}>
-          <button onClick={() => setFlipped(true)} className="flip-face card w-full min-h-72 p-8 flex flex-col items-center justify-center text-center" aria-label="הצגת התשובה">
+          <button type="button" tabIndex={flipped ? -1 : 0} aria-hidden={flipped} onClick={() => setFlipped(true)} className="flip-face card w-full min-h-72 p-8 flex flex-col items-center justify-center text-center">
             {card.topicName && <span className="mb-4 text-xs text-fg-subtle">{card.topicName}</span>}
             <p className="text-xl font-semibold whitespace-pre-wrap leading-relaxed" dir="auto">
               {card.front}
@@ -178,7 +189,7 @@ export function ReviewSession({ cards, topicId, subjectId }: { cards: ReviewCard
         <Keyboard className="h-3.5 w-3.5" /> רווח להפיכה · 1-4 לדירוג
       </p>
       <div className="mt-4 text-center">
-        <Link href="/flashcards" className="hit inline-block px-3 py-2 text-xs text-fg-muted hover:text-fg" onClick={() => stats.reviewed && finish(stats.reviewed)}>
+        <Link href="/flashcards" className="hit inline-block px-3 py-2 text-xs text-fg-muted hover:text-fg" onClick={() => stats.reviewed > 0 && void log(stats.reviewed)}>
           סיום מוקדם
         </Link>
       </div>

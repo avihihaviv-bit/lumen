@@ -12,18 +12,28 @@ export const setTheme = authedAction(z.object({ theme: z.enum(["light", "dark", 
   (await cookies()).set("lumen_theme", theme, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
 });
 
+/** A wrong time zone would break every date in the app. */
+function validZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return !!tz;
+  } catch {
+    return false;
+  }
+}
+
 const availability = z.array(z.number().int().min(0).max(720)).length(7);
 
 export const updatePreferences = authedAction(
   z.object({
-    name: z.string().trim().min(1).max(60).optional(),
+    name: z.string().trim().min(1, "נא להזין שם").max(60).optional(),
     locale: z.enum(["he", "en"]).optional(),
     grade: z.string().max(40).nullish(),
     dailyGoalMinutes: z.number().int().min(5).max(600).optional(),
     availability: availability.optional(),
     learningGoals: z.string().max(2000).optional(),
     learningStyle: z.string().max(500).optional(),
-    timezone: z.string().max(64).optional(),
+    timezone: z.string().max(64).refine(validZone, "אזור זמן לא תקין").optional(),
     onboardingCompleted: z.boolean().optional(),
     notifications: z
       .object({

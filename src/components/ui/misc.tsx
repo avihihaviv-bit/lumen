@@ -97,7 +97,7 @@ export function EmptyState({
   return (
     <div className={cn("flex flex-col items-center justify-center text-center py-10 px-4", className)}>
       {icon && <div className="grid place-items-center h-14 w-14 rounded-2xl bg-primary-soft text-primary mb-4">{icon}</div>}
-      <h3 className="font-semibold">{title}</h3>
+      <h2 className="font-semibold">{title}</h2>
       {description && <p className="text-sm text-fg-muted mt-1.5 max-w-sm">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>

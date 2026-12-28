@@ -17,6 +17,8 @@ export type CompleteOptions = {
   messages: AIMessage[];
   maxTokens?: number;
   effort?: AIEffort;
+  /** The student pressed stop: the answer ends here, and it is nobody's failure. */
+  signal?: AbortSignal;
 };
 
 export type Usage = { inputTokens: number; outputTokens: number };

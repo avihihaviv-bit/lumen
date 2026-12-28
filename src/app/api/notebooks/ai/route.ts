@@ -98,18 +98,24 @@ export async function POST(req: Request) {
   if (b.followup) messages.push({ role: "user", content: b.followup });
 
   const enc = new TextEncoder();
+  // Stopped or closed: the answer ends here, and it doesn't count as a failure of the key.
+  const stopped = new AbortController();
   const stream = new ReadableStream({
+    cancel() {
+      stopped.abort();
+    },
     async start(controller) {
       try {
         const r = await ai.stream(
-          { system, messages, maxTokens: b.followup || ["ask", "quiz", "explain", "tips", "mistakes"].includes(b.action) ? 1600 : 1200, effort: "low" },
+          { system, messages, maxTokens: b.followup || ["ask", "quiz", "explain", "tips", "mistakes"].includes(b.action) ? 1600 : 1200, effort: "low", signal: stopped.signal },
           (d) => controller.enqueue(enc.encode(d)),
         );
         await recordUsage(user.id, `notebook:${b.followup ? "followup" : b.action}`, r.usage);
       } catch (e) {
+        if (stopped.signal.aborted) return;
         controller.enqueue(enc.encode(`\n[[ERROR]]${e instanceof AIError ? e.userMessage : "התשובה נקטעה. נסו שוב."}`));
       } finally {
-        controller.close();
+        if (!stopped.signal.aborted) controller.close();
       }
     },
   });

@@ -1,10 +1,11 @@
 "use client";
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Bold, Highlighter, Italic, Sparkles, Underline } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { AIActions } from "./ai-helper";
+import { addBlocks, freshLine, setBlock, setList } from "./editor-commands";
 import type { NbAiAction } from "@/lib/notebook-ai";
 
 export type SlashItem = { id: string; label: string; emoji: string; keys: string; run: (e: Editor) => void };
@@ -12,18 +13,18 @@ export type SlashItem = { id: string; label: string; emoji: string; keys: string
 /** Items of the "/" menu. Files and AI come from the page (they need its upload inputs and AI helper). */
 export function slashItems(o: { pickImage: () => void; pickFile: () => void; ai: (a: NbAiAction) => void }): SlashItem[] {
   return [
-    { id: "p", label: "טקסט רגיל", emoji: "¶", keys: "טקסט פסקה text", run: (e) => e.chain().focus().setParagraph().run() },
-    { id: "h2", label: "כותרת", emoji: "H", keys: "כותרת heading h2", run: (e) => e.chain().focus().setHeading({ level: 2 }).run() },
-    { id: "h3", label: "כותרת משנה", emoji: "h", keys: "כותרת משנה subheading h3", run: (e) => e.chain().focus().setHeading({ level: 3 }).run() },
-    { id: "ul", label: "רשימה", emoji: "•", keys: "רשימה תבליטים list bullet", run: (e) => e.chain().focus().toggleBulletList().run() },
-    { id: "ol", label: "רשימה ממוספרת", emoji: "1.", keys: "רשימה ממוספרת מספרים numbered", run: (e) => e.chain().focus().toggleOrderedList().run() },
-    { id: "todo", label: "רשימת משימות", emoji: "☑️", keys: "משימות צק ליסט וי todo check", run: (e) => e.chain().focus().toggleTaskList().run() },
-    { id: "table", label: "טבלה", emoji: "📊", keys: "טבלה table", run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run() },
+    { id: "p", label: "טקסט רגיל", emoji: "¶", keys: "טקסט פסקה text", run: (e) => setBlock(e, "p") },
+    { id: "h2", label: "כותרת", emoji: "H", keys: "כותרת heading h2", run: (e) => setBlock(e, "h2") },
+    { id: "h3", label: "כותרת משנה", emoji: "h", keys: "כותרת משנה subheading h3", run: (e) => setBlock(e, "h3") },
+    { id: "ul", label: "רשימה", emoji: "•", keys: "רשימה תבליטים list bullet", run: (e) => setList(e, "bulletList") },
+    { id: "ol", label: "רשימה ממוספרת", emoji: "1.", keys: "רשימה ממוספרת מספרים numbered", run: (e) => setList(e, "orderedList") },
+    { id: "todo", label: "רשימת משימות", emoji: "☑️", keys: "משימות צק ליסט וי todo check", run: (e) => setList(e, "taskList") },
+    { id: "table", label: "טבלה", emoji: "📊", keys: "טבלה table", run: (e) => (freshLine(e), e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run()) },
     { id: "img", label: "תמונה", emoji: "🖼️", keys: "תמונה image photo צילום", run: () => o.pickImage() },
     { id: "file", label: "קובץ", emoji: "📎", keys: "קובץ file pdf צירוף", run: () => o.pickFile() },
-    { id: "draw", label: "ציור וצורות", emoji: "✏️", keys: "ציור צורות draw shapes", run: (e) => e.chain().focus().insertContent([{ type: "drawing" }, { type: "paragraph" }]).run() },
+    { id: "draw", label: "ציור וצורות", emoji: "✏️", keys: "ציור צורות draw shapes", run: (e) => addBlocks(e, [{ type: "drawing" }]) },
     { id: "quote", label: "ציטוט / הדגשה", emoji: "❝", keys: "ציטוט quote", run: (e) => e.chain().focus().toggleBlockquote().run() },
-    { id: "hr", label: "קו מפריד", emoji: "—", keys: "קו מפריד divider hr", run: (e) => e.chain().focus().setHorizontalRule().run() },
+    { id: "hr", label: "קו מפריד", emoji: "—", keys: "קו מפריד divider hr", run: (e) => addBlocks(e, [{ type: "horizontalRule" }]) },
     { id: "ai-continue", label: "AI: המשך לכתוב", emoji: "✨", keys: "ai בינה המשך continue", run: () => o.ai("continue") },
     { id: "ai-summary", label: "AI: סכם את הדף", emoji: "✨", keys: "ai בינה סיכום summary", run: () => o.ai("summary") },
     { id: "ai-quiz", label: "AI: שאלות תרגול", emoji: "✨", keys: "ai בינה שאלות מבחן quiz", run: () => o.ai("quiz") },
@@ -41,6 +42,23 @@ function slashQuery(e: Editor): { q: string; from: number } | null {
   return m ? { q: m[1], from: $from.pos - m[1].length - 1 } : null;
 }
 
+/** Re-renders on scroll and resize while `on`, so a menu placed next to the text stays next to it. */
+function useFollowScroll(on: boolean) {
+  const [n, tick] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    if (!on) return;
+    // Scrolling inside the menu itself doesn't move the text.
+    const go = (e: Event) => !(e.target instanceof Element && e.target.closest("[role=listbox]")) && tick();
+    window.addEventListener("scroll", go, { capture: true, passive: true });
+    window.addEventListener("resize", go);
+    return () => {
+      window.removeEventListener("scroll", go, { capture: true });
+      window.removeEventListener("resize", go);
+    };
+  }, [on]);
+  return n;
+}
+
 export type SlashHandle = { onKey: (ev: KeyboardEvent) => boolean };
 
 /** The "/" menu, as in Google Docs and Notion: type / and pick what to add. */
@@ -52,6 +70,7 @@ export const SlashMenu = forwardRef<SlashHandle, { editor: Editor; items: SlashI
   const q = st.s?.q.toLowerCase() ?? "";
   const shown = st.s && dismissed !== st.s.from ? items.filter((x) => !q || x.label.toLowerCase().includes(q) || x.keys.toLowerCase().includes(q)) : [];
   const open = shown.length > 0;
+  useFollowScroll(open);
   useEffect(() => setI(0), [q]);
   useEffect(() => {
     if (!st.s) setDismissed(null);
@@ -146,6 +165,7 @@ export function SelectionBubble({ editor, onAI }: { editor: Editor; onAI: (a: Nb
       document.removeEventListener("keyup", up);
     };
   }, []);
+  const scrolled = useFollowScroll(show && settled);
   useLayoutEffect(() => {
     if (!show || !settled) return setPos(null);
     const a = editor.view.coordsAtPos(st.from);
@@ -159,7 +179,7 @@ export function SelectionBubble({ editor, onAI }: { editor: Editor; onAI: (a: Nb
     if (top + h > innerHeight - 8) top = Math.max(72, a.top - h - 8);
     const mid = (Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2;
     setPos({ top, left: Math.max(8, Math.min(mid - w / 2, innerWidth - w - 8)) });
-  }, [show, st.from, st.to, settled, editor, ai]);
+  }, [show, st.from, st.to, settled, editor, ai, scrolled]);
   if (!show || !settled) return null;
   const c = () => editor.chain().focus();
   const b = (label: string, on: boolean, run: () => void, icon: React.ReactNode) => (

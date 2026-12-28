@@ -80,7 +80,7 @@ export function todayTasks(a: Analysis, due: { subject: string; method: string; 
   for (const d of [...due].sort((x, y) => y.n - x.n).slice(0, 3)) {
     const m = methodOf(d.subject, d.method);
     if (!m) continue;
-    tasks.push({ kind: "review", subject: d.subject as SmartSubject, title: `חזרה: ${d.n} פריטים ב${he(d.subject)}`, why: "הגיע הזמן לחזור עליהם — ממש לפני שהם נשכחים.", href: `/study/${d.subject}/${d.method}?review=1`, minutes: Math.min(15, 2 + d.n) });
+    tasks.push({ kind: "review", subject: d.subject as SmartSubject, title: `חזרה: ${d.n === 1 ? "פריט אחד" : `${d.n} פריטים`} ב${he(d.subject)}`, why: "הגיע הזמן לחזור עליהם — ממש לפני שהם נשכחים.", href: `/study/${d.subject}/${d.method}?review=1`, minutes: Math.min(15, 2 + d.n) });
   }
   for (const w of a.weak.slice(0, 2)) {
     const rec = recommendMethod(w.subject as SmartSubject, a);

@@ -55,6 +55,8 @@ function PodcastPanel({ id, initial, aiReady }: { id: string; initial?: Podcast;
   const [voices, setVoices] = useState(() => ({ a: null as SpeechSynthesisVoice | null, b: null as SpeechSynthesisVoice | null, has: true, any: true }));
   const supported = typeof window !== "undefined" && "speechSynthesis" in window;
   const playingRef = useRef(false);
+  /** Only the line that is being read now may go on to the next one: stopping a line also reports that it ended. */
+  const turn = useRef(0);
 
   useEffect(() => {
     if (!supported) return;
@@ -73,6 +75,7 @@ function PodcastPanel({ id, initial, aiReady }: { id: string; initial?: Podcast;
   const speakFrom = useCallback(
     (i: number) => {
       if (!supported || !pod) return;
+      const mine = ++turn.current;
       speechSynthesis.cancel();
       const line = flat[i];
       if (!line) {
@@ -89,7 +92,13 @@ function PodcastPanel({ id, initial, aiReady }: { id: string; initial?: Podcast;
       // With a single Hebrew voice the two hosts still sound different.
       u.pitch = line.host === "B" && voices.a === voices.b ? 1.35 : 1;
       u.onend = () => {
-        if (playingRef.current) speakFrom(i + 1);
+        if (playingRef.current && mine === turn.current) speakFrom(i + 1);
+      };
+      u.onerror = () => {
+        if (mine !== turn.current || !playingRef.current) return;
+        playingRef.current = false;
+        setPlaying(false);
+        setError("ההקראה נעצרה. לחצו שוב על ניגון.");
       };
       speechSynthesis.speak(u);
     },
@@ -104,7 +113,9 @@ function PodcastPanel({ id, initial, aiReady }: { id: string; initial?: Podcast;
     } else {
       playingRef.current = true;
       setPlaying(true);
-      speakFrom(Math.max(0, index));
+      setError(null);
+      // After the end, play starts from the beginning.
+      speakFrom(index >= flat.length - 1 ? 0 : Math.max(0, index));
     }
   };
   const jump = (i: number) => {
@@ -112,13 +123,22 @@ function PodcastPanel({ id, initial, aiReady }: { id: string; initial?: Podcast;
     else if (flat[i]) setPos({ c: flat[i].ci, l: flat[i].li });
   };
 
+  // A new speed is heard at once, from the start of the current line.
+  const [restart, setRestart] = useState(0);
+  const again = useRef(() => {});
+  useEffect(() => void (again.current = () => playingRef.current && speakFrom(Math.max(0, index))));
+  useEffect(() => {
+    if (restart) again.current();
+  }, [restart]);
+
   const generate = async (regenerate = false) => {
     setBusy(true);
     setError(null);
     const r = await podcastFromMaterial({ id, regenerate });
     setBusy(false);
     if (!r.ok) return setError(r.error);
-    speechSynthesis?.cancel();
+    turn.current++;
+    if (supported) speechSynthesis.cancel();
     playingRef.current = false;
     setPlaying(false);
     setPod(r.data);
@@ -160,7 +180,7 @@ function PodcastPanel({ id, initial, aiReady }: { id: string; initial?: Podcast;
           </div>
           <label className="flex items-center gap-1 text-xs">
             מהירות
-            <select value={rate} onChange={(e) => setRate(Number(e.target.value))} className="rounded-md bg-white/15 px-1 py-0.5 text-white">
+            <select value={rate} onChange={(e) => (setRate(Number(e.target.value)), setRestart((n) => n + 1))} className="rounded-md bg-white/15 px-1 py-0.5 text-white">
               {[0.8, 1, 1.2, 1.5].map((r) => <option key={r} value={r} className="text-black">{r}×</option>)}
             </select>
           </label>
@@ -221,7 +241,7 @@ function AskPanel({ id, aiReady }: { id: string; aiReady: boolean }) {
         ))}
       </div>
       <form onSubmit={send} className="flex items-end gap-2">
-        <Textarea value={q} onChange={(e) => setQ(e.target.value)} rows={2} placeholder="למשל: תסביר לי שוב את החלק השני בפשטות" aria-label="שאלה" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }} />
+        <Textarea value={q} onChange={(e) => setQ(e.target.value)} rows={2} placeholder="למשל: תסביר לי שוב את החלק השני בפשטות" aria-label="שאלה" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) send(e); }} />
         <Button type="submit" loading={busy} aria-label="שליחה"><Send className="h-4 w-4" /></Button>
       </form>
       {error && <Alert tone="danger">{error}</Alert>}

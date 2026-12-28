@@ -68,6 +68,7 @@ export const notesFromSource = authedAction(
       }));
     }
     await recordUsage(userId, kind === "youtube" ? "youtube_notes" : kind === "lecture" ? "lecture_notes" : "notes", usage);
+    if (kind !== "youtube" && text.length > 120_000) content += "\n\n> שימו לב: החומר ארוך, והסיכום מבוסס על 120,000 התווים הראשונים שלו.";
     const heading = content.match(/^#\s+(.+)$/m)?.[1]?.trim();
     const [m] = await db
       .insert(materials)

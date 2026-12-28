@@ -43,9 +43,11 @@ export function PhysicsProblems({ due }: { due: string[] }) {
   const [done, setDone] = useState<null | { ok: boolean; why: string | null }>(null);
   const [hints, setHints] = useState(0);
   const [n, setN] = useState(1);
+  const [badNumber, setBadNumber] = useState(false);
 
   const submit = async () => {
     const v = parseAnswer(ans);
+    setBadNumber(v === null);
     if (v === null) return;
     const ok = near(v, prob.answer);
     const why = ok ? null : (prob.wrong.find((w) => near(v, w.value))?.why ?? null);
@@ -106,6 +108,7 @@ export function PhysicsProblems({ due }: { due: string[] }) {
               <Input value={ans} onChange={(e) => setAns(e.target.value)} dir="ltr" placeholder={`מספר, ב-${prob.unit}`} disabled={!!done} aria-label="התשובה" className="max-w-48" />
               {!done && <Button type="submit" disabled={!ans.trim()}>בדיקה</Button>}
             </div>
+            {badNumber && !done && <p role="alert" className="text-sm text-danger">כתבו מספר, למשל 12 או 2.5. את היחידות לא צריך לכתוב.</p>}
             {!done && <Hints subject="physics" question={prob.text} attempt={ans} hints={prob.hints} used={hints} onUse={() => setHints((h) => h + 1)} />}
           </form>
         )}
@@ -183,6 +186,8 @@ function EnergyBars({ s, reveal }: { s: Extract<Scene, { kind: "energy" }>; reve
   );
 }
 
+const dirHe = { right: "ימינה", left: "שמאלה", none: "אין (מאוזן)" } as const;
+
 /** Visual learning: read force arrows and energy bars, then conclude. */
 export function PhysicsVisual() {
   const p = usePractice("physics", "visual");
@@ -190,10 +195,12 @@ export function PhysicsVisual() {
   const [dir, setDir] = useState<string | null>(null);
   const [val, setVal] = useState("");
   const [done, setDone] = useState<boolean | null>(null);
+  const [badNumber, setBadNumber] = useState(false);
   const [hints, setHints] = useState(0);
   const rightVal = s.kind === "forces" ? s.net : s.ek;
   const submit = async () => {
     const v = parseAnswer(val);
+    setBadNumber(v === null);
     if (v === null || (s.kind === "forces" && !dir)) return;
     const ok = near(v, rightVal) && (s.kind === "energy" || dir === s.dir || (s.net === 0 && dir === "none"));
     setDone(ok);
@@ -205,11 +212,10 @@ export function PhysicsVisual() {
       correct: ok,
       score: ok ? Math.max(0.5, 1 - hints * 0.2) : 0,
       hintsUsed: hints,
-      mistake: ok ? null : { q: s.kind === "forces" ? `ימינה: ${s.right.join("+")} N, שמאלה: ${s.left.join("+") || 0} N — כוח שקול?` : `נפל מ-${s.H} m, עכשיו ב-${s.h} m — Ek?`, given: `${val}${dir ? ` ${dir}` : ""}`, right: s.kind === "forces" ? `${s.net} N ${s.dir}` : `${s.ek} J` },
+      mistake: ok ? null : { q: s.kind === "forces" ? `ימינה: ${s.right.join("+")} N, שמאלה: ${s.left.join("+") || 0} N — כוח שקול?` : `נפל מ-${s.H} m, עכשיו ב-${s.h} m — Ek?`, given: `${val} ${s.kind === "forces" ? `N ${dirHe[dir as keyof typeof dirHe]}` : "J"}`, right: s.kind === "forces" ? `${s.net} N ${dirHe[s.dir]}` : `${s.ek} J` },
     });
   };
   const next = () => (setS(makeScene()), setDir(null), setVal(""), setDone(null), setHints(0));
-  const dirHe = { right: "ימינה", left: "שמאלה", none: "אין (מאוזן)" } as const;
   return (
     <div className="space-y-4">
       <SessionBar answered={p.answered} correct={p.correct} streak={p.streak} />
@@ -237,6 +243,7 @@ export function PhysicsVisual() {
           <Input value={val} onChange={(e) => setVal(e.target.value)} dir="ltr" placeholder={s.kind === "forces" ? "גודל (N)" : "Ek (J)"} aria-label="התשובה" className="max-w-40" disabled={done !== null} />
           {done === null && <Button type="submit" disabled={!val.trim() || (s.kind === "forces" && !dir)}>בדיקה</Button>}
         </form>
+        {badNumber && done === null && <p role="alert" className="text-sm text-danger">כתבו מספר, למשל 12 או 2.5. את היחידות לא צריך לכתוב.</p>}
         {done === null && (
           <Hints
             subject="physics"

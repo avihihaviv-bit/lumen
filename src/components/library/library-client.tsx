@@ -1,4 +1,5 @@
 "use client";
+import { useDismiss } from "@/lib/use-dismiss";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -35,6 +36,14 @@ export function LibraryClient({ items, folders, subjects, topics, exams, aiReady
   const [importing, setImporting] = useState(false);
   const [menu, setMenu] = useState(false);
   const folder = sp.get("folder") ?? "";
+  // Going back changes the search in the address: the box follows it.
+  const urlQ = sp.get("q") ?? "";
+  const [seenQ, setSeenQ] = useState(urlQ);
+  if (urlQ !== seenQ) {
+    setSeenQ(urlQ);
+    setQ(urlQ);
+  }
+  const menuRef = useDismiss<HTMLDivElement>(menu, () => setMenu(false));
 
   const setParam = (k: string, v: string) => {
     const p = new URLSearchParams(sp.toString());
@@ -55,19 +64,21 @@ export function LibraryClient({ items, folders, subjects, topics, exams, aiReady
   const rename = async (f: Opt) => {
     const name = prompt("שם חדש", f.name);
     if (!name?.trim()) return;
-    await renameFolder({ id: f.id, name });
+    const r = await renameFolder({ id: f.id, name });
+    if (!r.ok) return toast({ tone: "error", title: r.error });
     router.refresh();
   };
   const removeFolder = async (f: Opt) => {
     if (!confirm(`למחוק את התיקייה "${f.name}"? החומרים עצמם לא יימחקו.`)) return;
-    await deleteFolder({ id: f.id });
+    const r = await deleteFolder({ id: f.id });
+    if (!r.ok) return toast({ tone: "error", title: r.error });
     if (folder === f.id) setParam("folder", "");
     router.refresh();
   };
 
   return (
     <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-      <aside className="card p-3 h-fit">
+      <aside aria-label="תיקיות וסינון" className="card p-3 h-fit">
         <div className="flex items-center justify-between px-2 mb-1">
           <span className="text-sm font-semibold">תיקיות</span>
           <button onClick={newFolder} className="p-1 text-fg-muted hover:text-primary" aria-label="תיקייה חדשה">
@@ -89,10 +100,10 @@ export function LibraryClient({ items, folders, subjects, topics, exams, aiReady
                 <span className="truncate">{f.name}</span>
                 <span className="ms-auto text-xs text-fg-subtle">{counts[f.id] ?? 0}</span>
               </button>
-              <button onClick={() => rename(f)} className="p-1 opacity-0 group-hover:opacity-100" aria-label="שינוי שם">
+              <button onClick={() => rename(f)} className="p-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:p-2 [@media(hover:none)]:opacity-100" aria-label={`שינוי השם של ${f.name}`}>
                 <Pencil className="h-3 w-3" />
               </button>
-              <button onClick={() => removeFolder(f)} className="p-1 pe-2 opacity-0 group-hover:opacity-100 hover:text-danger" aria-label="מחיקת תיקייה">
+              <button onClick={() => removeFolder(f)} className="p-1 pe-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:p-2 [@media(hover:none)]:opacity-100 hover:text-danger" aria-label={`מחיקת התיקייה ${f.name}`}>
                 <Trash2 className="h-3 w-3" />
               </button>
             </li>
@@ -129,12 +140,12 @@ export function LibraryClient({ items, folders, subjects, topics, exams, aiReady
                 </option>
               ))}
             </Select>
-            <div className="relative">
+            <div className="relative" ref={menuRef}>
               <Button onClick={() => setMenu((m) => !m)} aria-expanded={menu}>
                 <Plus className="h-4 w-4" /> חדש
               </Button>
               {menu && (
-                <div className="absolute end-0 z-20 mt-1 w-48 card p-1 shadow-[var(--shadow-lg)]" onMouseLeave={() => setMenu(false)}>
+                <div className="absolute end-0 z-20 mt-1 w-48 card p-1 shadow-[var(--shadow-lg)]">
                   {(
                     [
                       ["note", NotebookPen, "הערה / סיכום"],

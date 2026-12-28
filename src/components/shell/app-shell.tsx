@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Flame, MoreHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/components/providers/i18n";
@@ -9,6 +9,7 @@ import { NAV, MOBILE_TABS } from "./nav-config";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 import { NotificationsBell } from "./notifications-bell";
+import { NavProgress } from "./nav-progress";
 import { ScrolyReminder } from "@/components/scroly/scroly-reminder";
 import type { ScrolySettings } from "@/db/schema";
 
@@ -34,11 +35,24 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const pathname = usePathname();
   const { dict } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
+  const more = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = more.current;
+    if (!d) return;
+    if (moreOpen && !d.open) d.showModal();
+    if (!moreOpen && d.open) d.close();
+    if (!moreOpen) return;
+    // The page behind stays where it is.
+    const { overflow } = document.documentElement.style;
+    document.documentElement.style.overflow = "hidden";
+    return () => void (document.documentElement.style.overflow = overflow);
+  }, [moreOpen]);
 
   return (
     <div className="min-h-dvh lg:flex">
+      <NavProgress />
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex fixed inset-y-0 start-0 w-64 flex-col border-e border-border bg-elevated/80 backdrop-blur-xl z-30">
+      <aside aria-label="תפריט ראשי" className="hidden lg:flex fixed inset-y-0 start-0 w-64 flex-col border-e border-border bg-elevated/80 backdrop-blur-xl z-30">
         <div className="px-5 py-5">
           <Link href="/dashboard" aria-label={dict.app.name}>
             <Logo />
@@ -115,26 +129,31 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           {MOBILE_TABS.map((it) => {
             const active = isActive(pathname, it.href);
             return (
-              <Link key={it.href} href={it.href} className={cn("flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium", active ? "text-primary" : "text-fg-muted")}>
+              <Link key={it.href} href={it.href} aria-current={active ? "page" : undefined} className={cn("flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium", active ? "text-primary" : "text-fg-muted")}>
                 <it.icon className="h-5 w-5" />
                 {dict.nav[it.key]}
               </Link>
             );
           })}
-          <button onClick={() => setMoreOpen(true)} className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-fg-muted" aria-haspopup="dialog">
+          <button type="button" onClick={() => setMoreOpen(true)} className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-fg-muted" aria-haspopup="dialog">
             <MoreHorizontal className="h-5 w-5" />
             {dict.nav.more}
           </button>
         </div>
       </nav>
 
-      {moreOpen && (
-        <div className="lg:hidden fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label={dict.nav.more}>
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setMoreOpen(false)} />
-          <div className="absolute bottom-0 inset-x-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-elevated p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] animate-fade-in">
+      <dialog
+        ref={more}
+        onClose={() => setMoreOpen(false)}
+        onClick={(e) => e.target === more.current && setMoreOpen(false)}
+        aria-label={dict.nav.more}
+        className="lg:hidden m-0 mt-auto w-full max-w-none max-h-[80dvh] overscroll-contain rounded-t-3xl border-0 bg-elevated p-0 text-fg backdrop:bg-black/40 backdrop:backdrop-blur-sm"
+      >
+        {moreOpen && (
+          <div className="p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] animate-fade-in">
             <div className="flex items-center justify-between mb-4">
-              <LevelCard user={user} />
-              <button onClick={() => setMoreOpen(false)} className="p-2 text-fg-muted" aria-label={dict.common.close}>
+              <LevelCard user={user} onNavigate={() => setMoreOpen(false)} />
+              <button type="button" onClick={() => setMoreOpen(false)} className="p-2 text-fg-muted" aria-label={dict.common.close}>
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -144,6 +163,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                   key={it.href}
                   href={it.href}
                   onClick={() => setMoreOpen(false)}
+                  aria-current={isActive(pathname, it.href) ? "page" : undefined}
                   className={cn(
                     "flex flex-col items-center gap-2 rounded-2xl p-3 text-center text-xs font-medium",
                     isActive(pathname, it.href) ? "bg-primary-soft text-primary" : "bg-subtle text-fg",
@@ -155,15 +175,15 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               ))}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </div>
   );
 }
 
-function LevelCard({ user }: { user: ShellUser }) {
+function LevelCard({ user, onNavigate }: { user: ShellUser; onNavigate?: () => void }) {
   return (
-    <Link href="/achievements" className="flex-1 block rounded-xl p-2.5 hover:bg-subtle">
+    <Link href="/achievements" onClick={onNavigate} className="flex-1 block rounded-xl p-2.5 hover:bg-subtle">
       <div className="flex items-center gap-3">
         <span className="grid h-10 w-10 place-items-center rounded-xl hero-gradient text-sm font-bold text-white shadow-sm">{user.level}</span>
         <div className="min-w-0 flex-1">

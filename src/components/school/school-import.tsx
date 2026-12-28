@@ -63,11 +63,14 @@ export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; na
 
   const save = async () => {
     const chosen = (items ?? []).filter((i) => i.pick);
+    const broken = chosen.find((i) => !i.title.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(i.date));
+    if (broken) return setError(broken.title.trim() ? `חסר תאריך למבחן "${broken.title}"` : "יש מבחן בלי שם. כתבו לו שם, או הסירו את הסימון שלו.");
+    setError(null);
     setBusy("save");
     const r = await importExams({ items: chosen.map((i) => ({ title: i.title, date: i.date, subjectId: i.subjectId, notes: i.notes })) });
     setBusy(null);
     if (!r.ok) return setError(r.error);
-    setDone(r.data.added ? `נוספו ${r.data.added} מבחנים ללוח` : "כל המבחנים כבר היו בלוח");
+    setDone(r.data.added ? r.data.added === 1 ? "נוסף מבחן אחד ללוח" : `נוספו ${r.data.added} מבחנים ללוח` : "כל המבחנים כבר היו בלוח");
     setItems(null);
     setFiles([]);
     setText("");
@@ -133,17 +136,17 @@ export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; na
 
         {items && items.length > 0 && (
           <div className="space-y-2">
-            <div className="text-sm font-medium">נמצאו {items.length}. בדקו ותקנו לפני השמירה:</div>
+            <div className="text-sm font-medium">{items.length === 1 ? "נמצא מבחן אחד" : `נמצאו ${items.length} מבחנים`}. בדקו ותקנו לפני השמירה:</div>
             <ul className="space-y-2">
               {items.map((it, i) => (
-                <li key={`${it.title}-${it.date}`} className={`grid gap-2 rounded-xl border p-2 sm:grid-cols-[auto_1fr_9.5rem_10rem] sm:items-center ${it.pick ? "border-primary/40" : "border-border opacity-60"}`}>
+                <li key={i} className={`grid gap-2 rounded-xl border p-2 sm:grid-cols-[auto_1fr_9.5rem_10rem] sm:items-center ${it.pick ? "border-primary/40" : "border-border opacity-60"}`}>
                   <input type="checkbox" checked={it.pick} onChange={(e) => set(i, { pick: e.target.checked })} aria-label={`לייבא ${it.title}`} className="h-4 w-4" />
                   <div className="min-w-0">
-                    <Input value={it.title} onChange={(e) => set(i, { title: e.target.value })} aria-label="שם המבחן" />
+                    <Input value={it.title} onChange={(e) => set(i, { title: e.target.value })} aria-label={`שם מבחן ${i + 1}`} maxLength={160} />
                     {it.exists && <Badge className="mt-1">כבר בלוח</Badge>}
                   </div>
-                  <Input type="date" value={it.date} onChange={(e) => set(i, { date: e.target.value })} aria-label="תאריך" title={formatDateHe(it.date)} />
-                  <Select value={it.subjectId ?? ""} onChange={(e) => set(i, { subjectId: e.target.value || null })} aria-label="מקצוע">
+                  <Input type="date" value={it.date} onChange={(e) => set(i, { date: e.target.value })} aria-label={`תאריך מבחן ${i + 1}`} title={it.date ? formatDateHe(it.date) : undefined} />
+                  <Select value={it.subjectId ?? ""} onChange={(e) => set(i, { subjectId: e.target.value || null })} aria-label={`מקצוע מבחן ${i + 1}`}>
                     <option value="">{it.subjectName ? `${it.subjectName} (לא ברשימה)` : "ללא מקצוע"}</option>
                     {subjects.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
@@ -153,7 +156,7 @@ export function SchoolImport({ subjects, aiReady }: { subjects: { id: string; na
               ))}
             </ul>
             <Button onClick={save} loading={busy === "save"} disabled={!items.some((i) => i.pick)}>
-              <CalendarPlus className="h-4 w-4" /> הוספת {items.filter((i) => i.pick).length} מבחנים ללוח
+              <CalendarPlus className="h-4 w-4" /> {items.filter((i) => i.pick).length === 1 ? "הוספת מבחן אחד ללוח" : `הוספת ${items.filter((i) => i.pick).length} מבחנים ללוח`}
             </Button>
           </div>
         )}

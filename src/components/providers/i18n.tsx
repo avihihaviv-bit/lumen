@@ -1,4 +1,5 @@
 "use client";
+import "./action-network";
 import { createContext, useContext } from "react";
 import type { Dictionary, Locale } from "@/i18n";
 

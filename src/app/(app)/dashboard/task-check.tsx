@@ -2,18 +2,25 @@
 import { useState, useTransition } from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { useToast } from "@/components/ui/toast";
 import { toggleTask } from "@/server/actions/schedule";
 
 export function TaskCheck({ id, title, meta, overdue }: { id: string; title: string; meta: string; overdue: boolean }) {
   const [done, setDone] = useState(false);
-  const [, start] = useTransition();
+  const [pending, start] = useTransition();
+  const toast = useToast();
   return (
     <li className="flex items-start gap-2.5">
       <button
+        type="button"
+        disabled={pending}
         onClick={() =>
           start(async () => {
             setDone(!done);
-            await toggleTask({ id, done: !done });
+            const r = await toggleTask({ id, done: !done });
+            if (r.ok) return;
+            setDone(done);
+            toast({ tone: "error", title: r.error });
           })
         }
         aria-label={`סימון "${title}" כהושלם`}

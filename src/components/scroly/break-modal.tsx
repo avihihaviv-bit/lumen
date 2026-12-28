@@ -31,28 +31,40 @@ export function BreakModal({ open, onClose, onDone }: { open: boolean; onClose: 
     getBreakActivity({}).then((r) => (r.ok ? setAct(r.data) : setError(r.error)));
   }, [open]);
 
+  const [busy, setBusy] = useState(false);
   const finish = async (correct: boolean | null) => {
+    setBusy(true);
     const r = await completeBreak({ activity: act?.kind === "card" ? "card" : act?.kind === "question" ? act.source : "other", correct });
-    if (r.ok) toast({ tone: r.data.xp ? "xp" : "success", title: "הפסקת למידה הושלמה! 🎉", body: r.data.xp ? `+${r.data.xp} XP · ${r.data.today} הפסקות היום` : `${r.data.today} הפסקות היום` });
+    setBusy(false);
+    if (!r.ok) toast({ tone: "error", title: r.error });
+    else toast({ tone: r.data.xp ? "xp" : "success", title: "הפסקת למידה הושלמה! 🎉", body: r.data.xp ? `+${r.data.xp} XP · ${r.data.today} הפסקות היום` : `${r.data.today} הפסקות היום` });
     onDone?.();
     onClose();
   };
   const rateCard = async (rating: 1 | 3) => {
-    if (act?.kind !== "card") return;
-    await reviewCard({ id: act.id, rating });
+    if (act?.kind !== "card" || busy) return;
+    setBusy(true);
+    const r = await reviewCard({ id: act.id, rating });
+    setBusy(false);
+    if (!r.ok) return toast({ tone: "error", title: r.error });
     await finish(rating === 3);
   };
   const check = async () => {
-    if (act?.kind !== "question") return;
+    if (act?.kind !== "question" || busy) return;
+    setBusy(true);
     const r = await checkBreakQuestion({ source: act.source, id: act.id, response: resp });
-    if (r.ok) setResult(r.data);
+    setBusy(false);
+    if (!r.ok) return toast({ tone: "error", title: r.error });
+    setResult(r.data);
   };
 
   return (
     <Modal
       open={open}
-      onClose={async () => {
-        await skipBreak({});
+      onClose={() => {
+        // Closed after answering: the break was done, not skipped.
+        if (result) return void finish(result.correct);
+        void skipBreak({});
         onClose();
       }}
       title="הפסקת למידה קצרה"
@@ -78,10 +90,10 @@ export function BreakModal({ open, onClose, onDone }: { open: boolean; onClose: 
                 {act.back}
               </p>
               <div className="mt-4 grid grid-cols-2 gap-2">
-                <Button variant="secondary" onClick={() => rateCard(1)}>
+                <Button variant="secondary" disabled={busy} onClick={() => rateCard(1)}>
                   לא זכרתי
                 </Button>
-                <Button onClick={() => rateCard(3)}>זכרתי</Button>
+                <Button disabled={busy} onClick={() => rateCard(3)}>זכרתי</Button>
               </div>
             </>
           ) : (
@@ -97,13 +109,13 @@ export function BreakModal({ open, onClose, onDone }: { open: boolean; onClose: 
           {act.type === "mcq" ? (
             <div className="mt-3 space-y-2">
               {act.options.map((o, i) => (
-                <button key={i} disabled={!!result} onClick={() => setResp(String(i))} className={cn("w-full rounded-xl border-2 px-3 py-2 text-start text-sm", resp === String(i) ? "border-primary bg-primary-soft" : "border-border")} dir="auto">
+                <button key={i} type="button" aria-pressed={resp === String(i)} disabled={!!result} onClick={() => setResp(String(i))} className={cn("w-full rounded-xl border-2 px-3 py-2 text-start text-sm", resp === String(i) ? "border-primary bg-primary-soft" : "border-border")} dir="auto">
                   {o}
                 </button>
               ))}
             </div>
           ) : (
-            <Input className="mt-3" dir="ltr" value={resp} disabled={!!result} onChange={(e) => setResp(e.target.value)} placeholder="תשובה" aria-label="תשובה" />
+            <Input className="mt-3" dir="ltr" value={resp} disabled={!!result} maxLength={200} onKeyDown={(e) => e.key === "Enter" && !result && resp.trim() && void check()} onChange={(e) => setResp(e.target.value)} placeholder="תשובה" aria-label="תשובה" />
           )}
           {result ? (
             <div className="mt-4 space-y-3">
@@ -112,12 +124,12 @@ export function BreakModal({ open, onClose, onDone }: { open: boolean; onClose: 
                 {result.correct ? "נכון!" : `התשובה: ${result.answer}`}
               </div>
               <Markdown text={result.explanation} className="text-sm text-fg-muted" />
-              <Button className="w-full" onClick={() => finish(result.correct)}>
+              <Button className="w-full" loading={busy} onClick={() => finish(result.correct)}>
                 סיום ההפסקה
               </Button>
             </div>
           ) : (
-            <Button className="mt-4 w-full" disabled={!resp} onClick={check}>
+            <Button className="mt-4 w-full" disabled={!resp.trim()} loading={busy} onClick={check}>
               בדיקה
             </Button>
           )}

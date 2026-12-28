@@ -17,7 +17,7 @@ type FeynmanResult = Extract<Awaited<ReturnType<typeof analyzeFeynman>>, { ok: t
 export function FeynmanTrainer({ subject, due }: { subject: "physics" | "science" | "hebrew"; due: string[] }) {
   const p = usePractice(subject, "feynman");
   const topics = FEYNMAN_TOPICS.filter((t) => t.subject === subject);
-  const dueIds = due.map((k) => k.split(":").pop());
+  const dueIds = due.filter((k) => k.startsWith(`${subject}:feynman:`)).map((k) => k.split(":").pop());
   const [topicId, setTopicId] = useState(topics.find((t) => dueIds.includes(t.id))?.id ?? topics[0].id);
   const t = topics.find((x) => x.id === topicId)!;
   const [text, setText] = useState("");
@@ -66,7 +66,7 @@ export function FeynmanTrainer({ subject, due }: { subject: "physics" | "science
       </div>
       <div className="card animate-in space-y-4 p-5" key={t.id}>
         <div>
-          <h3 className="text-lg font-bold">🗣️ {t.title}</h3>
+          <h2 className="text-lg font-bold">🗣️ {t.title}</h2>
           <p className="mt-1">{t.prompt}</p>
           <p className="mt-1 text-sm text-fg-muted">כתבו כאילו אתם מסבירים לילד בן 10: מילים פשוטות, דוגמה מהחיים, ולמה זה ככה.</p>
         </div>
@@ -181,9 +181,9 @@ export function RecallTrainer({ subject, materials = RECALL_SCIENCE, due }: { su
         {stage === "read" ? (
           <>
             <p className="text-sm font-medium text-fg-muted">שלב 1 · קראו בריכוז. אחר כך החומר יוסתר.</p>
-            <h3 className="text-lg font-bold">{mat.title}</h3>
+            <h2 className="text-lg font-bold">{mat.title}</h2>
             <p className="leading-loose">{mat.text}</p>
-            <Button onClick={() => setStage("answer")}>
+            <Button onClick={() => (setAnswers([]), setMarks([]), setStage("answer"))}>
               <EyeOff className="h-4 w-4" /> הסתר — אני מוכן/ה
             </Button>
           </>
@@ -245,6 +245,8 @@ export function RecallTrainer({ subject, materials = RECALL_SCIENCE, due }: { su
 }
 
 type Node = { id: string; label: string; x: number; y: number };
+/** Long names get a wider box. */
+const nodeW = (n: Node) => Math.max(160, n.label.length * 13 + 28);
 type Edge = { from: string; to: string; label: string };
 const circle = (labels: string[]): Node[] => labels.map((l, i) => ({ id: `n${i}`, label: l, x: 500 + 360 * Math.cos((2 * Math.PI * i) / labels.length - Math.PI / 2), y: 500 + 380 * Math.sin((2 * Math.PI * i) / labels.length - Math.PI / 2) }));
 
@@ -263,13 +265,16 @@ export function ConceptMapTrainer({ saved }: { saved: { id: string; title: strin
   const [newNode, setNewNode] = useState("");
   const [checked, setChecked] = useState<null | { good: Edge[]; bad: Edge[]; missing: Edge[] }>(null);
   const [mine, setMine] = useState(saved);
-  const drag = useRef<{ id: string; moved: boolean } | null>(null);
+  const drag = useRef<{ id: string; moved: boolean; x: number; y: number } | null>(null);
+  const [saving, setSaving] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const label = (id: string) => byId.get(id)?.label ?? "";
 
   const load = (t: MapTemplate | null, m?: (typeof saved)[number]) => {
-    setTpl(t);
+    // A saved map that was built on one of the ready topics can still be checked.
+    const same = (x: MapTemplate) => m && x.nodes.length === m.nodes.length && x.nodes.every((l) => m.nodes.some((n) => n.label === l));
+    setTpl(t ?? CONCEPT_MAPS.find(same) ?? null);
     setMapId(m?.id);
     setTitle(m?.title ?? t?.title ?? "מפה חדשה");
     setNodes(m?.nodes ?? (t ? circle(t.nodes) : []));
@@ -318,7 +323,10 @@ export function ConceptMapTrainer({ saved }: { saved: { id: string; title: strin
     });
   };
   const save = async () => {
+    if (saving) return;
+    setSaving(true);
     const r = await saveConceptMap({ id: mapId, subject: "science", title, nodes: nodes.map((n) => ({ ...n, x: Math.round(n.x), y: Math.round(n.y) })), edges });
+    setSaving(false);
     if (!r.ok) return toast({ tone: "error", title: r.error });
     setMapId(r.data.id);
     setMine((m) => [{ id: r.data.id, title, nodes, edges }, ...m.filter((x) => x.id !== r.data.id)]);
@@ -348,6 +356,20 @@ export function ConceptMapTrainer({ saved }: { saved: { id: string; title: strin
         <p className="text-sm text-fg-muted">
           {sel ? `נבחר: "${label(sel)}" — עכשיו הקישו על המושג השני.` : "הקישו על מושג, ואז על מושג שני כדי לחבר ביניהם בחץ. אפשר לגרור מושגים."}
         </p>
+        {sel && !tpl && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-danger"
+            onClick={() => {
+              setNodes((ns) => ns.filter((n) => n.id !== sel));
+              setEdges((es) => es.filter((e) => e.from !== sel && e.to !== sel));
+              setSel(null);
+            }}
+          >
+            <Trash2 className="h-4 w-4" /> מחיקת המושג
+          </Button>
+        )}
         <div className="overflow-hidden rounded-2xl bg-subtle">
           <svg
             ref={svg}
@@ -357,6 +379,8 @@ export function ConceptMapTrainer({ saved }: { saved: { id: string; title: strin
             aria-label={`מפת מושגים: ${title}. ${edges.map((e) => `${label(e.from)} ${e.label} ${label(e.to)}`).join(". ")}`}
             onPointerMove={(e) => {
               if (!drag.current) return;
+              // A finger always moves a little: only a real drag moves the concept, otherwise it is a tap.
+              if (!drag.current.moved && Math.hypot(e.clientX - drag.current.x, e.clientY - drag.current.y) < 8) return;
               drag.current.moved = true;
               const pt = point(e);
               setNodes((ns) => ns.map((n) => (n.id === drag.current!.id ? { ...n, ...pt } : n)));
@@ -392,13 +416,13 @@ export function ConceptMapTrainer({ saved }: { saved: { id: string; title: strin
                 aria-label={`מושג: ${n.label}${sel === n.id ? " (נבחר)" : ""}`}
                 onPointerDown={(e) => {
                   (e.target as Element).setPointerCapture?.(e.pointerId);
-                  drag.current = { id: n.id, moved: false };
+                  drag.current = { id: n.id, moved: false, x: e.clientX, y: e.clientY };
                 }}
                 onClick={() => tap(n.id)}
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), tap(n.id))}
                 className="cursor-pointer outline-none"
               >
-                <rect x={n.x - 80} y={n.y - 32} width={160} height={64} rx={18} fill={sel === n.id ? "var(--primary)" : "var(--bg-elevated)"} stroke="var(--primary)" strokeWidth={sel === n.id ? 4 : 2} />
+                <rect x={n.x - nodeW(n) / 2} y={n.y - 32} width={nodeW(n)} height={64} rx={18} fill={sel === n.id ? "var(--primary)" : "var(--bg-elevated)"} stroke="var(--primary)" strokeWidth={sel === n.id ? 4 : 2} />
                 <text x={n.x} y={n.y + 9} textAnchor="middle" fontSize={n.label.length > 9 ? 22 : 27} fontWeight={600} fill={sel === n.id ? "var(--primary-fg)" : "var(--fg)"}>
                   {n.label}
                 </text>
@@ -454,14 +478,16 @@ export function ConceptMapTrainer({ saved }: { saved: { id: string; title: strin
             </Button>
           )}
           <Input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="שם המפה" className="max-w-44" />
-          <Button variant="outline" onClick={save} disabled={!nodes.length}>
+          <Button variant="outline" onClick={save} loading={saving} disabled={!nodes.length}>
             <Save className="h-4 w-4" /> שמירה
           </Button>
           {mapId && (
             <Button
               variant="ghost"
               onClick={async () => {
-                await deleteConceptMap({ id: mapId });
+                if (!confirm(`למחוק את המפה "${title}"?`)) return;
+                const r = await deleteConceptMap({ id: mapId });
+                if (!r.ok) return toast({ tone: "error", title: r.error });
                 setMine((m) => m.filter((x) => x.id !== mapId));
                 load(CONCEPT_MAPS[0]);
               }}

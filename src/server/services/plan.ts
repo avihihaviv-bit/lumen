@@ -128,7 +128,10 @@ export async function regeneratePlan(user: CurrentUser) {
     .limit(1);
   const doneKeys = new Set((old?.items ?? []).filter((i) => i.done).map(itemKey));
   const out = generatePlan({ ...input, studiedToday: 0 });
-  const items: PlanItem[] = out.items.map((i) => ({ ...i, done: doneKeys.has(itemKey(i)) }));
+  const fresh: PlanItem[] = out.items.map((i) => ({ ...i, done: doneKeys.has(itemKey(i)) }));
+  // What was already done today stays in the list, also when the new plan no longer needs it.
+  const keys = new Set(fresh.map(itemKey));
+  const items = [...(old?.items ?? []).filter((i) => i.done && !keys.has(itemKey(i))).map((i) => ({ ...i, id: `done-${i.id.replace(/^(done-)+/, "")}` })), ...fresh];
   const values = { userId: user.id, date: input.today, items, budgetMinutes: out.budgetMinutes, summary: out.summary };
   const [row] = await db
     .insert(dailyPlans)

@@ -1,3 +1,4 @@
+import { relativeDaysHe } from "@/lib/dates";
 import "server-only";
 import type { CurrentUser } from "../auth";
 import { buildPlannerInput, getTodayPlan } from "./plan";
@@ -54,7 +55,7 @@ export async function coachAnswers(user: CurrentUser): Promise<{ answers: CoachA
     id: "ready",
     question: "האם אני מוכן/ה למבחן הבא?",
     answer: next
-      ? `${next.title} (בעוד ${next.days} ימים): מוכנות משוערת ${next.readiness}%. ${next.untested ? `${next.untested} מתוך ${next.topics} הנושאים עדיין לא נבדקו — זה הסיכון הגדול ביותר. ` : ""}${next.readiness >= 75 ? "מצב טוב — המשיכו בתרגול בתנאי מבחן." : next.readiness >= 50 ? `כדאי להתמקד ב: ${next.weakest.join(", ")}.` : `יש פערים משמעותיים. התחילו מ: ${next.weakest.join(", ")}.`}`
+      ? `${next.title} (${relativeDaysHe(next.days)}): ${next.topics ? "" : "למבחן הזה עוד אין נושאים, ולכן אי אפשר להעריך מוכנות. הוסיפו נושאים למבחן או למקצוע שלו."}${!next.topics ? "" : `מוכנות משוערת ${next.readiness}%. ${next.untested ? `${next.untested} מתוך ${next.topics} הנושאים עדיין לא נבדקו — זה הסיכון הגדול ביותר. ` : ""}${next.readiness >= 75 ? "מצב טוב — המשיכו בתרגול בתנאי מבחן." : next.readiness >= 50 ? `כדאי להתמקד ב: ${next.weakest.join(", ")}.` : `יש פערים משמעותיים. התחילו מ: ${next.weakest.join(", ")}.`}`}`
       : "אין מבחנים קרובים ביומן. הוסיפו מבחן כדי שאוכל להעריך מוכנות ולתעדף נושאים.",
     evidence: next ? [`מוכנות = ממוצע ההבנה בנושאי המבחן, משוקלל בסיכון השכחה`, `${next.topics} נושאים במבחן`] : [],
     href: next ? "/practice/new?mode=exam" : "/schedule?tab=exams",
@@ -89,7 +90,7 @@ export async function coachAnswers(user: CurrentUser): Promise<{ answers: CoachA
     else {
       const reasons: string[] = [];
       const topMistake = Object.entries(last).filter(([k]) => k in he.mistakes).sort((x, y) => (y[1] as number) - (x[1] as number))[0];
-      if (topMistake) reasons.push(`הטעות החוזרת היא "${he.mistakes[topMistake[0] as keyof typeof he.mistakes]}" (${topMistake[1]} פעמים השבוע)`);
+      if (topMistake) reasons.push(`הטעות החוזרת היא "${he.mistakes[topMistake[0] as keyof typeof he.mistakes]}" (${topMistake[1] === 1 ? "פעם אחת" : `${topMistake[1]} פעמים`} השבוע)`);
       if (last.minutes > prev.minutes * 1.2) reasons.push("זמן הלמידה עלה אבל הדיוק לא — אולי יותר מדי קריאה חוזרת ומעט שליפה פעילה ותרגול עצמאי");
       if (input.dueCardsTotal > 40) reasons.push(`${input.dueCardsTotal} כרטיסיות שלא נחזרו בזמן — החומר נשכח בין התרגולים`);
       const stuck = practiced.filter((t) => t.failStreak >= 2);

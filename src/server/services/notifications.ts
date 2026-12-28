@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, desc, eq, gte, isNull, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { exams, notifications, tasks } from "@/db/schema";
-import { daysBetween, localDateISO, localMinutesNow, timeToMinutes } from "@/lib/dates";
+import { daysBetween, localDateISO, localMinutesNow, timeToMinutes, relativeDaysHe } from "@/lib/dates";
 import type { CurrentUser } from "../auth";
 import { activeDays, dueCardCount, studyMinutesByDay } from "./stats";
 import { computeStreak } from "@/lib/domain/gamification";
@@ -28,7 +28,7 @@ export async function syncNotifications(user: CurrentUser) {
       if ([0, 1, 3, 7].includes(d))
         out.push({
           kind: "exam",
-          title: d === 0 ? `היום: ${e.title}` : `${e.title} בעוד ${d} ${d === 1 ? "יום" : "ימים"}`,
+          title: `${e.title}: ${relativeDaysHe(d)}`,
           body: d === 0 ? "בהצלחה! נשימה עמוקה, קראו כל שאלה בעיון." : "בדקו את התוכנית היומית — היא כבר מתעדפת את נושאי המבחן.",
           href: "/coach",
           dedupeKey: `exam:${e.id}:${d}`,

@@ -21,7 +21,8 @@ export function ScrolyReminder({ settings, browserPush }: { settings: ScrolySett
     if (!settings.enabled) return;
     try {
       const v = Number(localStorage.getItem(KEY));
-      if (v) last.current = v;
+      if (v) last.current = Math.min(v, Date.now());
+      else localStorage.setItem(KEY, String(last.current));
     } catch {}
     const tick = () => {
       const now = new Date();

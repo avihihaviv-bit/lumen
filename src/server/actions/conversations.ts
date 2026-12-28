@@ -1,6 +1,6 @@
 "use server";
 import { z } from "zod";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, exists } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { conversations, materials, messages } from "@/db/schema";
@@ -17,7 +17,8 @@ export const listConversations = authedAction(z.object({ kind: z.enum(["tutor", 
   const rows = await db
     .select({ id: conversations.id, title: conversations.title, updatedAt: conversations.updatedAt })
     .from(conversations)
-    .where(and(eq(conversations.userId, userId), eq(conversations.kind, kind)))
+    // A conversation whose first question got no answer is empty, and there is nothing to open in it.
+    .where(and(eq(conversations.userId, userId), eq(conversations.kind, kind), exists(db.select({ id: messages.id }).from(messages).where(eq(messages.conversationId, conversations.id)))))
     .orderBy(desc(conversations.updatedAt))
     .limit(50);
   return rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));

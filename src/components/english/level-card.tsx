@@ -33,7 +33,7 @@ export function LevelCard({ view, onStudy }: { view: LevelView; onStudy: (lesson
               <Badge tone={TONE[view.level]}>{LEVEL_HE[view.level]}</Badge> <span className="ms-1">{view.pct}% בממוצע · לפי {view.coverage} מתוך 4 נושאים</span>
             </p>
           ) : (
-            <p className="mt-1 text-sm text-fg-muted">עוד לא ידוע. בדיקת רמה קצרה (12 שאלות, כ-3 דקות) תראה איפה אתה עומד בכל נושא.</p>
+            <p className="mt-1 text-sm text-fg-muted">עוד לא ידוע. בדיקת רמה קצרה (12 שאלות, כ-3 דקות) תראה מה הרמה שלך בכל נושא.</p>
           )}
         </div>
         <Button variant={view.level ? "outline" : "primary"} size="sm" onClick={() => setOpen(true)}>
@@ -100,6 +100,7 @@ function PlacementModal({ open, onClose }: { open: boolean; onClose: () => void 
       return;
     }
     setBusy(true);
+    setError(null);
     const r = await savePlacement({ answers });
     setBusy(false);
     if (!r.ok) return setError(r.error);
@@ -112,7 +113,7 @@ function PlacementModal({ open, onClose }: { open: boolean; onClose: () => void 
         <div className="space-y-3 text-center">
           <div className="text-4xl font-extrabold">{result.pct}%</div>
           <Badge tone={TONE[result.level]}>{LEVEL_HE[result.level]}</Badge>
-          <p className="text-sm text-fg-muted">הרמה נשמרה. מעכשיו השיעורים שתבקש והמורה AI יותאמו אליה.</p>
+          <p className="text-sm text-fg-muted">הרמה נשמרה. מעכשיו השיעורים והמורה AI יותאמו אליה.</p>
           <Button onClick={close}>סגירה</Button>
         </div>
       ) : (

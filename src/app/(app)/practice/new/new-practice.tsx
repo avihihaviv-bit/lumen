@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { NumberInput } from "@/components/ui/number-input";
+import { useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { createManualQuiz, createPractice } from "@/server/actions/practice";
 
 type Opt = { id: string; name: string; subjectId?: string };
 type QType = "mcq" | "tf" | "numeric" | "open";
-const isId = (s: string | null) => !!s && /^[0-9a-f-]{36}$/.test(s);
+const isId = (s: string | null) => !!s && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
 
 export function NewPractice({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt[]; aiReady: boolean }) {
   const sp = useSearchParams();
@@ -44,7 +45,7 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
   const [subjectId, setSubjectId] = useState(preSubject);
   const [topicIds, setTopicIds] = useState<string[]>(preTopic ? [preTopic] : []);
   const [difficulty, setDifficulty] = useState<string>(["easy", "medium", "hard", "exam", "mixed"].includes(sp.get("difficulty") ?? "") ? sp.get("difficulty")! : mode === "exam" ? "exam" : "medium");
-  const [count, setCount] = useState(Number(sp.get("count")) || (sp.get("mode") === "exam" ? 15 : 8));
+  const [count, setCount] = useState(Math.min(40, Math.max(0, Math.round(Number(sp.get("count")) || 0))) || (sp.get("mode") === "exam" ? 15 : 8));
   const [types, setTypes] = useState<QType[]>(["mcq", "numeric", "open"]);
   const [timeLimit, setTimeLimit] = useState(30);
   const [adaptive, setAdaptive] = useState(sp.get("adaptive") === "1");
@@ -55,6 +56,14 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
   const [error, setError] = useState<string | null>(null);
 
   const subjTopics = topics.filter((t) => !subjectId || t.subjectId === subjectId);
+  // Each mode remembers its own difficulty, so a look at the exam doesn't change the practice.
+  const kept = useRef<Record<string, string>>({ practice: mode === "practice" ? difficulty : "medium", exam: mode === "exam" ? difficulty : "exam" });
+  const changeMode = (m: "practice" | "exam") => {
+    if (m === mode) return;
+    kept.current[mode] = difficulty;
+    setDifficulty(kept.current[m]);
+    setMode(m);
+  };
   const toggleType = (t: QType) => setTypes((s) => (s.includes(t) ? (s.length > 1 ? s.filter((x) => x !== t) : s) : [...s, t]));
 
   const start = async () => {
@@ -90,7 +99,7 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
             ["exam", "סימולציית מבחן", "טיימר, ניווט, תשובות רק בסוף"],
           ] as const
         ).map(([v, title, body]) => (
-          <button key={v} onClick={() => (setMode(v), v === "exam" && setDifficulty("exam"))} className={cn("rounded-xl border-2 p-4 text-start transition-all", mode === v ? "border-primary bg-primary-soft" : "border-border hover:border-border-strong")} aria-pressed={mode === v}>
+          <button key={v} type="button" onClick={() => changeMode(v)} className={cn("rounded-xl border-2 p-4 text-start transition-all", mode === v ? "border-primary bg-primary-soft" : "border-border hover:border-border-strong")} aria-pressed={mode === v}>
             <div className="font-semibold">{title}</div>
             <div className="text-xs text-fg-muted mt-0.5">{body}</div>
           </button>
@@ -125,7 +134,7 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
             {subjTopics.map((t) => {
               const on = topicIds.includes(t.id);
               return (
-                <button key={t.id} onClick={() => setTopicIds((s) => (on ? s.filter((x) => x !== t.id) : [...s, t.id]))} className={cn("flex items-center gap-1 rounded-full border px-3 py-2 sm:py-1 text-sm", on ? "border-primary bg-primary-soft text-primary" : "border-border")} aria-pressed={on}>
+                <button key={t.id} type="button" onClick={() => setTopicIds((s) => (on ? s.filter((x) => x !== t.id) : [...s, t.id]))} className={cn("flex items-center gap-1 rounded-full border px-3 py-2 sm:py-1 text-sm", on ? "border-primary bg-primary-soft text-primary" : "border-border")} aria-pressed={on}>
                   {on && <Check className="h-3.5 w-3.5" />}
                   {t.name}
                 </button>
@@ -151,7 +160,7 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
               <div className="text-sm font-medium mb-1.5">סוגי שאלות</div>
               <div className="flex flex-wrap gap-1.5">
                 {(["mcq", "tf", "numeric", "open"] as QType[]).map((t) => (
-                  <button key={t} onClick={() => toggleType(t)} className={cn("rounded-lg border px-2.5 py-1.5 text-xs", types.includes(t) ? "border-primary bg-primary-soft text-primary" : "border-border")} aria-pressed={types.includes(t)}>
+                  <button key={t} type="button" onClick={() => toggleType(t)} className={cn("rounded-lg border px-2.5 py-1.5 text-xs", types.includes(t) ? "border-primary bg-primary-soft text-primary" : "border-border")} aria-pressed={types.includes(t)}>
                     {dict.questionTypes[t]}
                   </button>
                 ))}
@@ -164,11 +173,11 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
 
       <div className="grid sm:grid-cols-2 gap-3">
         <Field label="מספר שאלות">
-          <Input type="number" min={1} max={40} value={count} onChange={(e) => setCount(Math.max(1, Math.min(40, Number(e.target.value) || 8)))} />
+          <NumberInput min={1} max={40} value={count} onChange={setCount} />
         </Field>
         {mode === "exam" && (
           <Field label="מגבלת זמן (דקות)">
-            <Input type="number" min={1} max={300} value={timeLimit} onChange={(e) => setTimeLimit(Math.max(1, Math.min(300, Number(e.target.value) || 30)))} />
+            <NumberInput min={1} max={300} value={timeLimit} onChange={setTimeLimit} />
           </Field>
         )}
       </div>
@@ -177,7 +186,7 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
         <details className="rounded-xl border border-border p-4">
           <summary className="cursor-pointer text-sm font-medium">שאלות מתוך חומר שלי (אופציונלי)</summary>
           <div className="mt-3 space-y-3">
-            <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="הדביקו סיכום, דף עבודה או טקסט — השאלות יתבססו עליו." className="min-h-28" dir="auto" />
+            <Textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={60000} aria-label="חומר לשאלות" placeholder="הדביקו סיכום, דף עבודה או טקסט — השאלות יתבססו עליו." className="min-h-28" dir="auto" />
             <FilePicker files={files} onChange={setFiles} />
           </div>
         </details>
@@ -210,7 +219,8 @@ function ManualBuilder({ subjects, topics }: { subjects: Opt[]; topics: Opt[] })
     const r = await createManualQuiz({ title, mode, subjectId: subjectId || null, topicId: topicId || null, timeLimitMin: mode === "exam" ? Math.max(5, qs.length * 2) : null, questions: qs });
     if (!r.ok) {
       setLoading(false);
-      return setError(Object.values(r.fieldErrors ?? {})[0] ?? r.error);
+      const at = Object.keys(r.fieldErrors ?? {})[0]?.match(/^questions\.(\d+)/);
+      return setError(at ? `שאלה ${Number(at[1]) + 1}: ${r.error}` : r.error);
     }
     router.push(`/practice/attempt/${r.data.attemptId}`);
   };
@@ -258,7 +268,7 @@ function ManualBuilder({ subjects, topics }: { subjects: Opt[]; topics: Opt[] })
           <div className="flex items-center justify-between">
             <span className="font-semibold text-sm">שאלה {i + 1}</span>
             <div className="flex items-center gap-2">
-              <Select value={q.type} onChange={(e) => upd(i, { type: e.target.value as QType, answer: e.target.value === "mcq" ? "0" : e.target.value === "tf" ? "true" : "", options: e.target.value === "mcq" ? ["", "", "", ""] : [] })} className="h-8 w-auto text-xs">
+              <Select value={q.type} onChange={(e) => upd(i, { type: e.target.value as QType, answer: e.target.value === "mcq" ? "0" : e.target.value === "tf" ? "true" : "", options: e.target.value === "mcq" ? ["", "", "", ""] : [] })} className="h-8 w-auto text-xs" aria-label={`סוג שאלה ${i + 1}`}>
                 {(["mcq", "tf", "numeric", "open"] as QType[]).map((t) => (
                   <option key={t} value={t}>
                     {dict.questionTypes[t]}
@@ -266,28 +276,28 @@ function ManualBuilder({ subjects, topics }: { subjects: Opt[]; topics: Opt[] })
                 ))}
               </Select>
               {qs.length > 1 && (
-                <button onClick={() => setQs((s) => s.filter((_, j) => j !== i))} className="p-1.5 text-fg-subtle hover:text-danger" aria-label="הסרת שאלה">
+                <button onClick={() => setQs((s) => s.filter((_, j) => j !== i))} type="button" className="p-1.5 text-fg-subtle hover:text-danger" aria-label={`הסרת שאלה ${i + 1}`}>
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}
             </div>
           </div>
-          <Textarea value={q.prompt} onChange={(e) => upd(i, { prompt: e.target.value })} placeholder="נוסח השאלה" className="min-h-20" dir="auto" />
+          <Textarea value={q.prompt} onChange={(e) => upd(i, { prompt: e.target.value })} aria-label={`נוסח שאלה ${i + 1}`} placeholder="נוסח השאלה" className="min-h-20" dir="auto" />
           {q.type === "mcq" &&
             q.options.map((o, j) => (
               <div key={j} className="flex items-center gap-2">
                 <input type="radio" name={`ans-${i}`} checked={q.answer === String(j)} onChange={() => upd(i, { answer: String(j) })} className="accent-[var(--primary)]" aria-label={`אפשרות ${j + 1} נכונה`} />
-                <Input value={o} onChange={(e) => upd(i, { options: q.options.map((x, k) => (k === j ? e.target.value : x)) })} placeholder={`אפשרות ${j + 1}`} className="h-9" dir="auto" />
+                <Input value={o} onChange={(e) => upd(i, { options: q.options.map((x, k) => (k === j ? e.target.value : x)) })} aria-label={`אפשרות ${j + 1}`} placeholder={`אפשרות ${j + 1}`} className="h-9" dir="auto" />
               </div>
             ))}
           {q.type === "tf" && (
-            <Select value={q.answer} onChange={(e) => upd(i, { answer: e.target.value })}>
+            <Select aria-label="התשובה הנכונה" value={q.answer} onChange={(e) => upd(i, { answer: e.target.value })}>
               <option value="true">נכון</option>
               <option value="false">לא נכון</option>
             </Select>
           )}
-          {(q.type === "numeric" || q.type === "open") && <Input value={q.answer} onChange={(e) => upd(i, { answer: e.target.value })} placeholder={q.type === "numeric" ? "התשובה המספרית" : "תשובה לדוגמה"} dir="auto" />}
-          <Input value={q.explanation} onChange={(e) => upd(i, { explanation: e.target.value })} placeholder="הסבר (אופציונלי)" dir="auto" />
+          {(q.type === "numeric" || q.type === "open") && <Input value={q.answer} onChange={(e) => upd(i, { answer: e.target.value })} aria-label="התשובה הנכונה" placeholder={q.type === "numeric" ? "התשובה המספרית" : "תשובה לדוגמה"} dir="auto" />}
+          <Input value={q.explanation} onChange={(e) => upd(i, { explanation: e.target.value })} aria-label="הסבר" placeholder="הסבר (אופציונלי)" dir="auto" />
         </div>
       ))}
       <div className="flex gap-2">

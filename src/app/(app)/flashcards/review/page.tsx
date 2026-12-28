@@ -5,7 +5,7 @@ import { flashcards, topics } from "@/db/schema";
 import { ReviewSession } from "@/components/flashcards/review-session";
 
 export const metadata = { title: "חזרה על כרטיסיות" };
-const isId = (s?: string) => !!s && /^[0-9a-f-]{36}$/.test(s);
+const isId = (s?: string) => !!s && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
 
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ topic?: string; subject?: string }> }) {
   const user = await requireUser();
@@ -21,7 +21,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     .leftJoin(topics, eq(topics.id, flashcards.topicId))
     .where(and(...conds))
     .orderBy(asc(flashcards.dueAt))
-    .limit(150);
+    // All that are due: a cap here let many new cards hide reviews that are waiting behind them.
+    .limit(1000);
   // Cap new cards per session to keep the workload realistic.
   let newCount = 0;
   const cards = rows

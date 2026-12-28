@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { NumberInput } from "@/components/ui/number-input";
+import { useMemo, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Clock, Download, Palette, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,17 @@ export function SettingsClient(p: Props) {
   const [goals, setGoals] = useState(p.goals);
   const [style, setStyle] = useState(p.style);
   const [n, setN] = useState(p.notifications);
+  const [theme, setThemeNow] = useState(p.theme);
+  const [deleting, setDeleting] = useState(false);
+  const zones = useMemo(() => {
+    const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+    return [...new Set([p.timezone, "Asia/Jerusalem", ...all])];
+  }, [p.timezone]);
+  const closeDelete = () => {
+    setDelOpen(false);
+    setConfirm("");
+    setDelErr(null);
+  };
   const [saving, setSaving] = useState<string | null>(null);
   const [delOpen, setDelOpen] = useState(false);
   const [confirm, setConfirm] = useState("");
@@ -67,7 +79,11 @@ export function SettingsClient(p: Props) {
     setPerm(res);
     if (res === "granted") {
       setN({ ...n, browserPush: true });
-      new Notification("Lumen", { body: "התראות הופעלו. תקבלו תזכורות בזמן שהאפליקציה פתוחה.", icon: "/icon.svg" });
+      // Chrome on Android refuses this constructor; the permission itself is what matters.
+      try {
+        new Notification("Lumen", { body: "התראות הופעלו. תקבלו תזכורות בזמן שהאפליקציה פתוחה.", icon: "/icon.svg" });
+      } catch {}
+      toast({ tone: "info", title: "ההתראות הופעלו", body: "לחצו על שמירה כדי לשמור את הבחירה." });
     } else toast({ tone: "info", title: "ההרשאה לא ניתנה", body: "אפשר לשנות זאת בהגדרות הדפדפן." });
   };
 
@@ -81,10 +97,10 @@ export function SettingsClient(p: Props) {
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="שם / כינוי">
-              <Input value={name} onChange={(e) => setName(e.target.value)} />
+              <Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
             </Field>
             <Field label="כיתה">
-              <Input value={grade} onChange={(e) => setGrade(e.target.value)} />
+              <Input value={grade} maxLength={40} onChange={(e) => setGrade(e.target.value)} />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -95,7 +111,13 @@ export function SettingsClient(p: Props) {
               </Select>
             </Field>
             <Field label="אזור זמן">
-              <Input value={tz} onChange={(e) => setTz(e.target.value)} dir="ltr" />
+              <Select value={tz} onChange={(e) => setTz(e.target.value)} dir="ltr">
+                {zones.map((z) => (
+                  <option key={z} value={z}>
+                    {z}
+                  </option>
+                ))}
+              </Select>
             </Field>
           </div>
           <Button onClick={() => save("profile", { name, grade: grade || null, locale, timezone: tz })} loading={saving === "profile"}>
@@ -116,10 +138,18 @@ export function SettingsClient(p: Props) {
           ).map(([t, l]) => (
             <Button
               key={t}
-              variant={p.theme === t ? "soft" : "outline"}
+              variant={theme === t ? "soft" : "outline"}
+              aria-pressed={theme === t}
               onClick={async () => {
+                const before = theme;
+                setThemeNow(t);
                 applyTheme(t);
-                await setTheme({ theme: t });
+                const r = await setTheme({ theme: t });
+                if (!r.ok) {
+                  setThemeNow(before);
+                  applyTheme(before as typeof t);
+                  return toast({ tone: "error", title: r.error });
+                }
                 router.refresh();
               }}
             >
@@ -140,13 +170,13 @@ export function SettingsClient(p: Props) {
             </div>
           ))}
           <Field label="יעד יומי (דקות)">
-            <Input type="number" min={5} max={600} value={goal} onChange={(e) => setGoal(Number(e.target.value) || 30)} className="max-w-32" />
+            <NumberInput min={5} max={600} value={goal} onChange={setGoal} className="max-w-32" />
           </Field>
           <Field label="יעדי למידה">
-            <Textarea value={goals} onChange={(e) => setGoals(e.target.value)} />
+            <Textarea value={goals} maxLength={2000} onChange={(e) => setGoals(e.target.value)} />
           </Field>
           <Field label="העדפות למידה">
-            <Input value={style} onChange={(e) => setStyle(e.target.value)} />
+            <Input value={style} maxLength={500} onChange={(e) => setStyle(e.target.value)} />
           </Field>
           <Button onClick={() => save("study", { availability: avail, dailyGoalMinutes: goal, learningGoals: goals, learningStyle: style })} loading={saving === "study"}>
             שמירה
@@ -189,18 +219,23 @@ export function SettingsClient(p: Props) {
 
       <Modal
         open={delOpen}
-        onClose={() => setDelOpen(false)}
+        onClose={closeDelete}
         title="מחיקת חשבון לצמיתות"
         size="sm"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setDelOpen(false)}>
+            <Button variant="ghost" onClick={closeDelete}>
               ביטול
             </Button>
             <Button
               variant="danger"
+              loading={deleting}
+              disabled={!confirm.trim()}
               onClick={async () => {
+                setDeleting(true);
+                setDelErr(null);
                 const r = await deleteAccount({ confirmEmail: confirm });
+                setDeleting(false);
                 if (!r.ok) return setDelErr(r.error);
                 window.location.href = "/";
               }}

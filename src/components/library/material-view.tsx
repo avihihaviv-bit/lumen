@@ -43,6 +43,8 @@ export function MaterialActions({ draft, subjects, topics, exams, folders, aiRea
   };
   const saveAll = async () => {
     if (!cards?.length) return;
+    const empty = cards.findIndex((c) => !c.front.trim() || !c.back.trim());
+    if (empty >= 0) return toast({ tone: "error", title: `בכרטיסייה ${empty + 1} חסר טקסט באחד הצדדים` });
     setBusy("save");
     const r = await saveCards({ cards, subjectId: draft.subjectId, topicId: draft.topicId, materialId: draft.id, source: "lesson" });
     setBusy(null);
@@ -117,9 +119,12 @@ export function MaterialActions({ draft, subjects, topics, exams, folders, aiRea
           <Alert tone="primary" title="בדקו וערכו לפני השמירה" className="mb-3" />
           <div className="space-y-2">
             {cards.map((c, i) => (
-              <div key={i} className="grid gap-2 sm:grid-cols-2 rounded-xl border border-border p-2">
+              <div key={i} className="grid items-start gap-2 sm:grid-cols-[1fr_1fr_auto] rounded-xl border border-border p-2">
                 <Textarea value={c.front} onChange={(e) => setCards(cards.map((x, j) => (j === i ? { ...x, front: e.target.value } : x)))} className="min-h-14" dir="auto" aria-label="צד קדמי" />
                 <Textarea value={c.back} onChange={(e) => setCards(cards.map((x, j) => (j === i ? { ...x, back: e.target.value } : x)))} className="min-h-14 bg-subtle" dir="auto" aria-label="צד אחורי" />
+                <button type="button" onClick={() => setCards(cards.length > 1 ? cards.filter((_, j) => j !== i) : null)} className="hit p-2 text-fg-subtle hover:text-danger" aria-label={`הסרת כרטיסייה ${i + 1}`}>
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
             ))}
           </div>

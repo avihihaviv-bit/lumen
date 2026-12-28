@@ -16,6 +16,8 @@ const PROVIDERS: { id: Id; name: string; url: string; hint: string; free?: boole
   { id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/keys", hint: "מתחיל ב-sk-or-…" },
 ];
 
+const OLD: typeof PROVIDERS = [{ id: "anthropic", name: "Anthropic", url: "https://console.anthropic.com/settings/keys", hint: "מתחיל ב-sk-ant-…" }];
+
 export function AIKeysCard({ saved }: { saved: { provider: string; last4: string }[] }) {
   const router = useRouter();
   const toast = useToast();
@@ -33,7 +35,8 @@ export function AIKeysCard({ saved }: { saved: { provider: string; last4: string
     setBusy(`test-${id}`);
     const t = await testMyKey({ provider: id });
     setBusy(null);
-    if (t.ok) toast({ tone: t.data.ok ? "success" : "error", title: t.data.ok ? "המפתח נשמר ועובד" : "המפתח נשמר, אבל הבדיקה נכשלה", body: t.data.message });
+    if (!t.ok) toast({ tone: "info", title: "המפתח נשמר, אבל לא נבדק", body: t.error });
+    else toast({ tone: t.data.ok ? "success" : "error", title: t.data.ok ? "המפתח נשמר ועובד" : "המפתח נשמר, אבל הבדיקה נכשלה", body: t.data.message });
   };
   const test = async (id: Id) => {
     setBusy(`test-${id}`);
@@ -43,7 +46,12 @@ export function AIKeysCard({ saved }: { saved: { provider: string; last4: string
     toast({ tone: t.data.ok ? "success" : "error", title: t.data.ok ? "עובד" : "הבדיקה נכשלה", body: t.data.message });
   };
   const remove = async (id: Id) => {
-    await deleteMyKey({ provider: id });
+    if (!confirm("למחוק את המפתח? תכונות ה-AI שתלויות בו יפסיקו לעבוד עד שיתווסף מפתח אחר.")) return;
+    setBusy(`del-${id}`);
+    const r = await deleteMyKey({ provider: id });
+    setBusy(null);
+    if (!r.ok) return toast({ tone: "error", title: r.error });
+    toast({ tone: "success", title: "המפתח נמחק" });
     router.refresh();
   };
 
@@ -51,7 +59,8 @@ export function AIKeysCard({ saved }: { saved: { provider: string; last4: string
     <Card className="lg:col-span-2" id="ai-keys">
       <CardHeader title="מפתחות AI" subtitle="המפתח שלך משמש רק לבקשות שלך. אפשר מפתח אחד או כמה — אם אחד נתקע, עוברים אוטומטית לבא." icon={<KeyRound className="h-4 w-4" />} />
       <div className="grid gap-3 md:grid-cols-2">
-        {PROVIDERS.map((p) => {
+        {/* A key that was saved for a provider that isn't offered any more can still be tested and removed. */}
+        {[...PROVIDERS, ...OLD.filter((o) => saved.some((s) => s.provider === o.id))].map((p) => {
           const s = saved.find((x) => x.provider === p.id);
           return (
             <div key={p.id} className="rounded-xl border border-border p-4">
@@ -77,7 +86,7 @@ export function AIKeysCard({ saved }: { saved: { provider: string; last4: string
                   aria-label={`מפתח ${p.name}`}
                   className="h-9"
                 />
-                <Button size="sm" onClick={() => save(p.id)} disabled={!(values[p.id] ?? "").trim()} loading={busy === `save-${p.id}`}>
+                <Button size="sm" onClick={() => save(p.id)} disabled={!!busy || !(values[p.id] ?? "").trim()} loading={busy === `save-${p.id}`}>
                   שמירה
                 </Button>
               </div>
@@ -87,10 +96,10 @@ export function AIKeysCard({ saved }: { saved: { provider: string; last4: string
                 </a>
                 {s && (
                   <span className="flex gap-3">
-                    <button onClick={() => test(p.id)} className="inline-flex items-center gap-1 text-fg-muted hover:text-fg" disabled={!!busy}>
+                    <button type="button" onClick={() => test(p.id)} className="hit inline-flex items-center gap-1 text-fg-muted hover:text-fg" disabled={!!busy}>
                       <Play className="h-3 w-3" /> {busy === `test-${p.id}` ? "בודק…" : "בדיקה"}
                     </button>
-                    <button onClick={() => remove(p.id)} className="inline-flex items-center gap-1 text-danger hover:underline">
+                    <button type="button" disabled={!!busy} onClick={() => remove(p.id)} className="hit inline-flex items-center gap-1 text-danger hover:underline">
                       <Trash2 className="h-3 w-3" /> מחיקה
                     </button>
                   </span>

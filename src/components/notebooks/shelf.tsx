@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Input } from "@/components/ui/form";
+import { daysBetween, localDateISO } from "@/lib/dates";
 import { coverOf } from "@/lib/notebooks";
 import { NotebookCover } from "./cover";
 import { useNavFallback } from "./use-nav-fallback";
@@ -12,9 +13,10 @@ import { CoverForm, type SubjectOption } from "./cover-form";
 export type SearchHit = { notebookId: string; pageId: string; notebook: string; color: string; title: string; snippet: string };
 export type ShelfItem = { id: string; title: string; subtitle: string; color: string; emoji: string; pages: number; updatedAt: string };
 
+/** By calendar days, so something from last night is "אתמול" also this morning. */
 function ago(iso: string) {
-  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  return d <= 0 ? "היום" : d === 1 ? "אתמול" : `לפני ${d} ימים`;
+  const d = daysBetween(localDateISO(new Date(iso)), localDateISO());
+  return d <= 0 ? "היום" : d === 1 ? "אתמול" : d === 2 ? "שלשום" : `לפני ${d} ימים`;
 }
 
 /** The shelf: every notebook as a cover, and a "new notebook" spot that opens the cover designer. */
@@ -66,6 +68,7 @@ export function Shelf({ notebooks, subjects, query, results }: { notebooks: Shel
         <button
           type="button"
           onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
           className="group flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border-strong text-fg-muted transition hover:border-primary hover:bg-primary-soft hover:text-primary"
         >
           <span className="grid h-12 w-12 place-items-center rounded-full bg-subtle transition group-hover:bg-primary group-hover:text-white">

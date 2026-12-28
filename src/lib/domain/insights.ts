@@ -1,3 +1,5 @@
+import { relativeDaysHe } from "@/lib/dates";
+
 /**
  * Data-grounded insights. Each insight is derived from concrete stored numbers
  * and carries the evidence used, so nothing is invented.
@@ -93,7 +95,7 @@ export function generateInsights(d: InsightInput): Insight[] {
       out.push({
         id: `exam-${e.title}`,
         tone: "warning",
-        title: `לפני "${e.title}" (בעוד ${e.days} ימים) כדאי לחזור על ${e.weakTopics.length > 1 ? `${Math.min(3, e.weakTopics.length)} נושאים` : "נושא אחד"}`,
+        title: `לפני "${e.title}" (${relativeDaysHe(e.days)}) כדאי לחזור על ${e.weakTopics.length > 1 ? `${Math.min(3, e.weakTopics.length)} נושאים` : "נושא אחד"}`,
         detail: names.join(" · "),
         href: e.weakTopics[0] ? `/practice/new?topic=${e.weakTopics[0].id}&adaptive=1` : undefined,
       });

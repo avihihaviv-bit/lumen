@@ -1,4 +1,5 @@
 "use client";
+import { NumberInput } from "@/components/ui/number-input";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, Trash2 } from "lucide-react";
@@ -39,6 +40,9 @@ export function AIGenerateModal({ subjects, topics, aiReady, onClose, defaults }
   };
   const save = async () => {
     if (!drafts?.length) return;
+    const empty = drafts.findIndex((d) => !d.front.trim() || !d.back.trim());
+    if (empty >= 0) return setError(`בכרטיסייה ${empty + 1} חסר טקסט באחד הצדדים. מלאו אותו, או הסירו את הכרטיסייה.`);
+    setError(null);
     setSaving(true);
     const r = await saveCards({ subjectId: subjectId || null, topicId: topicId || null, source: "ai", cards: drafts });
     setSaving(false);
@@ -48,16 +52,20 @@ export function AIGenerateModal({ subjects, topics, aiReady, onClose, defaults }
     onClose();
   };
 
+  const close = () => {
+    if (drafts?.length && !confirm("הכרטיסיות עוד לא נשמרו. לסגור בכל זאת?")) return;
+    onClose();
+  };
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       size="lg"
       title="יצירת כרטיסיות עם AI"
       footer={
         drafts ? (
           <>
-            <Button variant="ghost" onClick={() => setDrafts(null)}>
+            <Button variant="ghost" onClick={() => confirm("לחזור לטופס? הכרטיסיות שנוצרו יימחקו.") && (setError(null), setDrafts(null))}>
               חזרה
             </Button>
             <Button onClick={save} loading={saving} disabled={!drafts.length}>
@@ -85,7 +93,7 @@ export function AIGenerateModal({ subjects, topics, aiReady, onClose, defaults }
             <div key={i} className="rounded-xl border border-border p-3 space-y-2">
               <div className="flex gap-2">
                 <Textarea value={d.front} onChange={(e) => setDrafts(drafts.map((x, j) => (j === i ? { ...x, front: e.target.value } : x)))} className="min-h-14" dir="auto" aria-label="צד קדמי" />
-                <button onClick={() => setDrafts(drafts.filter((_, j) => j !== i))} className="self-start p-2 text-fg-subtle hover:text-danger" aria-label="הסרה">
+                <button type="button" onClick={() => setDrafts(drafts.filter((_, j) => j !== i))} className="self-start p-2 text-fg-subtle hover:text-danger" aria-label={`הסרת כרטיסייה ${i + 1}`}>
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
@@ -107,7 +115,7 @@ export function AIGenerateModal({ subjects, topics, aiReady, onClose, defaults }
               </Select>
             </Field>
             <Field label="נושא">
-              <Select value={topicId} onChange={(e) => setTopicId(e.target.value)}>
+              <Select value={topicId} onChange={(e) => (setTopicId(e.target.value), setSubjectId((s) => s || (topics.find((t) => t.id === e.target.value)?.subjectId ?? "")))}>
                 <option value="">—</option>
                 {topics
                   .filter((t) => !subjectId || t.subjectId === subjectId)
@@ -121,7 +129,7 @@ export function AIGenerateModal({ subjects, topics, aiReady, onClose, defaults }
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="מספר כרטיסיות">
-              <Input type="number" min={1} max={30} value={count} onChange={(e) => setCount(Math.max(1, Math.min(30, Number(e.target.value) || 10)))} />
+              <NumberInput min={1} max={30} value={count} onChange={setCount} />
             </Field>
             <Field label="שפה">
               <Select value={language} onChange={(e) => setLanguage(e.target.value as "auto")}>
@@ -132,10 +140,10 @@ export function AIGenerateModal({ subjects, topics, aiReady, onClose, defaults }
             </Field>
           </div>
           <Field label="דגש (אופציונלי)" hint="למשל: הגדרות בלבד, תאריכים חשובים, מילים מיחידה 4">
-            <Input value={focus} onChange={(e) => setFocus(e.target.value)} />
+            <Input value={focus} maxLength={500} onChange={(e) => setFocus(e.target.value)} />
           </Field>
           <Field label="חומר מקור (אופציונלי)" hint="הדביקו סיכום או טקסט — הכרטיסיות יתבססו עליו בלבד">
-            <Textarea value={text} onChange={(e) => setText(e.target.value)} className="min-h-28" dir="auto" />
+            <Textarea value={text} maxLength={60000} onChange={(e) => setText(e.target.value)} className="min-h-28" dir="auto" />
           </Field>
           <FilePicker files={files} onChange={setFiles} />
         </div>

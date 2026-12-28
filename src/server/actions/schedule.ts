@@ -9,6 +9,12 @@ import { assertSubject, assertTopic, ownedTopicIds } from "../ownership";
 import { timeToMinutes } from "@/lib/dates";
 import { awardStudyXp } from "../services/study";
 
+/** The dashboard shows the same exams, tasks and hours. */
+function changed() {
+  revalidatePath("/schedule");
+  revalidatePath("/dashboard");
+}
+
 // ── Timetable ─────────────────────────────────────────
 const slotInput = z
   .object({
@@ -25,16 +31,16 @@ const slotInput = z
 export const createSlot = authedAction(slotInput, async (input, userId) => {
   await assertSubject(userId, input.subjectId);
   await db.insert(timetableSlots).values({ ...input, userId });
-  revalidatePath("/schedule");
+  changed();
 });
 export const updateSlot = authedAction(z.object({ id: uuid, data: slotInput }), async ({ id, data }, userId) => {
   await assertSubject(userId, data.subjectId);
   await db.update(timetableSlots).set(data).where(and(eq(timetableSlots.id, id), eq(timetableSlots.userId, userId)));
-  revalidatePath("/schedule");
+  changed();
 });
 export const deleteSlot = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   await db.delete(timetableSlots).where(and(eq(timetableSlots.id, id), eq(timetableSlots.userId, userId)));
-  revalidatePath("/schedule");
+  changed();
 });
 
 // ── Exams ─────────────────────────────────────────
@@ -51,18 +57,17 @@ export const createExam = authedAction(examInput, async (input, userId) => {
   await assertSubject(userId, input.subjectId);
   const topicIds = await ownedTopicIds(userId, input.topicIds);
   await db.insert(exams).values({ ...input, topicIds, userId });
-  revalidatePath("/schedule");
-  revalidatePath("/dashboard");
+  changed();
 });
 export const updateExam = authedAction(examInput.extend({ id: uuid, resultScore: z.number().int().min(0).max(100).nullish() }), async ({ id, ...input }, userId) => {
   await assertSubject(userId, input.subjectId);
   const topicIds = await ownedTopicIds(userId, input.topicIds);
   await db.update(exams).set({ ...input, topicIds }).where(and(eq(exams.id, id), eq(exams.userId, userId)));
-  revalidatePath("/schedule");
+  changed();
 });
 export const deleteExam = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   await db.delete(exams).where(and(eq(exams.id, id), eq(exams.userId, userId)));
-  revalidatePath("/schedule");
+  changed();
 });
 
 // ── Tasks ─────────────────────────────────────────
@@ -81,24 +86,22 @@ export const createTask = authedAction(taskInput, async (input, userId) => {
   await assertSubject(userId, input.subjectId);
   await assertTopic(userId, input.topicId);
   const [t] = await db.insert(tasks).values({ ...input, userId }).returning();
-  revalidatePath("/schedule");
-  revalidatePath("/dashboard");
+  changed();
   return t;
 });
 export const updateTask = authedAction(taskInput.extend({ id: uuid }), async ({ id, ...input }, userId) => {
   await assertSubject(userId, input.subjectId);
   await assertTopic(userId, input.topicId);
   await db.update(tasks).set(input).where(and(eq(tasks.id, id), eq(tasks.userId, userId)));
-  revalidatePath("/schedule");
+  changed();
 });
 export const toggleTask = authedAction(z.object({ id: uuid, done: z.boolean() }), async ({ id, done }, userId) => {
   await db.update(tasks).set({ completedAt: done ? new Date() : null }).where(and(eq(tasks.id, id), eq(tasks.userId, userId)));
-  revalidatePath("/schedule");
-  revalidatePath("/dashboard");
+  changed();
 });
 export const deleteTask = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   await db.delete(tasks).where(and(eq(tasks.id, id), eq(tasks.userId, userId)));
-  revalidatePath("/schedule");
+  changed();
 });
 
 // ── Study sessions ─────────────────────────────────────────

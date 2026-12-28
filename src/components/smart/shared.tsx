@@ -42,7 +42,6 @@ export function usePractice(subject: SmartSubject, method: string) {
   const session = useRef(Math.random().toString(36).slice(2, 12));
   const started = useRef(Date.now());
   const count = useRef(0);
-  const finished = useRef(false);
 
   const record = useCallback(
     async (r: PracticeResult | PracticeResult[]) => {
@@ -62,9 +61,13 @@ export function usePractice(subject: SmartSubject, method: string) {
 
   const finish = useCallback(
     async (quiet = false) => {
-      if (finished.current || count.current < 1) return;
-      finished.current = true;
-      const r = await finishPractice({ subject, method, sessionId: session.current, durationSec: Math.round((Date.now() - started.current) / 1000), answered: count.current });
+      if (count.current < 1) return;
+      const part = { subject, method, sessionId: session.current, durationSec: Math.min(36000, Math.round((Date.now() - started.current) / 1000)), answered: count.current };
+      // Looking at another tab ends this part; what is answered after coming back is a new one, so it counts too.
+      session.current = Math.random().toString(36).slice(2, 12);
+      started.current = Date.now();
+      count.current = 0;
+      const r = await finishPractice(part);
       if (!quiet && r.ok && r.data.xp) toast({ tone: "xp", title: `+${r.data.xp} XP` });
     },
     [subject, method, toast],
@@ -210,7 +213,14 @@ export function ExplainAnother({ subject, question }: { subject: SmartSubject; q
   );
 }
 
-export const shuffle = <T,>(xs: readonly T[]) => [...xs].sort(() => Math.random() - 0.5);
+export const shuffle = <T,>(xs: readonly T[]) => {
+  const r = [...xs];
+  for (let i = r.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [r[i], r[j]] = [r[j], r[i]];
+  }
+  return r;
+};
 
 /** Lenient text compare for typed answers (Hebrew/English): case, niqqud, punctuation and spaces don't matter. */
 export function sameText(a: string, b: string) {

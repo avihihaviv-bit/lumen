@@ -23,7 +23,7 @@ const cardInput = z.object({
   subjectId: optionalUuid,
   topicId: optionalUuid,
   difficulty: z.number().int().min(1).max(3).default(2),
-  imageUrl: z.string().url().max(1000).nullish().or(z.literal("").transform(() => null)),
+  imageUrl: z.string().url("קישור לא תקין").max(1000).regex(/^https?:\/\//i, "הקישור צריך להתחיל ב-https://").nullish().or(z.literal("").transform(() => null)),
 });
 
 async function resolveRefs(userId: string, subjectId: string | null | undefined, topicId: string | null | undefined) {

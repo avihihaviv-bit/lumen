@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useToast } from "@/components/ui/toast";
 import { ArrowLeft, Eye, RefreshCw, RotateCcw, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/form";
@@ -45,7 +46,15 @@ const arKey = (w: string) => `ar:w:${w}`;
 /** English active recall: study a few words, hide them, recall the meaning and write a sentence. */
 export function VocabRecall({ reviews }: { reviews: Review[] }) {
   const p = usePractice("english", "active_recall");
-  const pickSet = () => order(EN_WORDS, (w) => enKey(w.w), reviews).list.slice(0, 6);
+  // Words already practised here go to the end, so a new round brings new words.
+  const seen = useRef(new Set<string>());
+  const pickSet = () => {
+    const { list } = order(EN_WORDS, (w) => enKey(w.w), reviews);
+    const next = [...list.filter((w) => !seen.current.has(w.w)), ...list.filter((w) => seen.current.has(w.w))].slice(0, 6);
+    next.forEach((w) => seen.current.add(w.w));
+    return next;
+  };
+  const toast = useToast();
   const [set, setSet] = useState(pickSet);
   const [stage, setStage] = useState<"study" | "recall" | "sentence" | "done">("study");
   const [ans, setAns] = useState<string[]>([]);
@@ -55,7 +64,7 @@ export function VocabRecall({ reviews }: { reviews: Review[] }) {
   const [busy, setBusy] = useState(false);
   const target = set[0];
   const check = async () => {
-    const m = set.map((w, i) => matchesAny(ans[i] ?? "", w.he) || w.he.some((h) => (ans[i] ?? "").includes(h)));
+    const m = set.map((w, i) => (ans[i] ?? "").split(/[,/;]| או /).some((part) => matchesAny(part, w.he)));
     setMarks(m);
     setStage("sentence");
     await p.record(set.map((w, i) => ({ method: "active_recall", topic: w.topic, itemKey: enKey(w.w), label: `${w.w} = ${w.he[0]}`, correct: m[i], score: m[i] ? 1 : 0, hintsUsed: 0, mistake: m[i] ? null : { q: `מה פירוש ${w.w}?`, given: ans[i] || "(לא נזכרתי)", right: w.he.join(" / ") } })));
@@ -64,7 +73,7 @@ export function VocabRecall({ reviews }: { reviews: Review[] }) {
     setBusy(true);
     const r = await checkSentence({ word: target.w, sentence });
     setBusy(false);
-    if (!r.ok) return;
+    if (!r.ok) return void toast({ tone: "error", title: r.error });
     setFb(r.data);
     setStage("done");
     const ok = r.data.used && (r.data.ai?.ok ?? true);
@@ -147,19 +156,23 @@ export function LanguageSR({ lang, reviews }: { lang: "english" | "arabic"; revi
         : AR_WORDS.map((w) => ({ key: arKey(w.ar), topic: w.topic, label: `${w.ar} = ${w.he[0]}`, front: <><p lang="ar" dir="rtl" className="text-5xl font-bold leading-relaxed">{w.ar}</p><p className="mt-1 text-fg-muted">{w.tr}</p></>, back: <p className="text-2xl font-bold">{w.he.join(" / ")}</p> })),
     [lang],
   );
-  const [{ list, dueCount }] = useState(() => order(cards, (c) => c.key, reviews));
+  const [{ list: first, dueCount }] = useState(() => order(cards, (c) => c.key, reviews));
+  const [list, setList] = useState(first);
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [typed, setTyped] = useState("");
   const [fillOk, setFillOk] = useState<boolean | null>(null);
   const c = list[i % list.length];
   const rate = async (rating: 1 | 2 | 3 | 4) => {
-    const correct = c.fill ? !!fillOk : rating > 1;
-    await p.record({ method: "spaced_repetition", topic: c.topic, itemKey: c.key, label: c.label, correct, score: correct ? (rating === 2 ? 0.7 : 1) : 0, hintsUsed: 0, rating: c.fill && !fillOk ? 1 : rating, mistake: correct ? null : { q: c.label, given: c.fill ? typed : "שכחתי", right: c.fill ? c.fill.answer[0] : c.label } });
+    const correct = c.fill ? !!fillOk && rating > 1 : rating > 1;
+    const given = typed;
+    // The next card comes at once: a second press can't rate the same card twice.
+    if (!correct) setList((xs) => [...xs.slice(0, i + 5), c, ...xs.slice(i + 5)]);
     setI((x) => x + 1);
     setFlipped(false);
     setTyped("");
     setFillOk(null);
+    await p.record({ method: "spaced_repetition", topic: c.topic, itemKey: c.key, label: c.label, correct, score: correct ? (rating === 2 ? 0.7 : 1) : 0, hintsUsed: 0, rating: c.fill && !fillOk ? 1 : rating, mistake: correct ? null : { q: c.label, given: c.fill ? given : "שכחתי", right: c.fill ? c.fill.answer[0] : c.label } });
   };
   return (
     <div className="space-y-4">
@@ -218,7 +231,8 @@ export function TranslateTrainer({ reviews }: { reviews: Review[] }) {
   const [{ list }] = useState(() => order(AR_WORDS, (w) => arKey(w.ar), reviews));
   const [i, setI] = useState(0);
   const w = list[i % list.length];
-  const toHe = i % 2 === 0;
+  // On the next pass over the list every word is asked in the other direction.
+  const toHe = (i + (list.length % 2 ? 0 : Math.floor(i / list.length))) % 2 === 0;
   const opts = useMemo(() => shuffle([w, ...shuffle(AR_WORDS.filter((x) => x.ar !== w.ar && x.topic === w.topic)).concat(shuffle(AR_WORDS.filter((x) => x.ar !== w.ar))).filter((x, k, a) => a.findIndex((y) => y.ar === x.ar) === k).slice(0, 3)]), [w]);
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -282,7 +296,8 @@ export function SentenceBuilder({ reviews }: { reviews: Review[] }) {
     const good = s.accept.some((a) => a.length === words.length && a.every((x, j) => x === words[j]));
     setOk(good);
     setTries((t) => t + 1);
-    if (good || tries >= 1) await p.record({ method: "sentence_building", topic: "בניית משפטים", itemKey: `ar:s:${s.id}`, label: s.he, correct: good && tries === 0, score: good ? (tries === 0 ? 1 : 0.6) : 0, hintsUsed: tries, mistake: good && tries === 0 ? null : { q: s.he, given: words.join(" "), right: s.accept[0].join(" "), why: s.note } });
+    // One result per sentence, also when the student keeps trying after seeing the answer.
+    if (good ? tries <= 1 : tries === 1) await p.record({ method: "sentence_building", topic: "בניית משפטים", itemKey: `ar:s:${s.id}`, label: s.he, correct: good && tries === 0, score: good ? (tries === 0 ? 1 : 0.6) : 0, hintsUsed: tries, mistake: good && tries === 0 ? null : { q: s.he, given: words.join(" "), right: s.accept[0].join(" "), why: s.note } });
   };
   const next = () => {
     const n = list[(i + 1) % list.length];
@@ -314,7 +329,7 @@ export function SentenceBuilder({ reviews }: { reviews: Review[] }) {
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
-          {ok !== true && <Button onClick={check} disabled={pool.length > 0}>בדיקה</Button>}
+          {ok !== true && <Button onClick={check} disabled={pool.length > 0 || ok === false}>בדיקה</Button>}
           {built.length > 0 && ok !== true && (
             <Button variant="ghost" onClick={() => (setPool(shuffle(s.tiles.map((t, k) => ({ t, k })))), setBuilt([]), setOk(null))}>
               <Undo2 className="h-4 w-4" /> מההתחלה
@@ -336,6 +351,7 @@ export function SentenceBuilder({ reviews }: { reviews: Review[] }) {
 /** English immersion: read a real-style text, guess words from context, answer, write your own sentence. */
 export function ImmersionTrainer() {
   const p = usePractice("english", "immersion");
+  const toast = useToast();
   const [ri, setRi] = useState(0);
   const r = EN_READINGS[ri % EN_READINGS.length];
   const [picks, setPicks] = useState<(number | null)[]>([]);
@@ -354,7 +370,7 @@ export function ImmersionTrainer() {
     setBusy(true);
     const res = await checkSentence({ word, sentence });
     setBusy(false);
-    if (!res.ok) return;
+    if (!res.ok) return void toast({ tone: "error", title: res.error });
     setFb(res.data);
     const ok = res.data.used && (res.data.ai?.ok ?? true);
     await p.record({ method: "immersion", topic: "Writing", itemKey: `en:s:${word}`, label: `משפט עם ${word}`, correct: ok, score: ok ? 1 : 0.4, hintsUsed: 0, mistake: ok ? null : { q: `משפט עם ${word}`, given: sentence, right: res.data.ai?.corrected ?? "" } });
@@ -363,7 +379,7 @@ export function ImmersionTrainer() {
     <div className="space-y-4">
       <SessionBar answered={p.answered} correct={p.correct} streak={p.streak} goal={r.questions.length + 1} />
       <article className="card animate-in space-y-3 p-5" key={r.id}>
-        <h3 dir="ltr" className="text-xl font-bold">{r.title}</h3>
+        <h2 dir="ltr" className="text-xl font-bold">{r.title}</h2>
         <p dir="ltr" lang="en" className="text-lg leading-loose">{r.text}</p>
         <p className="text-sm text-fg-muted">קראו פעם אחת עד הסוף בלי מילון. נסו לנחש מילים חדשות מההקשר.</p>
         {showWords ? (
@@ -452,7 +468,7 @@ export function ClassifyTrainer({ reviews }: { reviews: Review[] }) {
         </div>
       ) : (
         <div className="card animate-in space-y-4 p-6">
-          <h3 className="text-lg font-bold">סיכום הסבב: {round.filter((r) => r.ok).length}/{roundSize}</h3>
+          <h2 className="text-lg font-bold">סיכום הסבב: {round.filter((r) => r.ok).length}/{roundSize}</h2>
           <div className="grid gap-2 sm:grid-cols-5">
             {HE_CATEGORIES.map((cat) => (
               <div key={cat} className="rounded-xl bg-subtle p-3">
@@ -462,7 +478,10 @@ export function ClassifyTrainer({ reviews }: { reviews: Review[] }) {
             ))}
           </div>
           <p className="text-sm text-fg-muted">באדום: מילים שטעית בהן — הן יחזרו ראשונות בסבב הבא.</p>
-          <Button onClick={() => (setList(order(HE_CONNECTIVES, (x) => `he:conn:${x.w}`, [])), setI(0), setRound([]), setPicked(null))}>
+          <Button onClick={() => (setList((prev) => {
+                const rank = (w: string) => (round.some((r) => r.w === w && !r.ok) ? 0 : round.some((r) => r.w === w) ? 2 : 1);
+                return { ...prev, list: shuffle(HE_CONNECTIVES).sort((a, b) => rank(a.w) - rank(b.w)) };
+              }), setI(0), setRound([]), setPicked(null))}>
             <RotateCcw className="h-4 w-4" /> סבב חדש
           </Button>
         </div>
@@ -489,9 +508,9 @@ export function PracticeTest() {
   };
   const score = qs.filter((q, i) => ans[i] === q.answer).length;
   const confusions = qs
-    .map((q, i) => ({ want: q.cat, got: ans[i] == null ? null : catOf(q.options[ans[i]!]) }))
+    .map((q, i) => ({ want: q.cat, empty: ans[i] == null, got: ans[i] == null ? null : catOf(q.options[ans[i]!]) }))
     .filter((x) => x.got !== x.want)
-    .reduce<Record<string, number>>((m, x) => ((m[`${x.want}|${x.got ?? "לא נענה"}`] = (m[`${x.want}|${x.got ?? "לא נענה"}`] ?? 0) + 1), m), {});
+    .reduce<Record<string, number>>((m, x) => ((m[`${x.want}|${x.got ?? (x.empty ? "empty" : "other")}`] = (m[`${x.want}|${x.got ?? (x.empty ? "empty" : "other")}`] ?? 0) + 1), m), {});
   return (
     <div className="space-y-4">
       <SessionBar answered={p.answered} correct={p.correct} streak={p.streak} goal={qs.length} />
@@ -521,7 +540,7 @@ export function PracticeTest() {
                   <ul className="list-disc ps-5">
                     {Object.entries(confusions).map(([k, n]) => {
                       const [want, got] = k.split("|");
-                      return <li key={k}>היה צריך <b>{want}</b> ({HE_CATEGORY_Q[want as HeCategory]}), ובחרת {got === "null" || !got ? "מילה מיחס אחר" : <b>{got}</b>} — {n} פעמים</li>;
+                      return <li key={k}>היה צריך <b>{want}</b> ({HE_CATEGORY_Q[want as HeCategory]}), {got === "empty" ? "והשאלה נשארה בלי תשובה" : <>ובחרת {got === "other" ? "מילה מיחס אחר" : <b>{got}</b>}</>} — {n === 1 ? "פעם אחת" : `${n} פעמים`}</li>;
                     })}
                   </ul>
                   <p className="mt-1">💡 כדאי לתרגל את היחסים האלה בשיטת &quot;מיון וסיווג&quot; או להסביר אותם בשיטת פיינמן.</p>

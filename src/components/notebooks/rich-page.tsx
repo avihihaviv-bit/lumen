@@ -14,9 +14,9 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
-  Combine,
-  Heading,
+  ExternalLink,
   Highlighter,
+  Link as LinkIcon,
   PaintBucket,
   ListChecks,
   Sparkles,
@@ -35,6 +35,7 @@ import {
   Shapes,
   Strikethrough,
   Table as TableIcon,
+  Unlink,
   Underline,
   Undo2,
 } from "lucide-react";
@@ -48,6 +49,7 @@ import { SelectionBubble, SlashMenu, slashItems, type SlashHandle } from "./quic
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { CellSelection } from "@tiptap/pm/tables";
 import { NOTEBOOK_FILE_TYPES } from "@/lib/notebooks";
+import { LineDirection, addBlocks, clearFormat, freshLine, itemOf, setBlock, setList, writeAt } from "./editor-commands";
 import { useToast } from "@/components/ui/toast";
 
 const TEXT_COLORS = [
@@ -71,6 +73,13 @@ const MARKERS = [
   { c: "#ddd6fe", name: "סגול" },
 ];
 
+/** The kind of list item the caret is in (the innermost one), if any. */
+const closestItem = (e: Editor) => {
+  const { $from } = e.state.selection;
+  for (let d = $from.depth; d > 0; d--) if (/^(bullet|ordered|task)List$/.test($from.node(d).type.name)) return itemOf($from.node(d).type.name);
+  return null;
+};
+
 const TAB = "\u00a0\u00a0\u00a0\u00a0";
 
 /**
@@ -85,13 +94,15 @@ const TabKey = Extension.create({
       Tab: () => {
         const e = this.editor;
         if (e.isActive("table")) return e.commands.goToNextCell() || e.chain().addRowAfter().goToNextCell().run();
-        if (e.isActive("listItem") && e.commands.sinkListItem("listItem")) return true;
+        const item = closestItem(e);
+        if (item && e.commands.sinkListItem(item)) return true;
         return e.commands.insertContent({ type: "text", text: TAB });
       },
       "Shift-Tab": () => {
         const e = this.editor;
         if (e.isActive("table")) return e.commands.goToPreviousCell() || true;
-        if (e.isActive("listItem") && e.commands.liftListItem("listItem")) return true;
+        const item = closestItem(e);
+        if (item && e.commands.liftListItem(item)) return true;
         const { $from, empty } = e.state.selection;
         if (!empty) return true;
         const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 4), $from.parentOffset);
@@ -116,10 +127,11 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const closeCtx = useCallback(() => setCtx(null), []);
   /** Uploads files one after another and puts each on the page. */
-  const upload = useRef(async (files: File[], pos?: number) => {});
+  const upload = useRef<(files: File[], pos?: number) => Promise<void>>(async () => {});
   upload.current = async (files: File[], pos?: number) => {
     const ed = editorRef.current;
     if (!ed || !files.length) return;
+    if (files.length > 10) toast({ tone: "info", title: "אפשר להעלות עד 10 קבצים בפעם אחת", body: `${files.length - 10} קבצים לא הועלו.` });
     for (const f of files.slice(0, 10)) {
       setUploading((n) => n + 1);
       try {
@@ -143,7 +155,8 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
       NbTableCell,
       NbTableHeader,
       TaskList,
-      TaskItem.configure({ nested: true }),
+      TaskItem.configure({ nested: true, a11y: { checkboxLabel: (n) => `סימון: ${n.firstChild?.textContent || "משימה ריקה"}` } }),
+      LineDirection,
       Placeholder.configure({ placeholder: "מתחילים לכתוב כאן…" }),
       Drawing,
       NotebookImage,
@@ -153,10 +166,18 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
     content: toEditorHtml(content),
     autofocus: autoFocus ? "end" : false,
     editorProps: {
-      attributes: { class: "nb-doc", "aria-label": "תוכן הדף", "aria-multiline": "true", role: "textbox", dir: "auto", spellcheck: "true" },
+      attributes: { class: "nb-doc", "aria-label": "תוכן הדף", "aria-multiline": "true", role: "textbox", dir: "rtl", spellcheck: "true" },
       handleKeyDown: (_view, e) => slash.current?.onKey(e) ?? false,
       // Right-click (long-press on Android) in a table: the table menu, as in Google Docs.
       handleDOMEvents: {
+        // Ctrl/⌘ + click opens a link, as in Google Docs. (With the caret in it there is also a row with "פתיחה".)
+        click: (view, e) => {
+          const a = (e.target as HTMLElement).closest?.("a[href]");
+          if (!a || !view.dom.contains(a) || !(e.ctrlKey || e.metaKey)) return false;
+          e.preventDefault();
+          window.open((a as HTMLAnchorElement).href, "_blank", "noopener,noreferrer");
+          return true;
+        },
         contextmenu: (view, e) => {
           const cell = (e.target as HTMLElement).closest("td,th");
           if (!cell || !view.dom.contains(cell)) return false;
@@ -189,6 +210,15 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
     onUpdate: ({ editor }) => change.current(editor.isEmpty && editor.state.doc.childCount < 2 ? "" : editor.getHTML()),
   });
   editorRef.current = editor;
+  /** Where the mouse went down: a drag that ends on blank paper is a selection, not a click. */
+  const downAt = useRef<{ x: number; y: number } | null>(null);
+  const clickPaper = (e: React.MouseEvent) => {
+    const d = downAt.current;
+    downAt.current = null;
+    if (!editor || !d || e.button !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return;
+    if (e.target !== e.currentTarget && e.target !== editor.view.dom) return;
+    if (!writeAt(editor, e.clientY) && e.target === e.currentTarget) editor.commands.focus("end");
+  };
   const ai = useNotebookAI(editor, notebookId);
   const items = useMemo(() => slashItems({ pickImage: () => imgInput.current?.click(), pickFile: () => fileInput.current?.click(), ai: (a) => ai.ask(a) }), [ai]);
   const picked = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -209,9 +239,20 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
       {editor && ctx && <TableContextMenu editor={editor} at={ctx} onClose={closeCtx} />}
       {ai.panel}
       <div className={bodyClassName}>
-        {before}
+        {/* Enter in the title goes on to the first line of the page. */}
+        <div
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
+            e.preventDefault();
+            if (!editor) return;
+            editor.commands.setTextSelection(1);
+            editor.view.focus();
+          }}
+        >
+          {before}
+        </div>
         {editor ? (
-          <EditorContent editor={editor} className={cn("min-h-[32rem] cursor-text", className)} onClick={(e) => e.target === e.currentTarget && editor.commands.focus("end")} />
+          <EditorContent editor={editor} className={cn("min-h-[32rem] cursor-text", className)} onPointerDown={(e) => (downAt.current = { x: e.clientX, y: e.clientY })} onClick={clickPaper} />
         ) : (
           <div className={cn("min-h-[32rem]", className)} />
         )}
@@ -287,6 +328,7 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy }: { editor:
       right: e.isActive({ textAlign: "right" }),
       center: e.isActive({ textAlign: "center" }),
       left: e.isActive({ textAlign: "left" }),
+      link: e.isActive("link") ? ((e.getAttributes("link").href as string | undefined) ?? "") : "",
       color: (e.getAttributes("textStyle").color as string | undefined) ?? "",
       marker: (e.getAttributes("highlight").color as string | undefined) ?? "",
       canUndo: e.can().undo(),
@@ -312,11 +354,7 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy }: { editor:
       <Sep />
       <select
         value={block}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (v === "p") c().setParagraph().run();
-          else c().setHeading({ level: v === "h2" ? 2 : 3 }).run();
-        }}
+        onChange={(e) => setBlock(editor, e.target.value as "p" | "h2" | "h3")}
         aria-label="סוג טקסט"
         className="h-8 shrink-0 rounded-lg border border-border bg-elevated px-1.5 text-sm"
       >
@@ -375,18 +413,19 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy }: { editor:
         <AlignLeft />
       </Btn>
       <Sep />
-      <Btn label="רשימה" active={s.bullet} onClick={() => c().toggleBulletList().run()}>
+      <Btn label="רשימה" active={s.bullet} onClick={() => setList(editor, "bulletList")}>
         <List />
       </Btn>
-      <Btn label="רשימה ממוספרת" active={s.ordered} onClick={() => c().toggleOrderedList().run()}>
+      <Btn label="רשימה ממוספרת" active={s.ordered} onClick={() => setList(editor, "orderedList")}>
         <ListOrdered />
       </Btn>
-      <Btn label="רשימת משימות (וי)" active={s.todo} onClick={() => c().toggleTaskList().run()}>
+      <Btn label="רשימת משימות (וי)" active={s.todo} onClick={() => setList(editor, "taskList")}>
         <ListChecks />
       </Btn>
       <Btn label="ציטוט / הדגשת פסקה" active={s.quote} onClick={() => c().toggleBlockquote().run()}>
         <Quote />
       </Btn>
+      <LinkMenu editor={editor} current={s.link} />
       <Sep />
       <TableMenu editor={editor} inTable={s.table} />
       <Btn label="הוספת תמונה" onClick={onImage} wide disabled={uploading}>
@@ -400,17 +439,31 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy }: { editor:
           <Loader2 className="h-4 w-4 animate-spin" /> מעלה…
         </span>
       )}
-      <Btn label="צורות וציור" onClick={() => c().insertContent([{ type: "drawing" }, { type: "paragraph" }]).run()} wide>
+      <Btn label="צורות וציור" onClick={() => addBlocks(editor, [{ type: "drawing" }])} wide>
         <Shapes /> <span className="text-sm">צורות</span>
       </Btn>
-      <Btn label="קו מפריד" onClick={() => c().setHorizontalRule().run()}>
+      <Btn label="קו מפריד" onClick={() => addBlocks(editor, [{ type: "horizontalRule" }])}>
         <Minus />
       </Btn>
-      <Btn label="ניקוי עיצוב" onClick={() => c().unsetAllMarks().clearNodes().run()}>
+      <Btn label="ניקוי עיצוב" onClick={() => clearFormat(editor)}>
         <RemoveFormatting />
       </Btn>
     </div>
     {s.table && <TableBar editor={editor} />}
+    {s.link && (
+      <div className="flex items-center gap-2 border-t border-border bg-primary-soft/40 px-2.5 py-1 text-sm" role="toolbar" aria-label="קישור">
+        <LinkIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+        <span className="min-w-0 flex-1 truncate text-start text-fg-muted" dir="ltr">{s.link}</span>
+        {/^(https?:|mailto:|tel:)/i.test(s.link) && (
+          <a href={s.link} target="_blank" rel="noopener noreferrer" className="hit inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 font-medium text-primary hover:bg-primary-soft">
+            <ExternalLink className="h-4 w-4" /> פתיחה
+          </a>
+        )}
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => c().extendMarkRange("link").unsetLink().run()} className="hit inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-fg-muted hover:bg-subtle">
+          <Unlink className="h-4 w-4" /> ביטול הקישור
+        </button>
+      </div>
+    )}
     </div>
   );
 }
@@ -533,6 +586,49 @@ function Palette({ label, icon, colors, current, onPick, swatch }: { label: stri
   );
 }
 
+/** Adds a link to the marked text (or writes the address when nothing is marked), or changes the link the caret is in. */
+function LinkMenu({ editor, current }: { editor: Editor; current: string }) {
+  return (
+    <Pop label="קישור" icon={<LinkIcon />} active={!!current}>
+      {(close) => <LinkForm editor={editor} current={current} close={close} />}
+    </Pop>
+  );
+}
+function LinkForm({ editor, current, close }: { editor: Editor; current: string; close: () => void }) {
+  const [v, setV] = useState(current);
+  const [bad, setBad] = useState(false);
+  const save = () => {
+    const raw = v.trim();
+    const href = /^(https?:\/\/|mailto:|tel:)/i.test(raw) ? raw : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? `mailto:${raw}` : `https://${raw}`;
+    if (!raw || !URL.canParse(href) || (!/^(mailto|tel):/i.test(href) && !new URL(href).hostname.includes("."))) return setBad(true);
+    const c = editor.chain().focus();
+    if (current) c.extendMarkRange("link").setLink({ href }).run();
+    else if (editor.state.selection.empty) c.insertContent([{ type: "text", text: raw, marks: [{ type: "link", attrs: { href } }] }, { type: "text", text: " " }]).run();
+    else c.setLink({ href }).run();
+    close();
+  };
+  return (
+    <div className="flex w-60 flex-col gap-2">
+      <input
+        autoFocus
+        value={v}
+        onChange={(e) => (setV(e.target.value), setBad(false))}
+        onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (e.preventDefault(), save())}
+        dir="ltr"
+        inputMode="url"
+        placeholder="https://"
+        aria-label="כתובת הקישור"
+        aria-invalid={bad}
+        className="h-9 w-full rounded-lg border border-border bg-bg px-2 text-sm"
+      />
+      {bad && <p className="text-xs text-danger">זו לא כתובת תקינה.</p>}
+      <button type="button" onClick={save} className="h-9 rounded-lg bg-primary text-sm font-semibold text-primary-fg">
+        {current ? "שינוי הקישור" : "הוספת קישור"}
+      </button>
+    </div>
+  );
+}
+
 /** Inserts a new table, as in Google Docs: move over the grid (or tap a square) to choose columns × rows. */
 function TableMenu({ editor, inTable }: { editor: Editor; inTable: boolean }) {
   const [size, setSize] = useState<[number, number]>([0, 0]);
@@ -561,7 +657,7 @@ function TableMenu({ editor, inTable }: { editor: Editor; inTable: boolean }) {
                   onMouseEnter={() => setSize([r, col])}
                   onFocus={() => setSize([r, col])}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => (c().insertTable({ rows: r, cols: col, withHeaderRow: false }).run(), close())}
+                  onClick={() => (freshLine(editor), c().insertTable({ rows: r, cols: col, withHeaderRow: false }).run(), close())}
                   className={cn("aspect-square rounded-[3px] border", on ? "border-primary bg-primary-soft" : "border-border-strong/60 bg-bg")}
                 />
               );

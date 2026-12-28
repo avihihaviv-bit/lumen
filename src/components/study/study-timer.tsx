@@ -27,7 +27,10 @@ export function StudyTimer({ subjects, topics }: { subjects: Opt[]; topics: Opt[
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) setSt(JSON.parse(raw));
+      const v = raw ? (JSON.parse(raw) as Partial<TimerState>) : null;
+      // A damaged record must not break the dashboard.
+      if (v && Number.isFinite(v.start) && Number.isFinite(v.accumulated)) setSt({ start: v.start!, accumulated: v.accumulated!, running: !!v.running, subjectId: String(v.subjectId ?? ""), topicId: String(v.topicId ?? ""), method: String(v.method ?? "general") });
+      setNow(Date.now());
     } catch {}
   }, []);
   useEffect(() => {
@@ -42,27 +45,38 @@ export function StudyTimer({ subjects, topics }: { subjects: Opt[]; topics: Opt[
     return () => clearInterval(i);
   }, [st?.running]);
 
-  const elapsedMs = st ? st.accumulated + (st.running ? now - st.start : 0) : 0;
+  const elapsedMs = st ? st.accumulated + (st.running ? Math.max(0, now - st.start) : 0) : 0;
   const mm = Math.floor(elapsedMs / 60000);
   const ss = Math.floor((elapsedMs % 60000) / 1000);
 
   const start = () => setSt({ start: Date.now(), accumulated: 0, running: true, subjectId, topicId, method });
-  const pause = () => st && setSt({ ...st, running: false, accumulated: elapsedMs });
+  const pause = () => st && setSt({ ...st, running: false, accumulated: st.accumulated + Date.now() - st.start });
   const resume = () => st && setSt({ ...st, running: true, start: Date.now() });
   const stop = async () => {
     if (!st) return;
     const minutes = Math.round(elapsedMs / 60000);
-    if (minutes < 1) {
+    // A timer that was forgotten on isn't ten hours of study.
+    if (minutes > 600) {
+      const real = Number(prompt("הטיימר רץ יותר מ-10 שעות. כמה דקות למדת באמת? (עד 600, או 0 כדי לא לשמור)", "60"));
+      if (!Number.isFinite(real) || real < 0) return;
+      if (real < 1) return setSt(null);
+      return save(Math.min(600, Math.round(real)));
+    }
+    if (elapsedMs < 60000) {
       setSt(null);
       toast({ tone: "info", title: "המפגש קצר מדקה ולא נשמר" });
       return;
     }
+    return save(minutes);
+  };
+  const save = async (minutes: number) => {
+    if (!st) return;
     setSaving(true);
     const r = await logStudySession({ subjectId: st.subjectId || null, topicId: st.topicId || null, method: st.method, durationMinutes: minutes });
     setSaving(false);
     if (r.ok) {
       setSt(null);
-      toast({ tone: r.data.xp ? "xp" : "success", title: `נשמרו ${minutes} דקות למידה`, body: r.data.xp ? `+${r.data.xp} XP` : minutes < 5 ? "XP ניתן ממפגש של 5 דקות ומעלה" : undefined });
+      toast({ tone: r.data.xp ? "xp" : "success", title: minutes === 1 ? "נשמרה דקת למידה אחת" : `נשמרו ${minutes} דקות למידה`, body: r.data.xp ? `+${r.data.xp} XP` : minutes < 5 ? "XP ניתן ממפגש של 5 דקות ומעלה" : undefined });
       router.refresh();
     } else toast({ tone: "error", title: r.error });
   };
@@ -80,7 +94,7 @@ export function StudyTimer({ subjects, topics }: { subjects: Opt[]; topics: Opt[
       {st ? (
         <div className="text-center">
           <div className="text-4xl font-bold tabular-nums tracking-tight" aria-live="off">
-            {String(mm).padStart(2, "0")}:{String(ss).padStart(2, "0")}
+            {mm >= 60 && `${Math.floor(mm / 60)}:`}{String(mm % 60).padStart(2, "0")}:{String(ss).padStart(2, "0")}
           </div>
           <p className="text-xs text-fg-muted mt-1">
             {subjects.find((s) => s.id === st.subjectId)?.name ?? "למידה כללית"}

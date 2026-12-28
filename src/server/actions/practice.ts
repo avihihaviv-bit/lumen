@@ -16,10 +16,13 @@ import {
   loadAttempt,
   questionsFromCards,
   submitAttempt,
+  summarize,
+  topicNamesOf,
   upsertAnswer,
   type FullReport,
   type NewQuestion,
 } from "../services/quiz";
+import { parseNumber } from "@/lib/domain/grading";
 import { uploadSchema, uploadsToParts } from "../uploads";
 
 const qType = z.enum(["mcq", "tf", "numeric", "open"]);
@@ -118,7 +121,14 @@ const manualQuestion = z
     answer: z.string().trim().min(1, "חסרה תשובה").max(4000),
     explanation: z.string().max(4000).default(""),
   })
-  .refine((q) => q.type !== "mcq" || (q.options.filter(Boolean).length >= 2 && Number(q.answer) < q.options.length), { message: "בשאלה אמריקאית צריך לפחות 2 אפשרויות ותשובה נכונה" });
+  .refine((q) => q.type !== "mcq" || (q.options.filter(Boolean).length >= 2 && !!q.options[Number(q.answer)]), { message: "בשאלה אמריקאית צריך לפחות 2 אפשרויות, והתשובה שסומנה כנכונה לא יכולה להיות ריקה" })
+  .refine((q) => q.type !== "numeric" || parseNumber(q.answer) !== null, { message: "בשאלה מספרית התשובה צריכה להיות מספר" });
+
+/** Empty options are dropped, and the right answer keeps pointing at the same one. */
+function withoutBlanks(q: { type: string; options: string[]; answer: string }) {
+  if (q.type !== "mcq") return { options: [] };
+  return { options: q.options.filter(Boolean), answer: String(q.options.slice(0, Number(q.answer)).filter(Boolean).length) };
+}
 
 export const createManualQuiz = authedAction(
   z.object({ title: z.string().trim().min(1, "חסרה כותרת").max(200), mode: z.enum(["practice", "exam"]), subjectId: optionalUuid, topicId: optionalUuid, timeLimitMin: z.number().int().min(1).max(300).nullish(), questions: z.array(manualQuestion).min(1).max(60) }),
@@ -129,7 +139,7 @@ export const createManualQuiz = authedAction(
     const attemptId = await createQuizWithAttempt(
       userId,
       { title: input.title, mode: input.mode, subjectId, topicIds: topic ? [topic.id] : [], difficulty: "medium", timeLimitSec: input.mode === "exam" && input.timeLimitMin ? input.timeLimitMin * 60 : null, source: "manual" },
-      input.questions.map((q) => ({ ...q, options: q.type === "mcq" ? q.options.filter(Boolean) : [], topicId: topic?.id ?? null, difficulty: "medium", cognitiveLevel: "understand" as const })),
+      input.questions.map((q) => ({ ...q, ...withoutBlanks(q), topicId: topic?.id ?? null, difficulty: "medium", cognitiveLevel: "understand" as const })),
     );
     return { attemptId };
   },
@@ -244,27 +254,10 @@ export const setMistakeType = authedAction(z.object({ attemptId: uuid, questionI
 async function recomputeReport(userId: string, attemptId: string) {
   const data = await loadAttempt(userId, attemptId);
   if (!data?.attempt.report) return;
-  const mistakes: Record<string, number> = {};
-  let correct = 0,
-    incorrect = 0,
-    points = 0;
   const served = data.quiz.difficulty === "adaptive" ? data.questions.filter((q) => data.answers.some((a) => a.questionId === q.id)) : data.questions;
-  for (const q of served) {
-    const a = data.answers.find((x) => x.questionId === q.id);
-    if (a?.score != null) {
-      points += a.score;
-      if (a.score >= 0.6) correct++;
-      else {
-        incorrect++;
-        if (a.mistakeType) mistakes[a.mistakeType] = (mistakes[a.mistakeType] ?? 0) + 1;
-      }
-    }
-  }
-  const report: FullReport = { ...(data.attempt.report as FullReport), mistakes };
-  await db
-    .update(quizAttempts)
-    .set({ report, correct, incorrect, score: served.length ? Math.round((points / served.length) * 1000) / 10 : 0 })
-    .where(eq(quizAttempts.id, attemptId));
+  const { correct, incorrect, unanswered, score, byTopic, strong, weak, mistakes } = summarize(served, new Map(data.answers.map((a) => [a.questionId, a])), await topicNamesOf(userId));
+  const report: FullReport = { ...(data.attempt.report as FullReport), mistakes, byTopic, strong, weak };
+  await db.update(quizAttempts).set({ report, correct, incorrect, unanswered, score }).where(eq(quizAttempts.id, attemptId));
 }
 
 /** Follow-up test focused on what went wrong: similar questions from the analysis + new questions on weak topics. */

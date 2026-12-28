@@ -1,3 +1,4 @@
+import { parseNumber } from "@/lib/domain/grading";
 import "server-only";
 import { z } from "zod";
 import { getAI, recordUsage } from "../ai";
@@ -143,8 +144,9 @@ function normalizeQuestion(q: z.infer<typeof QuestionsSchema>["questions"][numbe
     return v ? { ...base, options: [], answer: v } : null;
   }
   if (q.type === "numeric") {
-    const n = Number(q.answer.replace(/,/g, "").trim());
-    return Number.isFinite(n) ? { ...base, options: [], answer: String(n) } : null;
+    // "3,5" is 3.5: dropping the comma made the answer key 35.
+    const n = parseNumber(q.answer);
+    return n !== null && Number.isFinite(n) ? { ...base, options: [], answer: String(n) } : null;
   }
   return { ...base, options: [] };
 }

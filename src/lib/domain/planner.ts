@@ -4,7 +4,7 @@
  * item carries human-readable reasons.
  */
 import type { PlanItem } from "@/db/schema";
-import { daysBetween } from "@/lib/dates";
+import { daysBetween, relativeDaysHe } from "@/lib/dates";
 import { chooseMethod, type MethodKey, type SubjectKind, type MethodContext } from "./methods";
 import { retention, type MasteryLevel } from "./mastery";
 
@@ -122,7 +122,7 @@ export function scoreTopics(input: PlannerInput): ScoredTopic[] {
       if (examInDays !== null && examInDays <= 30) {
         const urgency = 1 / (1 + examInDays / 4);
         score += 3 * urgency;
-        reasons.push(`${examTitle} ${examInDays === 0 ? "היום" : `בעוד ${examInDays} ימים`}`);
+        reasons.push(`${examTitle} ${relativeDaysHe(examInDays)}`);
       }
 
       // Weakness
@@ -137,7 +137,7 @@ export function scoreTopics(input: PlannerInput): ScoredTopic[] {
         const forget = 1 - R;
         score += 1.4 * forget;
         const days = Math.floor((now.getTime() - t.lastSuccessAt.getTime()) / 864e5);
-        if (forget > 0.5) reasons.push(`סיכון שכחה גבוה — הצלחה אחרונה לפני ${days} ימים`);
+        if (forget > 0.5) reasons.push(`סיכון שכחה גבוה — הצלחה אחרונה ${relativeDaysHe(-days)}`);
       }
 
       // Difficulty and repeated failures
@@ -170,7 +170,7 @@ export function generatePlan(input: PlannerInput): PlannerOutput {
     items.push({
       id: nid(),
       kind: "review_cards",
-      title: `חזרה על ${input.dueCardsTotal} כרטיסיות`,
+      title: input.dueCardsTotal === 1 ? "חזרה על כרטיסייה אחת" : `חזרה על ${input.dueCardsTotal} כרטיסיות`,
       minutes,
       method: "spaced_repetition",
       reasons: ["כרטיסיות שהגיע זמן החזרה שלהן — חזרה בזמן הנכון מונעת שכחה"],
@@ -207,7 +207,7 @@ export function generatePlan(input: PlannerInput): PlannerOutput {
       minutes,
       taskId: t.id,
       method: "general",
-      reasons: [d < 0 ? `באיחור של ${-d} ימים` : d === 0 ? "להגשה היום" : d === 1 ? "להגשה מחר" : "להגשה בעוד יומיים"],
+      reasons: [d < 0 ? d === -1 ? "באיחור של יום" : d === -2 ? "באיחור של יומיים" : `באיחור של ${-d} ימים` : d === 0 ? "להגשה היום" : d === 1 ? "להגשה מחר" : "להגשה בעוד יומיים"],
       size: t.size,
       priority: t.priority,
       href: hrefFor("task", "general"),
@@ -229,7 +229,7 @@ export function generatePlan(input: PlannerInput): PlannerOutput {
       minutes,
       subjectId: nextExam.e.subjectId,
       method: "mixed_practice",
-      reasons: [`המבחן ${nextExam.d === 0 ? "היום" : `בעוד ${nextExam.d} ימים`} — תרגול בתנאי מבחן מגלה פערים אחרונים`],
+      reasons: [`המבחן ${relativeDaysHe(nextExam.d)} — תרגול בתנאי מבחן מגלה פערים אחרונים`],
       size: "big",
       priority: 1,
       href: hrefFor("exam_prep", "mixed_practice", null, nextExam.e.subjectId),
@@ -277,7 +277,7 @@ export function generatePlan(input: PlannerInput): PlannerOutput {
 
   // 5. Remaining non-urgent tasks if time allows.
   for (const t of input.tasks.filter((x) => !urgentTasks.includes(x)).sort((a, b) => a.priority - b.priority)) {
-    if (remaining < Math.min(15, t.estimatedMinutes)) break;
+    if (remaining < Math.min(15, t.estimatedMinutes)) continue;
     const minutes = Math.min(t.estimatedMinutes, remaining);
     items.push({
       id: nid(),

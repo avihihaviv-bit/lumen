@@ -1,4 +1,5 @@
 "use client";
+import { NumberInput } from "@/components/ui/number-input";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -46,7 +47,7 @@ export function ScrollLogForm({ today, initial }: { today: string; initial: numb
       }}
     >
       <Field label="דקות גלילה היום (לפי Screen Time / Digital Wellbeing)" className="flex-1">
-        <Input type="number" min={0} max={1440} value={v} onChange={(e) => setV(Number(e.target.value) || 0)} />
+        <NumberInput min={0} max={1440} value={v} onChange={setV} />
       </Field>
       <Button type="submit" loading={saving} variant="secondary">
         <Save className="h-4 w-4" /> שמירה
@@ -73,10 +74,10 @@ export function ScrolySettingsForm({ initial }: { initial: ScrolySettings }) {
       <Switch checked={s.enabled} onChange={(v) => setS({ ...s, enabled: v })} label="תזכורות Scroll to Learn" description="הצעה להפסקת למידה קצרה כל פרק זמן קבוע" />
       <div className="grid grid-cols-2 gap-3">
         <Field label="כל כמה דקות">
-          <Input type="number" min={5} max={180} value={s.intervalMinutes} onChange={(e) => setS({ ...s, intervalMinutes: Number(e.target.value) || 20 })} />
+          <NumberInput min={5} max={180} value={s.intervalMinutes} onChange={(intervalMinutes) => setS({ ...s, intervalMinutes })} />
         </Field>
         <Field label="יעד גלילה יומי מקסימלי (דק׳)">
-          <Input type="number" min={0} max={1440} value={s.dailyScrollLimitMinutes} onChange={(e) => setS({ ...s, dailyScrollLimitMinutes: Number(e.target.value) || 0 })} />
+          <NumberInput min={0} max={1440} value={s.dailyScrollLimitMinutes} onChange={(dailyScrollLimitMinutes) => setS({ ...s, dailyScrollLimitMinutes })} />
         </Field>
         <Field label="שעות שקטות — מ-">
           <Input type="time" value={s.quietStart} onChange={(e) => setS({ ...s, quietStart: e.target.value })} />

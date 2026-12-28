@@ -10,12 +10,16 @@ export function LearnedToggle({ trickId, learned }: { trickId: string; learned: 
   const router = useRouter();
   const toast = useToast();
   const [v, setV] = useState(learned);
+  const [busy, setBusy] = useState(false);
   return (
     <Button
       variant={v ? "soft" : "outline"}
       size="sm"
+      loading={busy}
       onClick={async () => {
+        setBusy(true);
         const r = await setTrickLearned({ trickId, learned: !v });
+        setBusy(false);
         if (!r.ok) return toast({ tone: "error", title: r.error });
         setV(!v);
         if (r.data.xp) toast({ tone: "xp", title: `+${r.data.xp} XP`, body: "טריק חדש בארגז הכלים" });

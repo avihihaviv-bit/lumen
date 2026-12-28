@@ -22,7 +22,11 @@ export function CardEditor({ initial, subjects, topics, onClose }: { initial: Ca
     const payload = { front: v.front, back: v.back, subjectId: v.subjectId, topicId: v.topicId, difficulty: v.difficulty, imageUrl: v.imageUrl || null };
     const r = v.id ? await updateCard({ ...payload, id: v.id }) : await createCard(payload);
     setSaving(false);
-    if (!r.ok) return setErrs(r.fieldErrors ?? { front: r.error });
+    if (!r.ok) {
+      const fe = r.fieldErrors ?? {};
+      return setErrs(fe.front || fe.back || fe.imageUrl ? fe : { ...fe, front: r.error });
+    }
+    setErrs({});
     toast({ tone: "success", title: v.id ? "הכרטיסייה עודכנה" : "הכרטיסייה נוספה" });
     router.refresh();
     if (keepOpen) {
@@ -71,7 +75,7 @@ export function CardEditor({ initial, subjects, topics, onClose }: { initial: Ca
             </Select>
           </Field>
           <Field label="נושא">
-            <Select value={v.topicId ?? ""} onChange={(e) => setV({ ...v, topicId: e.target.value || null })}>
+            <Select value={v.topicId ?? ""} onChange={(e) => setV({ ...v, topicId: e.target.value || null, subjectId: v.subjectId ?? topics.find((t) => t.id === e.target.value)?.subjectId ?? null })}>
               <option value="">—</option>
               {topics
                 .filter((t) => !v.subjectId || t.subjectId === v.subjectId)

@@ -42,10 +42,23 @@ export function QuizRunner(props: {
 }
 
 // ───────────────────────── Shared input ─────────────────────────
-function AnswerInput({ q, value, onChange, disabled, correct }: { q: PublicQuestion; value: string; onChange: (v: string) => void; disabled?: boolean; correct?: string | null }) {
+/** The longest a single question can count for; a tab left open overnight isn't study time. */
+const MAX_SEC = 3600;
+
+/** Arrow keys move between the answers, as in any group of options. */
+function pickByArrow(e: React.KeyboardEvent<HTMLElement>, values: string[], at: number, pick: (v: string) => void) {
+  const step = { ArrowDown: 1, ArrowUp: -1, ArrowLeft: 1, ArrowRight: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const n = (at + step + values.length) % values.length;
+  pick(values[n]);
+  (e.currentTarget.parentElement?.children[n] as HTMLElement | undefined)?.focus();
+}
+
+function AnswerInput({ q, value, onChange, onEnter, disabled, correct }: { q: PublicQuestion; value: string; onChange: (v: string) => void; onEnter?: () => void; disabled?: boolean; correct?: string | null }) {
   if (q.type === "mcq")
     return (
-      <div className="space-y-2" role="radiogroup">
+      <div className="space-y-2" role="radiogroup" aria-label="תשובות">
         {q.options.map((o, i) => {
           const selected = value === String(i);
           const isRight = correct != null && String(i) === correct;
@@ -53,8 +66,11 @@ function AnswerInput({ q, value, onChange, disabled, correct }: { q: PublicQuest
           return (
             <button
               key={i}
+              type="button"
               role="radio"
               aria-checked={selected}
+              tabIndex={selected || (value === "" && i === 0) ? 0 : -1}
+              onKeyDown={(e) => pickByArrow(e, q.options.map((_, k) => String(k)), i, onChange)}
               disabled={disabled}
               onClick={() => onChange(String(i))}
               className={cn(
@@ -78,11 +94,11 @@ function AnswerInput({ q, value, onChange, disabled, correct }: { q: PublicQuest
     );
   if (q.type === "tf")
     return (
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="תשובות">
         {[
           ["true", "נכון"],
           ["false", "לא נכון"],
-        ].map(([v, label]) => {
+        ].map(([v, label], i) => {
           const selected = value === v;
           const isRight = correct != null && v === correct;
           const isWrongPick = correct != null && selected && !isRight;
@@ -90,8 +106,12 @@ function AnswerInput({ q, value, onChange, disabled, correct }: { q: PublicQuest
             <button
               key={v}
               disabled={disabled}
+              type="button"
               onClick={() => onChange(v)}
-              aria-pressed={selected}
+              role="radio"
+              aria-checked={selected}
+              tabIndex={selected || (value === "" && i === 0) ? 0 : -1}
+              onKeyDown={(e) => pickByArrow(e, ["true", "false"], i, onChange)}
               className={cn(
                 "rounded-xl border-2 py-4 font-semibold transition-all",
                 isRight ? "border-success bg-success-soft text-success" : isWrongPick ? "border-danger bg-danger-soft text-danger" : selected ? "border-primary bg-primary-soft text-primary" : "border-border hover:border-border-strong",
@@ -104,8 +124,8 @@ function AnswerInput({ q, value, onChange, disabled, correct }: { q: PublicQuest
       </div>
     );
   if (q.type === "numeric")
-    return <Input dir="ltr" inputMode="decimal" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} placeholder="התשובה המספרית (אפשר גם שבר כמו 3/4)" className="text-lg h-12" aria-label="תשובה" />;
-  return <Textarea value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} placeholder="כתבו את התשובה המלאה, כולל הדרך…" className="min-h-36" dir="auto" aria-label="תשובה" />;
+    return <Input dir="ltr"  value={value} disabled={disabled} maxLength={200} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && onEnter?.()} onChange={(e) => onChange(e.target.value)} placeholder="התשובה המספרית (אפשר גם שבר כמו 3/4)" className="text-lg h-12" aria-label="תשובה" />;
+  return <Textarea value={value} maxLength={8000} disabled={disabled} onChange={(e) => onChange(e.target.value)} placeholder="כתבו את התשובה המלאה, כולל הדרך…" className="min-h-36" dir="auto" aria-label="תשובה" />;
 }
 
 function QuestionHeader({ q, index, total }: { q: PublicQuestion; index: number; total: number }) {
@@ -145,6 +165,8 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
   const [busy, setBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [similarLoading, setSimilarLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const sending = useRef(false);
   const shownAt = useRef(Date.now());
   const target = adaptive ? adaptiveCount : questions.length;
   const doneCount = results.length + answeredIds.size;
@@ -162,14 +184,23 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
   );
 
   const submit = useCallback(async () => {
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     const r = await submitQuiz({ attemptId });
     if (!r.ok) {
+      sending.current = false;
       setSubmitting(false);
+      setFailed(true);
       return toast({ tone: "error", title: r.error });
     }
     router.push(`/practice/report/${attemptId}`);
   }, [attemptId, router, toast]);
+  const finishEarly = () => {
+    const left = Math.max(0, target - doneCount);
+    if (left && !confirm(adaptive ? "לסיים את התרגול עכשיו?" : `נשארו ${left === 1 ? "שאלה אחת" : `${left} שאלות`} בלי תשובה, והן ייספרו כלא נכונות. לסיים?`)) return;
+    void submit();
+  };
 
   const goNext = useCallback(
     async (diff: Difficulty, servedIds: string[], completed: number) => {
@@ -198,9 +229,9 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
   const q = questions.find((x) => x.id === currentId) ?? null;
 
   const check = async () => {
-    if (!q || !value.trim()) return;
+    if (!q || !value.trim() || busy || fb) return;
     setBusy(true);
-    const r = await checkAnswer({ attemptId, questionId: q.id, response: value, timeSpentSec: Math.round((Date.now() - shownAt.current) / 1000) });
+    const r = await checkAnswer({ attemptId, questionId: q.id, response: value, timeSpentSec: Math.min(MAX_SEC, Math.round((Date.now() - shownAt.current) / 1000)) });
     setBusy(false);
     if (!r.ok) return toast({ tone: "error", title: r.error });
     setFb(r.data);
@@ -214,8 +245,10 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
   };
 
   const doSelfGrade = async (score: 0 | 0.5 | 1) => {
-    if (!q) return;
+    if (!q || busy) return;
+    setBusy(true);
     const r = await selfGrade({ attemptId, questionId: q.id, score });
+    setBusy(false);
     if (!r.ok) return toast({ tone: "error", title: r.error });
     setFb((f) => (f ? { ...f, needsSelfGrade: false, score, isCorrect: score >= 0.6 } : f));
     recordResult(score >= 0.6);
@@ -238,7 +271,12 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
   if (!q)
     return (
       <div className="card p-10 text-center">
-        <p className="text-fg-muted">{submitting ? "מכין את הדוח…" : "טוען…"}</p>
+        <p className="text-fg-muted">{submitting ? "מכין את הדוח…" : failed ? "הדוח עוד לא נשלח. התשובות שמורות." : "טוען…"}</p>
+        {failed && !submitting && (
+          <Button className="mt-4" onClick={submit}>
+            לנסות שוב
+          </Button>
+        )}
       </div>
     );
 
@@ -261,7 +299,7 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
       <div className="card p-5 sm:p-7 animate-fade-in" key={q.id}>
         <QuestionHeader q={q} index={Math.min(doneCount, target - 1)} total={target} />
         <Markdown text={q.prompt} className="mb-5 text-base" />
-        <AnswerInput q={q} value={value} onChange={setValue} disabled={!!fb} correct={graded && (q.type === "mcq" || q.type === "tf") ? fb!.correctAnswer : null} />
+        <AnswerInput q={q} value={value} onChange={setValue} onEnter={check} disabled={!!fb || busy} correct={graded && (q.type === "mcq" || q.type === "tf") ? fb!.correctAnswer : null} />
 
         {fb && (
           <div className="mt-5 space-y-3 animate-fade-in">
@@ -273,14 +311,14 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
                 <p className="mt-4 text-sm font-medium">השוו לתשובה שלכם — עד כמה צדקתם?</p>
                 <p className="text-xs text-fg-muted mb-3">{aiReady ? "בדיקת ה-AI לא הצליחה הפעם, ולכן הדירוג ידני." : "בדיקה אוטומטית של שאלות פתוחות דורשת AI. דרגו בכנות — זה משפיע על התוכנית שלכם."}</p>
                 <div className="grid grid-cols-3 gap-2">
-                  <Button variant="secondary" onClick={() => doSelfGrade(0)}>לא ידעתי</Button>
-                  <Button variant="secondary" onClick={() => doSelfGrade(0.5)}>חלקית</Button>
-                  <Button variant="secondary" onClick={() => doSelfGrade(1)}>צדקתי</Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => doSelfGrade(0)}>לא ידעתי</Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => doSelfGrade(0.5)}>חלקית</Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => doSelfGrade(1)}>צדקתי</Button>
                 </div>
               </div>
             ) : (
               <>
-                <div className={cn("flex items-center gap-2 rounded-xl px-4 py-3 font-semibold", fb.isCorrect ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
+                <div role="status" className={cn("flex items-center gap-2 rounded-xl px-4 py-3 font-semibold", fb.isCorrect ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
                   {fb.isCorrect ? <CheckCircle2 className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                   {fb.isCorrect ? (fb.score !== null && fb.score < 1 ? `נכון ברובו (${Math.round(fb.score * 100)}%)` : "נכון!") : "לא מדויק"}
                   {wrong && fb.mistakeType && <span className="ms-auto text-xs font-normal">סוג הטעות (הערכה): {dict.mistakes[fb.mistakeType as keyof typeof dict.mistakes]}</span>}
@@ -335,7 +373,7 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
             </>
           ) : null}
           <span className="flex-1" />
-          <button onClick={submit} className="text-xs text-fg-muted hover:text-fg" disabled={submitting}>
+          <button type="button" onClick={finishEarly} className="hit text-xs text-fg-muted hover:text-fg" disabled={submitting}>
             סיום מוקדם
           </button>
         </div>
@@ -350,17 +388,23 @@ function ExamRunner({ attemptId, title, timeLimitSec, startedAt, questions, answ
   const toast = useToast();
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, RunnerAnswer>>(() => Object.fromEntries(initial.map((a) => [a.questionId, a])));
-  const [now, setNow] = useState(Date.now());
+  // The clock starts in the browser: the time on the server is already a moment ago.
+  const [now, setNow] = useState<number | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const visibleSince = useRef(Date.now());
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Answers that still have to reach the server.
+  const unsaved = useRef(new Map<string, RunnerAnswer>());
+  const sending = useRef(false);
+  const autoTry = useRef(0);
   const deadline = timeLimitSec ? Date.parse(startedAt) + timeLimitSec * 1000 : null;
-  const remaining = deadline ? Math.max(0, Math.round((deadline - now) / 1000)) : null;
+  const remaining = deadline ? (now === null ? timeLimitSec! : Math.max(0, Math.round((deadline - now) / 1000))) : null;
   const q = questions[idx];
 
   useEffect(() => {
+    setNow(Date.now());
     const i = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(i);
   }, []);
@@ -368,15 +412,34 @@ function ExamRunner({ attemptId, title, timeLimitSec, startedAt, questions, answ
   const persist = useCallback(
     (a: RunnerAnswer, immediate = false) => {
       clearTimeout(timers.current[a.questionId]);
+      unsaved.current.set(a.questionId, a);
       const run = async () => {
-        const r = await saveAnswer({ attemptId, questionId: a.questionId, response: a.response, timeSpentSec: a.timeSpentSec, flagged: a.flagged });
-        setSaveError(!r.ok);
+        const r = await saveAnswer({ attemptId, questionId: a.questionId, response: a.response, timeSpentSec: Math.min(MAX_SEC, a.timeSpentSec), flagged: a.flagged });
+        if (r.ok && unsaved.current.get(a.questionId) === a) unsaved.current.delete(a.questionId);
+        if (!r.ok) setSaveError(true);
+        else if (!unsaved.current.size) setSaveError(false);
       };
       if (immediate) return run();
       timers.current[a.questionId] = setTimeout(run, 600);
     },
     [attemptId],
   );
+
+  // What didn't get through is sent again when the connection is back, and every few seconds until then.
+  const flush = useCallback(async () => {
+    await Promise.all([...unsaved.current.values()].map((a) => persist(a, true)));
+    return unsaved.current.size === 0;
+  }, [persist]);
+  useEffect(() => {
+    if (!saveError) return;
+    const again = () => void flush();
+    const i = setInterval(again, 8000);
+    window.addEventListener("online", again);
+    return () => {
+      clearInterval(i);
+      window.removeEventListener("online", again);
+    };
+  }, [saveError, flush]);
 
   const accumulateTime = useCallback(() => {
     const cur = questions[idx];
@@ -403,27 +466,32 @@ function ExamRunner({ attemptId, title, timeLimitSec, startedAt, questions, answ
   };
 
   const doSubmit = useCallback(async () => {
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     const a = accumulateTime();
-    if (a) await persist(a, true);
-    const r = await submitQuiz({ attemptId });
+    if (a) unsaved.current.set(a.questionId, a);
+    // Every answer has to be saved first: after the exam is handed in nothing can be added.
+    const saved = await flush();
+    const r = saved ? await submitQuiz({ attemptId }) : { ok: false as const, error: "חלק מהתשובות עוד לא נשמרו, ולכן המבחן לא הוגש. בדקו את החיבור ונסו שוב." };
     if (!r.ok) {
+      sending.current = false;
       setSubmitting(false);
       return toast({ tone: "error", title: r.error });
     }
     router.push(`/practice/report/${attemptId}`);
-  }, [accumulateTime, persist, attemptId, router, toast]);
+  }, [accumulateTime, flush, attemptId, router, toast]);
 
   useEffect(() => {
-    if (remaining === 0 && !submitting) {
-      toast({ tone: "info", title: "הזמן נגמר — המבחן מוגש" });
-      void doSubmit();
-    }
-  }, [remaining, submitting, doSubmit, toast]);
+    if (remaining !== 0 || submitting || now === null || now < autoTry.current) return;
+    if (!autoTry.current) toast({ tone: "info", title: "הזמן נגמר. המבחן מוגש" });
+    autoTry.current = Date.now() + 10_000;
+    void doSubmit();
+  }, [remaining, submitting, now, doSubmit, toast]);
 
-  const answeredCount = questions.filter((x) => answers[x.id]?.response).length;
+  const answeredCount = questions.filter((x) => answers[x.id]?.response?.trim()).length;
   const flagged = questions.filter((x) => answers[x.id]?.flagged);
-  const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const fmt = (s: number) => [...(s >= 3600 ? [Math.floor(s / 3600)] : []), Math.floor((s % 3600) / 60), s % 60].map((x) => String(x).padStart(2, "0")).join(":");
   const cur = answers[q.id];
 
   return (
@@ -432,7 +500,7 @@ function ExamRunner({ attemptId, title, timeLimitSec, startedAt, questions, answ
         <div className="mb-4 flex items-center justify-between gap-3">
           <h1 className="font-bold truncate">{title}</h1>
           {remaining !== null && (
-            <span className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold tabular-nums", remaining < 300 ? "bg-danger-soft text-danger" : "bg-subtle")} aria-live="polite">
+            <span className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold tabular-nums", remaining < 300 ? "bg-danger-soft text-danger" : "bg-subtle")} role="timer" aria-label="הזמן שנשאר">
               <Clock className="h-4 w-4" /> {fmt(remaining)}
             </span>
           )}
@@ -441,12 +509,12 @@ function ExamRunner({ attemptId, title, timeLimitSec, startedAt, questions, answ
         <div className="card p-5 sm:p-7" key={q.id}>
           <div className="flex items-start justify-between">
             <QuestionHeader q={q} index={idx} total={questions.length} />
-            <button onClick={() => update({ flagged: !cur?.flagged })} className={cn("flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs", cur?.flagged ? "bg-warning-soft text-warning" : "text-fg-muted hover:bg-subtle")} aria-pressed={!!cur?.flagged}>
+            <button type="button" onClick={() => update({ flagged: !cur?.flagged })} className={cn("flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs", cur?.flagged ? "bg-warning-soft text-warning" : "text-fg-muted hover:bg-subtle")} aria-pressed={!!cur?.flagged}>
               <Flag className="h-3.5 w-3.5" /> {cur?.flagged ? "מסומנת" : "סימון לבדיקה"}
             </button>
           </div>
           <Markdown text={q.prompt} className="mb-5 text-base" />
-          <AnswerInput q={q} value={cur?.response ?? ""} onChange={(v) => update({ response: v })} />
+          <AnswerInput q={q} value={cur?.response ?? ""} onChange={(v) => update({ response: v })} disabled={submitting} />
           <div className="mt-6 flex justify-between">
             <Button variant="outline" onClick={() => go(idx - 1)} disabled={idx === 0}>
               <ChevronRight className="h-4 w-4 ltr:rotate-180" /> הקודמת
@@ -462,7 +530,7 @@ function ExamRunner({ attemptId, title, timeLimitSec, startedAt, questions, answ
         </div>
         <p className="mt-3 text-xs text-fg-subtle text-center">מצב מבחן: התשובות והפתרונות יוצגו רק אחרי ההגשה. התשובות נשמרות אוטומטית.</p>
       </div>
-      <aside className="card p-4 h-fit lg:sticky lg:top-20">
+      <aside aria-label="ניווט בין השאלות" className="card p-4 h-fit lg:sticky lg:top-20">
         <div className="text-sm font-semibold mb-3">
           ניווט · {answeredCount}/{questions.length} נענו
         </div>
@@ -472,6 +540,7 @@ function ExamRunner({ attemptId, title, timeLimitSec, startedAt, questions, answ
             return (
               <button
                 key={x.id}
+                type="button"
                 onClick={() => go(i)}
                 aria-label={`שאלה ${i + 1}${a?.response ? " (נענתה)" : ""}${a?.flagged ? " (מסומנת)" : ""}`}
                 aria-current={i === idx}

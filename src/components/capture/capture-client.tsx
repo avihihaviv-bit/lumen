@@ -43,6 +43,7 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
   const [supported, setSupported] = useState(true);
   const rec = useRef<Rec | null>(null);
   const want = useRef(false);
+  const pendingText = useRef("");
 
   useEffect(() => setSupported(!!recognitionCtor()), []);
   useEffect(() => {
@@ -73,15 +74,23 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
       }
       if (done) setText((t) => (t ? `${t.trimEnd()} ${done}` : done));
       setInterim(live);
+      pendingText.current = live;
     };
     r.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         want.current = false;
         setError("אין הרשאה למיקרופון. אשרו גישה למיקרופון בדפדפן ונסו שוב.");
+      } else if (e.error === "audio-capture" || e.error === "network" || e.error === "language-not-supported") {
+        want.current = false;
+        setError({ "audio-capture": "לא נמצא מיקרופון.", network: "זיהוי הדיבור צריך חיבור לאינטרנט. מה שכבר תומלל נשמר כאן.", "language-not-supported": "הדפדפן לא תומך בתמלול בשפה הזו." }[e.error]);
       }
     };
     // Browsers stop listening after a pause; keep going until the student presses stop.
     r.onend = () => {
+      // Words the browser didn't finalize before it stopped are kept, not lost.
+      const rest = pendingText.current.trim();
+      pendingText.current = "";
+      if (rest) setText((t) => (t ? `${t.trimEnd()} ${rest} ` : `${rest} `));
       setInterim("");
       if (want.current) {
         try {
@@ -93,8 +102,14 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
     };
     rec.current = r;
     want.current = true;
-    r.start();
-    setRecording(true);
+    if (!text.trim()) setSecs(0);
+    try {
+      r.start();
+      setRecording(true);
+    } catch {
+      want.current = false;
+      setError("ההקלטה לא התחילה. נסו שוב.");
+    }
   };
   const stop = () => {
     want.current = false;
@@ -107,7 +122,7 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
     if (kind === "youtube" && !youtubeId(url)) return setError("הדביקו קישור לסרטון YouTube");
     if (recording) stop();
     setBusy(true);
-    const r = await notesFromSource({ kind, text: kind === "youtube" ? "" : text, url, title, subjectId: subject.startsWith("id:") ? subject.slice(3) : null, subjectName: subject.startsWith("new:") ? subject.slice(4) : undefined });
+    const r = await notesFromSource({ kind, text: kind === "youtube" ? "" : `${text.trimEnd()} ${interim}`.trim(), url, title, subjectId: subject.startsWith("id:") ? subject.slice(3) : null, subjectName: subject.startsWith("new:") ? subject.slice(4) : undefined });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     router.push(`/library/${r.data.id}`);
@@ -133,13 +148,12 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
       <div className="card space-y-4 p-5">
         <fieldset>
           <legend className="mb-2 text-sm font-semibold">באיזה מקצוע?</legend>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="מקצוע">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="מקצוע">
             {subjectOptions.map((o) => (
               <button
                 key={o.key}
                 type="button"
-                role="radio"
-                aria-checked={subject === o.key}
+                aria-pressed={subject === o.key}
                 onClick={() => pickSubject(o.key)}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm transition sm:py-1.5",
@@ -215,6 +229,7 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
           <Button onClick={submit} loading={busy} disabled={!aiReady || (kind !== "youtube" && words < 15)}>
             <Sparkles className="h-4 w-4" /> {busy ? "מכין סיכום…" : "יצירת סיכום"}
           </Button>
+          {kind !== "youtube" && words > 0 && words < 15 && <span className="text-xs text-fg-muted">צריך לפחות 15 מילים כדי לסכם</span>}
           <Link href="/library" className="inline-flex items-center gap-1 text-sm text-primary hover:underline"><FileUp className="h-4 w-4" /> ייבוא PDF או תמונה בספרייה</Link>
         </div>
         {error && <Alert tone="danger">{error}</Alert>}

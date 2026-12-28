@@ -43,9 +43,10 @@ export function formatDateHe(iso: string, opts: Intl.DateTimeFormatOptions = { d
 }
 
 export function formatMinutes(min: number): string {
-  if (min < 60) return `${Math.round(min)} דק׳`;
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
+  const total = Math.max(0, Math.round(min));
+  if (total < 60) return `${total} דק׳`;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return m ? `${h} ש׳ ${m} דק׳` : `${h} ש׳`;
 }
 
@@ -53,6 +54,8 @@ export function relativeDaysHe(days: number): string {
   if (days === 0) return "היום";
   if (days === 1) return "מחר";
   if (days === 2) return "מחרתיים";
+  if (days === -1) return "אתמול";
+  if (days === -2) return "שלשום";
   if (days < 0) return `לפני ${-days} ימים`;
   return `בעוד ${days} ימים`;
 }

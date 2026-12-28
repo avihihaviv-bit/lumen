@@ -47,7 +47,13 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 
 /** Reads the student's answer: integer, decimal, fraction ("5/6") or mixed ("1 1/2"). */
 export function parseAnswer(raw: string): number | null {
-  const s = raw.trim().replace(/[\u2212\u2013]/g, "-").replace(/,/g, ".").replace(/\s+/g, " ");
+  const s = raw
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .trim()
+    .replace(/[\u2212\u2013]/g, "-")
+    // 1,125 is a thousand and more; 1,5 is one and a half.
+    .replace(/^(-?\d{1,3})((?:,\d{3})+)(?!\d)/, (_, a: string, b: string) => a + b.replace(/,/g, ""))
+    .replace(/,/g, ".").replace(/\s+/g, " ");
   if (!s) return null;
   let m = s.match(/^(-?\d+) (\d+)\/(\d+)$/);
   if (m) {
@@ -118,14 +124,14 @@ function equations(level: Level): MathProblem {
   const x = rnd(-6, 12) || 3;
   if (level === 3) {
     const a = rnd(3, 7);
-    const c = rnd(1, a - 1);
+    const c = rnd(1, a - 2);
     const b = rnd(-9, 9) || 2;
     const d = (a - c) * x + b;
     return {
       id: uid(),
       topic: "equations",
       level,
-      prompt: `${a}x ${b < 0 ? "−" : "+"} ${Math.abs(b)} = ${c}x ${d < 0 ? "−" : "+"} ${Math.abs(d)}   ·   x = ?`,
+      prompt: `${a}x ${b < 0 ? "−" : "+"} ${Math.abs(b)} = ${c}x${d === 0 ? "" : ` ${d < 0 ? "−" : "+"} ${Math.abs(d)}`}   ·   x = ?`,
       answer: { kind: "number", value: x },
       answerText: `${x}`,
       steps: [
@@ -238,7 +244,7 @@ function signed(level: Level): MathProblem {
   let prompt: string, v: number, steps: MathProblem["steps"], wrong: number[];
   if (kind === "add") {
     prompt = `(−${a}) + ${b} = ?`; v = -a + b;
-    steps = [{ text: `מתחילים ב-−${a} על ציר המספרים וזזים ${b} ימינה`, why: "חיבור מספר חיובי = תזוזה ימינה." }, { text: `= ${v}`, why: a > b ? "המספר השלילי גדול יותר בערכו, לכן התוצאה שלילית." : "החיובי גדול יותר בערכו, לכן התוצאה חיובית." }];
+    steps = [{ text: `מתחילים ב-−${a} על ציר המספרים וזזים ${b} ימינה`, why: "חיבור מספר חיובי = תזוזה ימינה." }, { text: `= ${v}`, why: a === b ? "אותו ערך בסימנים הפוכים: הם מבטלים זה את זה." : a > b ? "המספר השלילי גדול יותר בערכו, לכן התוצאה שלילית." : "החיובי גדול יותר בערכו, לכן התוצאה חיובית." }];
     wrong = [a + b, -(a + b), a - b];
   } else if (kind === "sub") {
     prompt = `${a} − (−${b}) = ?`; v = a + b;

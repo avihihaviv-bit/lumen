@@ -14,13 +14,13 @@ import { aiConfigured } from "@/server/ai";
 
 function youtubeId(url: string | null) {
   if (!url) return null;
-  const m = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/);
+  const m = url.match(/(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/);
   return m?.[1] ?? null;
 }
 
 export default async function MaterialPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
   const user = await requireUser();
   const [row] = await db
     .select({ m: materials, subjectName: subjects.name, topicName: topics.name })
@@ -68,7 +68,7 @@ export default async function MaterialPage({ params }: { params: Promise<{ id: s
         <h1 className="text-2xl font-bold" dir="auto">
           {m.title}
         </h1>
-        <p className="text-xs text-fg-subtle mt-1">עודכן {m.updatedAt.toLocaleString("he-IL", { dateStyle: "medium", timeStyle: "short" })}</p>
+        <p className="text-xs text-fg-subtle mt-1">עודכן {m.updatedAt.toLocaleString("he-IL", { timeZone: user.prefs.timezone, dateStyle: "medium", timeStyle: "short" })}</p>
         <div className="mt-4">
           <MaterialActions draft={draft} subjects={subs} topics={tps} exams={ex} folders={fl} aiReady={aiReady} content={m.content} />
         </div>

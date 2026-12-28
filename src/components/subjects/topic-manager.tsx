@@ -1,4 +1,5 @@
 "use client";
+import { useDismiss } from "@/lib/use-dismiss";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,7 +37,10 @@ export function TopicManager({ subjectId, topics }: { subjectId: string; topics:
   const [editing, setEditing] = useState<TopicView | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
 
+  const menuRef = useDismiss<HTMLDivElement>(menu !== null, () => setMenu(null));
+
   const add = async () => {
+    if (adding) return;
     const names = draft.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
     if (!names.length) return;
     setAdding(true);
@@ -58,7 +62,7 @@ export function TopicManager({ subjectId, topics }: { subjectId: string; topics:
   return (
     <div className="space-y-4">
       <div className="card p-4 flex flex-col sm:flex-row gap-2">
-        <Input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="הוספת נושאים — אפשר כמה, מופרדים בפסיק" aria-label="נושאים חדשים" />
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && add()} placeholder="הוספת נושאים — אפשר כמה, מופרדים בפסיק" aria-label="נושאים חדשים" />
         <Button onClick={add} loading={adding}>
           <Plus className="h-4 w-4" /> הוספה
         </Button>
@@ -74,15 +78,15 @@ export function TopicManager({ subjectId, topics }: { subjectId: string; topics:
             <div key={t.id} className="card p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="font-semibold">{t.name}</h3>
+                  <h2 className="font-semibold">{t.name}</h2>
                   {t.description && <p className="text-xs text-fg-muted mt-0.5 line-clamp-2">{t.description}</p>}
                 </div>
-                <div className="relative">
-                  <button onClick={() => setMenu(menu === t.id ? null : t.id)} className="rounded-lg p-1.5 text-fg-subtle hover:bg-subtle" aria-label={`פעולות עבור ${t.name}`}>
+                <div className="relative" ref={menu === t.id ? menuRef : undefined}>
+                  <button onClick={() => setMenu(menu === t.id ? null : t.id)} className="rounded-lg p-1.5 text-fg-subtle hover:bg-subtle" type="button" aria-expanded={menu === t.id} aria-label={`פעולות עבור ${t.name}`}>
                     <MoreVertical className="h-4 w-4" />
                   </button>
                   {menu === t.id && (
-                    <div className="absolute end-0 z-10 mt-1 w-36 card p-1 shadow-[var(--shadow-lg)]" onMouseLeave={() => setMenu(null)}>
+                    <div className="absolute end-0 z-10 mt-1 w-36 card p-1 shadow-[var(--shadow-lg)]">
                       <button onClick={() => (setEditing(t), setMenu(null))} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-subtle">
                         <Pencil className="h-3.5 w-3.5" /> {dict.common.edit}
                       </button>

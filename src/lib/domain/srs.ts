@@ -28,8 +28,10 @@ export function schedule(card: SrsCard, rating: Rating, now: Date = new Date()):
     const wasRelearning = state === "relearning";
     switch (rating) {
       case 1:
+        // Forgotten again while relearning: the reduced interval stays for when it is finally remembered.
+        if (wasRelearning) return finish({ state, intervalDays, ease, reps, lapses }, 10 * MIN, now);
         nextInterval = 10 * MIN;
-        state = wasRelearning ? "relearning" : "learning";
+        state = "learning";
         break;
       case 2:
         nextInterval = wasRelearning ? Math.max(1, intervalDays) : 0.5; // ~12h
@@ -94,6 +96,8 @@ export function previewIntervals(card: SrsCard, now = new Date()): Record<Rating
 export function formatInterval(days: number): string {
   if (days < 1 / 24) return `${Math.max(1, Math.round(days * 1440))} דק׳`;
   if (days < 1) return `${Math.round(days * 24)} ש׳`;
+  if (days < 1.5) return "יום";
+  if (days < 2.5) return "יומיים";
   if (days < 30) return `${Math.round(days)} ימים`;
   if (days < 365) return `${Math.round(days / 30)} חו׳`;
   return `${(days / 365).toFixed(1)} שנים`;

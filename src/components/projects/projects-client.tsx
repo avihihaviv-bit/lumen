@@ -1,5 +1,7 @@
 "use client";
+import { NumberInput } from "@/components/ui/number-input";
 import { useState } from "react";
+import { useToast } from "@/components/ui/toast";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CalendarPlus, Check, Clock, Plus, Sparkles, Trash2 } from "lucide-react";
@@ -19,7 +21,9 @@ export type ProjectView = {
   tasks: { id: string; title: string; minutes: number; done: boolean; subject: string }[];
   slots: { id: string; day: number; start: string; end: string; subject: string }[];
 };
-type Step = { title: string; subject: ProjectSubject; minutes: number };
+let stepKey = 0;
+const newStep = (minutes: number) => ({ key: ++stepKey, title: "", subject: "other" as ProjectSubject, minutes });
+type Step = { key: number; title: string; subject: ProjectSubject; minutes: number };
 
 const DAY = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 const subjName = (k: ProjectSubject) => PROJECT_SUBJECTS.find((s) => s.key === k)!.name;
@@ -37,25 +41,28 @@ export function ProjectsClient({ projects, aiReady }: { projects: ProjectView[];
   const draft = async () => {
     setBusy("draft");
     setError(null);
+    setNotice(null);
     const r = await draftProject({ request, dueDate: dueDate || null });
     setBusy(null);
     if (!r.ok) return setError(r.error);
     setTitle(r.data.title);
-    setSteps(r.data.steps);
+    setSteps(r.data.steps.map((s) => ({ ...s, key: ++stepKey })));
   };
 
   const manual = () => {
-    setTitle(request.slice(0, 60));
-    setSteps([{ title: "", subject: "other", minutes: 60 }]);
+    setError(null);
+    setNotice(null);
+    setTitle(request.trim().split("\n")[0].slice(0, 60));
+    setSteps([newStep(60)]);
   };
 
   const save = async () => {
     if (!steps) return;
     setBusy("save");
     setError(null);
-    const r = await saveProject({ title, description: request, dueDate: dueDate || null, steps: steps.filter((s) => s.title.trim()) });
+    const r = await saveProject({ title, description: request, dueDate: dueDate || null, steps: steps.filter((s) => s.title.trim()).map(({ title: t, subject, minutes }) => ({ title: t, subject, minutes })) });
     setBusy(null);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) return setError(r.fieldErrors?.title ? `שם הפרויקט: ${r.fieldErrors.title}` : r.error);
     setNotice(r.data.slots < r.data.wanted ? `הפרויקט נשמר. נכנסו ${r.data.slots} מתוך ${r.data.wanted} שעות שבועיות — לא נמצא מספיק זמן פנוי בערבים.` : `הפרויקט נשמר ו-${r.data.slots} שעות שבועיות נכנסו למערכת.`);
     setSteps(null);
     setRequest("");
@@ -104,27 +111,27 @@ export function ProjectsClient({ projects, aiReady }: { projects: ProjectView[];
       ) : (
         <div className="card space-y-4 p-5">
           <Field label="שם הפרויקט">
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+            <Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
           </Field>
           <div className="space-y-2">
             <p className="text-sm font-semibold">שלבים — אפשר לערוך לפני השמירה</p>
             {steps.map((s, i) => (
-              <div key={i} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-2">
-                <Input value={s.title} onChange={(e) => upd(i, { title: e.target.value })} placeholder="מה עושים בשלב הזה" aria-label="שלב" dir="auto" />
-                <Select value={s.subject} onChange={(e) => upd(i, { subject: e.target.value as ProjectSubject })} aria-label="מקצוע" className="w-28">
+              <div key={s.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-b border-border pb-2 sm:grid-cols-[1fr_auto_auto_auto] sm:border-0 sm:pb-0">
+                <Input value={s.title} onChange={(e) => upd(i, { title: e.target.value })} maxLength={200} className="col-span-3 sm:col-span-1" placeholder="מה עושים בשלב הזה" aria-label={`שלב ${i + 1}`} dir="auto" />
+                <Select value={s.subject} onChange={(e) => upd(i, { subject: e.target.value as ProjectSubject })} aria-label={`המקצוע של שלב ${i + 1}`} className="w-full sm:w-28">
                   {PROJECT_SUBJECTS.map((o) => (
                     <option key={o.key} value={o.key}>
                       {o.name}
                     </option>
                   ))}
                 </Select>
-                <Input type="number" min={10} max={600} step={5} value={s.minutes} onChange={(e) => upd(i, { minutes: Number(e.target.value) || 0 })} aria-label="דקות" className="w-20" />
-                <button onClick={() => setSteps(steps.filter((_, j) => j !== i))} aria-label="הסרת שלב" className="text-fg-muted hover:text-danger">
+                <NumberInput min={10} max={600} step={5} value={s.minutes} onChange={(minutes) => upd(i, { minutes })} aria-label={`דקות לשלב ${i + 1}`} className="w-20" />
+                <button type="button" onClick={() => setSteps(steps.filter((_, j) => j !== i))} aria-label={`הסרת שלב ${i + 1}`} className="hit p-1 text-fg-muted hover:text-danger">
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}
-            <Button variant="ghost" size="sm" onClick={() => setSteps([...steps, { title: "", subject: "other", minutes: 45 }])}>
+            <Button variant="ghost" size="sm" onClick={() => setSteps([...steps, newStep(45)])}>
               <Plus className="h-4 w-4" /> שלב
             </Button>
           </div>
@@ -158,13 +165,20 @@ export function ProjectsClient({ projects, aiReady }: { projects: ProjectView[];
 
 function ProjectCard({ p, onChange }: { p: ProjectView; onChange: () => void }) {
   const done = p.tasks.filter((t) => t.done).length;
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
   const toggle = async (id: string, v: boolean) => {
-    await toggleTask({ id, done: v });
+    if (busy) return;
+    setBusy(id);
+    const r = await toggleTask({ id, done: v });
+    setBusy(null);
+    if (!r.ok) return toast({ tone: "error", title: r.error });
     onChange();
   };
   const remove = async () => {
     if (!confirm("למחוק את הפרויקט, המשימות והשעות שלו במערכת?")) return;
-    await deleteProject({ id: p.id });
+    const r = await deleteProject({ id: p.id });
+    if (!r.ok) return toast({ tone: "error", title: r.error });
     onChange();
   };
   return (
@@ -174,7 +188,7 @@ function ProjectCard({ p, onChange }: { p: ProjectView; onChange: () => void }) 
           <h2 className="font-semibold">{p.title}</h2>
           {p.dueDate && <p className="text-xs text-fg-muted">הגשה: {new Date(p.dueDate + "T12:00:00").toLocaleDateString("he-IL")}</p>}
         </div>
-        <button onClick={remove} aria-label="מחיקת פרויקט" className="text-fg-muted hover:text-danger">
+        <button type="button" onClick={remove} aria-label={`מחיקת הפרויקט ${p.title}`} className="hit p-1 text-fg-muted hover:text-danger">
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
@@ -185,7 +199,7 @@ function ProjectCard({ p, onChange }: { p: ProjectView; onChange: () => void }) 
       <ul className="mt-3 space-y-1">
         {p.tasks.map((t) => (
           <li key={t.id} className="flex items-center gap-2 text-sm">
-            <button onClick={() => toggle(t.id, !t.done)} aria-label={t.done ? "סימון כלא בוצע" : "סימון כבוצע"} className={`grid h-5 w-5 shrink-0 place-items-center rounded border ${t.done ? "border-primary bg-primary text-primary-fg" : "border-border-strong"}`}>
+            <button type="button" role="checkbox" aria-checked={t.done} disabled={busy === t.id} onClick={() => toggle(t.id, !t.done)} aria-label={t.title} className={`hit grid h-5 w-5 shrink-0 place-items-center rounded border ${t.done ? "border-primary bg-primary text-primary-fg" : "border-border-strong"}`}>
               {t.done && <Check className="h-3.5 w-3.5" />}
             </button>
             <span className={`flex-1 ${t.done ? "text-fg-muted line-through" : ""}`}>{t.title}</span>

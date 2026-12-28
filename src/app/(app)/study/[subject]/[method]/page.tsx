@@ -38,7 +38,7 @@ export default async function MethodPractice({ params, searchParams }: { params:
         </summary>
         <div className="mt-3"><Steps steps={m.steps} gradient={subjectGradient(subject)} /></div>
       </details>
-      {sp.review && due.length > 0 && <p className="animate-in rounded-2xl border border-warning/30 bg-warning-soft px-4 py-2.5 text-sm font-medium">⏰ מצב חזרה: {due.length} פריטים שהגיע זמנם יופיעו ראשונים.</p>}
+      {sp.review && due.length > 0 && <p className="animate-in rounded-2xl border border-warning/30 bg-warning-soft px-4 py-2.5 text-sm font-medium">⏰ מצב חזרה: {due.length === 1 ? "פריט אחד שהגיע זמנו יופיע ראשון." : `${due.length} פריטים שהגיע זמנם יופיעו ראשונים.`}</p>}
       <Trainer subject={subject} method={m} data={data} />
     </div>
   );

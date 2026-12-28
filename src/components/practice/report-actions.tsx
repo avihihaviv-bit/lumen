@@ -41,6 +41,7 @@ export function ReportActions({ attemptId, quizId }: { attemptId: string; quizId
 export function MistakeSelect({ attemptId, questionId, value, source }: { attemptId: string; questionId: string; value: string | null; source: string | null }) {
   const { dict } = useI18n();
   const router = useRouter();
+  const toast = useToast();
   const [v, setV] = useState(value ?? "");
   return (
     <label className="flex items-center gap-2 text-xs">
@@ -48,8 +49,13 @@ export function MistakeSelect({ attemptId, questionId, value, source }: { attemp
       <Select
         value={v}
         onChange={async (e) => {
+          const before = v;
           setV(e.target.value);
-          await setMistakeType({ attemptId, questionId, mistakeType: e.target.value as "knowledge" });
+          const r = await setMistakeType({ attemptId, questionId, mistakeType: e.target.value as "knowledge" });
+          if (!r.ok) {
+            setV(before);
+            return toast({ tone: "error", title: r.error });
+          }
           router.refresh();
         }}
         className="h-8 text-xs w-auto"
