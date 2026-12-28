@@ -1,7 +1,7 @@
 "use client";
 import { Thinking } from "@/components/ui/thinking";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Bot, Check, Copy, Mic, Paperclip, Square, User, Volume2, VolumeX } from "lucide-react";
+import { ArrowUp, Bot, Check, Copy, Mic, Paperclip, RotateCcw, Square, User, Volume2, VolumeX } from "lucide-react";
 import { canSpeak, recognitionCtor, speakMixed, stopSpeaking, type Rec } from "@/lib/speech";
 import { Markdown } from "@/components/markdown";
 import { FilePicker, type PickedFile } from "@/components/ui/file-picker";
@@ -96,46 +96,80 @@ export function useChatStream({ kind, mode, topicId, conversationId, onConversat
   return { messages, setMessages, send, streaming, stop, error, setError };
 }
 
-export function ChatMessages({ messages, streaming, empty, assistantName = "Lumen" }: { messages: ChatMessage[]; streaming: boolean; empty?: React.ReactNode; assistantName?: string }) {
+/** The element that scrolls the chat: the nearest scrollable parent, or the page. */
+function scrollParent(el: HTMLElement | null): HTMLElement {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if (o === "auto" || o === "scroll") return p;
+  }
+  return document.scrollingElement as HTMLElement;
+}
+
+export function ChatMessages({ messages, streaming, empty, assistantName = "Lumen", onRetry }: { messages: ChatMessage[]; streaming: boolean; empty?: React.ReactNode; assistantName?: string; onRetry?: () => void }) {
   const endRef = useRef<HTMLDivElement>(null);
+  const count = useRef(0);
+  const lastAuto = useRef(0);
+  const paused = useRef(false);
+  // Follow the answer while it streams. If the student scrolls up from where we left them
+  // (to re-read), stop following until they come back to the bottom. A new message always scrolls down.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const added = messages.length > count.current;
+    count.current = messages.length;
+    const sc = scrollParent(endRef.current);
+    const dist = sc.scrollHeight - sc.scrollTop - sc.clientHeight;
+    if (sc.scrollTop < lastAuto.current - 8) paused.current = true;
+    if (added || dist < 60) paused.current = false;
+    if (paused.current) return;
+    endRef.current?.scrollIntoView({ block: "end" });
+    lastAuto.current = sc.scrollTop;
   }, [messages]);
   if (!messages.length) return <>{empty}</>;
   return (
-    <div className="space-y-5" aria-live="polite">
-      {messages.map((m, i) => (
-        <div key={m.id} className={cn("flex gap-3", m.role === "user" && "flex-row-reverse")}>
-          <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full", m.role === "user" ? "bg-subtle text-fg-muted" : "hero-gradient text-white")} aria-hidden>
-            {m.role === "user" ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
-          </span>
-          <div className={cn("max-w-[85%] rounded-2xl px-4 py-3", m.role === "user" ? "bg-primary text-primary-fg rounded-se-sm" : "bg-elevated border border-border rounded-ss-sm")}>
-            <span className="sr-only">{m.role === "user" ? "אני:" : `${assistantName}:`}</span>
-            {m.role === "user" ? (
-              <p className="whitespace-pre-wrap text-[15px]" dir="auto">
-                {m.content}
-              </p>
-            ) : m.content ? (
-              <>
-                <Markdown text={m.content} />
-                {!(streaming && i === messages.length - 1) && !m.error && <MessageActions text={m.content} />}
-              </>
-            ) : streaming && i === messages.length - 1 ? (
-              <Thinking />
-            ) : null}
-            {m.attachments && m.attachments.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1">
-                {m.attachments.map((a) => (
-                  <span key={a} className="flex items-center gap-1 rounded bg-black/10 px-1.5 py-0.5 text-[11px]">
-                    <Paperclip className="h-3 w-3" />
-                    {a}
-                  </span>
-                ))}
+    <div className="space-y-5 pb-2" aria-live="polite">
+      {messages.map((m, i) => {
+        const last = i === messages.length - 1;
+        return (
+          <div key={m.id} className={cn("animate-in flex gap-2.5", m.role === "user" && "flex-row-reverse")}>
+            <span className={cn("mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full shadow-sm", m.role === "user" ? "bg-subtle text-fg-muted" : "hero-gradient text-white")} aria-hidden>
+              {m.role === "user" ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+            </span>
+            <div className={cn("min-w-0", m.role === "user" ? "max-w-[85%]" : "max-w-[92%] flex-1 sm:max-w-[85%] sm:flex-none")}>
+              {m.role === "assistant" && <p className="mb-1 text-xs font-semibold text-fg-muted" aria-hidden>{assistantName}</p>}
+              <div className={cn("rounded-2xl px-4 py-3", m.role === "user" ? "rounded-se-md bg-primary text-primary-fg shadow-sm" : cn("rounded-ss-md border bg-elevated shadow-[var(--shadow-sm)]", m.error ? "border-danger/40" : "border-border"))}>
+                <span className="sr-only">{m.role === "user" ? "אני:" : `${assistantName}:`}</span>
+                {m.role === "user" ? (
+                  <p className="whitespace-pre-wrap text-[15px] leading-relaxed" dir="auto">
+                    {m.content}
+                  </p>
+                ) : m.content ? (
+                  <>
+                    <Markdown text={m.content} />
+                    {streaming && last && <span className="ms-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-primary/60" aria-hidden />}
+                    {!(streaming && last) && !m.error && <MessageActions text={m.content} />}
+                  </>
+                ) : streaming && last ? (
+                  <Thinking />
+                ) : null}
+                {m.error && last && onRetry && !streaming && (
+                  <button type="button" onClick={onRetry} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-danger-soft px-3 py-1.5 text-xs font-semibold text-danger hover:brightness-95">
+                    <RotateCcw className="h-3.5 w-3.5" /> התשובה נקטעה. לנסות שוב
+                  </button>
+                )}
+                {m.attachments && m.attachments.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {m.attachments.map((a) => (
+                      <span key={a} className="flex items-center gap-1 rounded-md bg-black/10 px-1.5 py-0.5 text-[11px]">
+                        <Paperclip className="h-3 w-3" />
+                        {a}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
       <div ref={endRef} />
     </div>
   );
@@ -255,7 +289,7 @@ export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFile
     }
   };
   return (
-    <div className="card p-2">
+    <div className="card p-2 transition-shadow focus-within:border-primary/50 focus-within:shadow-[0_0_0_4px_var(--ring)]">
       {files.length > 0 && (
         <div className="px-2 pt-1">
           <FilePicker files={files} onChange={setFiles} />
@@ -281,11 +315,11 @@ export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFile
         />
         {!streaming && <MicButton lang={speechLang} onText={(t) => setText((cur) => (cur.trim() ? cur.trimEnd() + " " : "") + t)} />}
         {streaming ? (
-          <button onClick={onStop} className="grid h-9 w-9 place-items-center rounded-lg bg-subtle text-fg" aria-label="עצירה">
+          <button onClick={onStop} className="grid h-9 w-9 place-items-center rounded-xl bg-fg text-bg" aria-label="עצירת התשובה" title="עצירה">
             <Square className="h-4 w-4" />
           </button>
         ) : (
-          <button onClick={submit} disabled={!text.trim()} className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-fg disabled:opacity-40" aria-label="שליחה">
+          <button onClick={submit} disabled={!text.trim()} className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-fg shadow-sm transition-transform enabled:hover:scale-105 enabled:active:scale-95 disabled:opacity-40" aria-label="שליחה" title="שליחה (Enter)">
             <ArrowUp className="h-[18px] w-[18px]" />
           </button>
         )}

@@ -83,32 +83,50 @@ export function usePractice(subject: SmartSubject, method: string) {
 }
 
 export function SessionBar({ answered, correct, streak, goal = 10 }: { answered: number; correct: number; streak: number; goal?: number }) {
+  const acc = answered ? Math.round((correct / answered) * 100) : 0;
+  const reached = answered >= goal;
   return (
-    <div className="card flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm" aria-live="polite">
-      <span>
-        תשובות: <b className="tabular-nums">{answered}</b>
-      </span>
-      <span>
-        נכונות: <b className="tabular-nums">{answered ? Math.round((correct / answered) * 100) : 0}%</b>
-      </span>
-      {streak >= 2 && <span className="font-semibold text-accent">🔥 {streak} ברצף</span>}
-      <div className="min-w-32 flex-1">
+    <div className="card flex flex-wrap items-center gap-2 p-2.5 text-sm" aria-live="polite">
+      <Stat icon="✏️" label="תשובות" value={answered} />
+      <Stat icon="🎯" label="הצלחה" value={`${acc}%`} tone={!answered ? undefined : acc >= 80 ? "success" : acc >= 50 ? "warning" : "danger"} />
+      {streak >= 2 && <Stat key={streak} icon="🔥" label="ברצף" value={streak} tone="accent" pop />}
+      <div className="min-w-36 flex-1 px-2">
+        <div className="mb-1 flex justify-between text-xs text-fg-muted">
+          <span>{reached ? "🎉 הגעת ליעד הסבב!" : "יעד הסבב"}</span>
+          <span className="tabular-nums">{Math.min(answered, goal)}/{goal}</span>
+        </div>
         <Progress value={Math.min(answered, goal)} max={goal} tone="success" label={`יעד הסבב: ${Math.min(answered, goal)} מתוך ${goal}`} />
       </div>
-      <span className="text-xs text-fg-muted">נשמר אוטומטית</span>
+      <span className="flex items-center gap-1 px-2 text-xs text-fg-muted"><Check className="h-3.5 w-3.5 text-success" /> נשמר</span>
     </div>
   );
 }
 
+function Stat({ icon, label, value, tone, pop }: { icon: string; label: string; value: React.ReactNode; tone?: "success" | "warning" | "danger" | "accent"; pop?: boolean }) {
+  const tones = { success: "bg-success-soft text-success", warning: "bg-warning-soft text-warning", danger: "bg-danger-soft text-danger", accent: "bg-accent-soft text-accent" };
+  return (
+    <span className={cn("flex items-center gap-1.5 rounded-xl px-3 py-1.5", tone ? tones[tone] : "bg-subtle", pop && "smart-pop")}>
+      <span aria-hidden>{icon}</span>
+      <b className="tabular-nums">{value}</b>
+      <span className={cn("text-xs", !tone && "text-fg-muted")}>{label}</span>
+    </span>
+  );
+}
+
+const PRAISE = ["נכון!", "מצוין!", "כל הכבוד!", "בדיוק!", "יפה מאוד!"];
+
 /** Feedback box after an answer. */
 export function Verdict({ ok, title, children }: { ok: boolean; title?: string; children?: React.ReactNode }) {
+  const [praise] = useState(() => PRAISE[Math.floor(Math.random() * PRAISE.length)]);
   return (
-    <div role="status" className={cn("animate-in fade-in slide-in-from-bottom-1 rounded-2xl border p-4 text-sm leading-relaxed", ok ? "border-success/40 bg-success-soft" : "border-danger/40 bg-danger-soft")}>
-      <div className="mb-1 flex items-center gap-2 font-semibold">
-        {ok ? <Check className="h-4 w-4 text-success" /> : <X className="h-4 w-4 text-danger" />}
-        {title ?? (ok ? "נכון!" : "לא בדיוק")}
+    <div role="status" className={cn("animate-in flex gap-3 rounded-2xl border p-4 text-sm leading-relaxed", ok ? "border-success/40 bg-success-soft" : "border-danger/30 bg-danger-soft")}>
+      <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full text-white shadow-sm", ok ? "smart-pop bg-success" : "bg-danger")} aria-hidden>
+        {ok ? <Check className="h-5 w-5" strokeWidth={3} /> : <X className="h-5 w-5" strokeWidth={3} />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="mb-0.5 text-base font-bold">{title ?? (ok ? praise : "לא בדיוק, ככה לומדים 💪")}</p>
+        {children}
       </div>
-      {children}
     </div>
   );
 }

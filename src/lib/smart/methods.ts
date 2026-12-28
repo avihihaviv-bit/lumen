@@ -1,15 +1,20 @@
 /** Smart Study System: the 6 subjects and the 3 study methods that fit each one best. */
 
 export const SMART_SUBJECTS = [
-  { key: "english", he: "אנגלית", emoji: "🇬🇧", color: "from-sky-500 to-indigo-500" },
-  { key: "math", he: "מתמטיקה", emoji: "📐", color: "from-violet-500 to-fuchsia-500" },
-  { key: "physics", he: "פיזיקה", emoji: "⚛️", color: "from-amber-500 to-orange-500" },
-  { key: "science", he: "מדעים", emoji: "🔬", color: "from-emerald-500 to-teal-500" },
-  { key: "arabic", he: "ערבית", emoji: "🌙", color: "from-rose-500 to-pink-500" },
-  { key: "hebrew", he: "עברית", emoji: "✍️", color: "from-blue-500 to-cyan-500" },
+  { key: "english", he: "אנגלית", emoji: "🇬🇧", from: "#0ea5e9", to: "#6366f1" },
+  { key: "math", he: "מתמטיקה", emoji: "📐", from: "#8b5cf6", to: "#d946ef" },
+  { key: "physics", he: "פיזיקה", emoji: "⚛️", from: "#f59e0b", to: "#f97316" },
+  { key: "science", he: "מדעים", emoji: "🔬", from: "#10b981", to: "#14b8a6" },
+  { key: "arabic", he: "ערבית", emoji: "🌙", from: "#f43f5e", to: "#ec4899" },
+  { key: "hebrew", he: "עברית", emoji: "✍️", from: "#3b82f6", to: "#06b6d4" },
 ] as const;
 export type SmartSubject = (typeof SMART_SUBJECTS)[number]["key"];
 export const SUBJECT_KEYS = SMART_SUBJECTS.map((s) => s.key) as [SmartSubject, ...SmartSubject[]];
+/** The subject's gradient, for banners and accents. */
+export const subjectGradient = (k: string, deg = 135) => {
+  const s = SMART_SUBJECTS.find((x) => x.key === k);
+  return s ? `linear-gradient(${deg}deg, ${s.from}, ${s.to})` : "var(--hero)";
+};
 export const subjectInfo = (k: string) => SMART_SUBJECTS.find((s) => s.key === k);
 
 /** Which interactive trainer runs a method. */

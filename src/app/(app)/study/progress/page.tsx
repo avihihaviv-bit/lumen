@@ -1,9 +1,9 @@
-import { BarChart3 } from "lucide-react";
 import { requireUser } from "@/server/auth";
 import { smartAnalysis, upcomingReviews } from "@/server/services/smart";
 import { getStreak } from "@/server/services/stats";
-import { SMART_SUBJECTS, methodOf } from "@/lib/smart/methods";
-import { Badge, EmptyState, PageHeader, Progress } from "@/components/ui/misc";
+import { SMART_SUBJECTS, methodOf, subjectGradient } from "@/lib/smart/methods";
+import { StudyHero } from "@/components/smart/hero";
+import { Badge, EmptyState, Progress } from "@/components/ui/misc";
 import { LinkButton } from "@/components/ui/button";
 import { BarSeries, LineSeries } from "@/components/analytics/charts";
 import { MASTER_N, statusOf } from "@/lib/smart/status";
@@ -15,7 +15,7 @@ export default async function ProgressPage() {
   const tz = user.prefs.timezone;
   const [a, reviews, streak] = await Promise.all([smartAnalysis(user.id, tz), upcomingReviews(user.id), getStreak(user.id, tz)]);
   const he = (s: string) => SMART_SUBJECTS.find((x) => x.key === s)?.he ?? s;
-  const header = <PageHeader title="התקדמות בלימוד החכם" description="כל המספרים כאן מחושבים מהתשובות האמיתיות שלך בתרגולים." icon={<BarChart3 className="h-5 w-5" />} actions={<LinkButton href="/study/today">מה ללמוד היום?</LinkButton>} />;
+  const header = <StudyHero gradient="var(--hero)" emoji="📈" title="ההתקדמות שלי" subtitle="כל המספרים כאן מחושבים מהתשובות האמיתיות שלך בתרגולים." back={{ href: "/study", label: "לימוד חכם" }} />;
   if (!a.total)
     return (
       <div className="space-y-5">
@@ -38,10 +38,13 @@ export default async function ProgressPage() {
           ["🧪", "שיטות שתורגלו", `${methodsPracticed}/18`, `${methodsDone} הושלמו`],
           ["⏰", "לחזרה עכשיו", due.length, `${reviews.length} בתזמון`],
         ].map(([e, l, v, sub]) => (
-          <div key={String(l)} className="card p-4">
-            <p className="text-sm text-fg-muted">{e} {l}</p>
-            <p className="text-2xl font-bold tabular-nums">{v}</p>
-            <p className="text-xs text-fg-muted">{sub}</p>
+          <div key={String(l)} className="card animate-in flex items-center gap-3 p-4">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary-soft text-xl" aria-hidden>{e}</span>
+            <div className="min-w-0">
+              <p className="text-2xl font-extrabold leading-none tabular-nums">{v}</p>
+              <p className="mt-1 truncate text-xs font-medium">{l}</p>
+              <p className="truncate text-xs text-fg-muted">{sub}</p>
+            </div>
           </div>
         ))}
       </section>
@@ -59,11 +62,12 @@ export default async function ProgressPage() {
         <h2 className="mb-3 font-semibold">התקדמות לפי מקצוע ושיטה</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {a.subjects.map((s) => (
-            <div key={s.subject} className="space-y-2 rounded-xl bg-subtle p-3">
-              <div className="flex items-center justify-between">
+            <div key={s.subject} className="space-y-2 overflow-hidden rounded-2xl border border-border">
+              <div className="flex items-center justify-between px-3 py-2 text-white" style={{ background: subjectGradient(s.subject) }}>
                 <b>{SMART_SUBJECTS.find((x) => x.key === s.subject)!.emoji} {s.he}</b>
-                <span className="text-sm tabular-nums text-fg-muted">{s.n ? `${s.acc}% · ${s.n}` : "לא תורגל"}</span>
+                <span className="text-sm tabular-nums text-white/90">{s.n ? `${s.acc}% · ${s.n}` : "לא תורגל"}</span>
               </div>
+              <div className="space-y-2 px-3 pb-3">
               {s.methods.map((m) => (
                 <div key={m.key} className="text-sm">
                   <div className="flex justify-between"><span>{m.he}</span><span className="tabular-nums text-fg-muted">{m.n ? `${m.acc}%` : "—"}</span></div>
@@ -72,6 +76,7 @@ export default async function ProgressPage() {
               ))}
               {s.verdict === "memorizing" && <Badge tone="warning">שינון בלי הבנה?</Badge>}
               {s.verdict === "understands" && <Badge tone="success">הבנה אמיתית</Badge>}
+              </div>
             </div>
           ))}
         </div>
