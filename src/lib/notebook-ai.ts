@@ -17,3 +17,24 @@ export type NbAiAction = keyof typeof NB_AI_ACTIONS;
 /** Actions whose answer replaces the selection (the rest are added below it). */
 export const NB_AI_REPLACES: NbAiAction[] = ["improve", "simplify", "shorter", "translate", "table"];
 export const NB_AI_MAX_INPUT = 12_000;
+
+/** One finished exchange in the helper's chat. The first has no `q`: it is the action that opened the chat. */
+export type NbAiTurn = { q: string; a: string };
+export const NB_AI_MAX_TURNS = 8;
+const TURN_MAX = 4000;
+const HISTORY_MAX = 12_000;
+
+/** What is sent along with a follow-up: the opening answer and the latest exchanges, within a size the AI can take. */
+export function trimTurns(turns: NbAiTurn[]): NbAiTurn[] {
+  const cut = turns.map((t) => ({ q: t.q.slice(0, 500), a: t.a.length > TURN_MAX ? `${t.a.slice(0, TURN_MAX - 1)}…` : t.a }));
+  if (cut.length < 2) return cut;
+  const [first, ...rest] = cut;
+  const kept: NbAiTurn[] = [];
+  let size = first.a.length;
+  for (const t of rest.reverse()) {
+    if (kept.length >= NB_AI_MAX_TURNS - 1 || size + t.a.length > HISTORY_MAX) break;
+    size += t.a.length;
+    kept.unshift(t);
+  }
+  return [first, ...kept];
+}
