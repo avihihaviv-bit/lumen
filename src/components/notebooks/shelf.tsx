@@ -6,6 +6,7 @@ import { Plus, Search } from "lucide-react";
 import { Input } from "@/components/ui/form";
 import { coverOf } from "@/lib/notebooks";
 import { NotebookCover } from "./cover";
+import { useNavFallback } from "./use-nav-fallback";
 import { CoverForm, type SubjectOption } from "./cover-form";
 
 export type SearchHit = { notebookId: string; pageId: string; notebook: string; color: string; title: string; snippet: string };
@@ -19,6 +20,7 @@ function ago(iso: string) {
 /** The shelf: every notebook as a cover, and a "new notebook" spot that opens the cover designer. */
 export function Shelf({ notebooks, subjects, query, results }: { notebooks: ShelfItem[]; subjects: SubjectOption[]; query: string; results?: SearchHit[] }) {
   const router = useRouter();
+  const fallback = useNavFallback();
   const [open, setOpen] = useState(false);
 
   return (
@@ -44,7 +46,7 @@ export function Shelf({ notebooks, subjects, query, results }: { notebooks: Shel
           <ul className="space-y-2">
             {results.map((r) => (
               <li key={r.pageId}>
-                <Link href={`/notebooks/${r.notebookId}?p=${r.pageId}`} className="card flex gap-3 p-3 transition hover:border-primary">
+                <Link href={`/notebooks/${r.notebookId}?p=${r.pageId}`} onNavigate={() => fallback(`/notebooks/${r.notebookId}?p=${r.pageId}`)} className="card flex gap-3 p-3 transition hover:border-primary">
                   <span className="mt-0.5 h-10 w-2 shrink-0 rounded-full" style={{ background: coverOf(r.color).from }} aria-hidden />
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold">
@@ -72,7 +74,7 @@ export function Shelf({ notebooks, subjects, query, results }: { notebooks: Shel
           <span className="font-semibold">מחברת חדשה</span>
         </button>
         {notebooks.map((n) => (
-          <Link key={n.id} href={`/notebooks/${n.id}`} className="group block rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)]">
+          <Link key={n.id} href={`/notebooks/${n.id}`} onNavigate={() => fallback(`/notebooks/${n.id}`)} className="group block rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)]">
             <NotebookCover title={n.title} subtitle={n.subtitle} color={n.color} emoji={n.emoji} className="transition duration-200 group-hover:-translate-y-1.5 group-hover:-rotate-1" />
             <div className="mt-3 px-1 text-sm">
               <div className="truncate font-semibold">{n.title}</div>

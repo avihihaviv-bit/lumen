@@ -28,7 +28,10 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={() => {
+        // The browser reports a close a moment later; by then the dialog may be open again.
+        if (!ref.current?.open) onClose();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}

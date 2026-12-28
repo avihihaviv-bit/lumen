@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ChevronLeft, ChevronRight, Check, CloudOff, Loader2, Minus, Palette, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { coverOf } from "@/lib/notebooks";
@@ -11,6 +12,7 @@ import { addPage, deleteNotebook, deletePage } from "@/server/actions/notebooks"
 import { NotebookCover } from "./cover";
 import { RichPage } from "./rich-page";
 import { contentToText } from "@/lib/notebook-content";
+import { useLeaveGuard } from "./use-leave-guard";
 import { CoverForm, type CoverValues, type SubjectOption } from "./cover-form";
 
 export type PageView = { id: string; title: string; content: string; updatedAt: string };
@@ -52,7 +54,8 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   const [size, setSize] = useState(0);
   const [fresh, setFresh] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingSave = useRef<PageView | null>(null);
+  /** Pages with changes the server has not confirmed yet, by page id. */
+  const unsaved = useRef(new Map<string, PageView>());
   const page = pages[i];
   const col = coverOf(c.color);
 
@@ -70,42 +73,50 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
    * 4. on opening, a change kept on the device that the server doesn't have yet is restored and saved.
    */
   const send = useCallback(async (p: PageView, leaving = false) => {
+    const body = JSON.stringify({ title: p.title, content: p.content });
     const r = await fetch(`/api/notebooks/pages/${p.id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: p.title, content: p.content }),
-      // keepalive bodies are limited to 64 KB; bigger pages go as a normal request.
-      keepalive: leaving && p.content.length + p.title.length < 60_000,
+      body,
+      // keepalive bodies are limited to 64 KB (Hebrew is 2 bytes a letter); bigger pages go as a normal request.
+      keepalive: leaving && new Blob([body]).size < 60_000,
     }).catch(() => null);
-    if (!r?.ok) return (await r?.json().catch(() => null))?.error ?? "אין חיבור לשרת — השינויים שמורים במכשיר וישלחו בפעם הבאה";
+    if (!r?.ok) return ((await r?.json().catch(() => null))?.error as string | undefined) ?? "אין חיבור לשרת — השינויים שמורים במכשיר וישלחו בפעם הבאה";
     clearLocal(p);
     return null;
   }, []);
 
+  /** Sends everything unsaved. True when the server has it all. */
   const flush = useCallback(
     async (leaving = false) => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
-      const p = pendingSave.current;
-      if (!p) return;
-      pendingSave.current = null;
-      if (leaving) return void send(p, true);
+      if (!unsaved.current.size) return true;
       setState("saving");
-      const error = await send(p);
-      if (!error) setState(pendingSave.current ? "dirty" : "saved");
-      else {
-        pendingSave.current ??= p;
-        setState("error");
-        toast({ tone: "error", title: "לא נשמר בשרת", body: error });
-      }
+      let error: string | null = null;
+      await Promise.all(
+        [...unsaved.current.values()].map(async (p) => {
+          const e = await send(p, leaving);
+          // Changed again (or deleted) meanwhile: this result is no longer about what is on the page.
+          if (unsaved.current.get(p.id) !== p) return;
+          if (e) error = e;
+          else unsaved.current.delete(p.id);
+        }),
+      );
+      setState(error ? "error" : unsaved.current.size ? "dirty" : "saved");
+      if (error && !leaving) toast({ tone: "error", title: "לא נשמר בשרת", body: error });
+      return unsaved.current.size === 0;
     },
     [send, toast],
   );
 
+  const hasUnsaved = useCallback(() => unsaved.current.size > 0, []);
+  const guard = useLeaveGuard(hasUnsaved);
+
   const edit = (patch: Partial<PageView>) => {
     const next = { ...page, ...patch };
     setPages((ps) => ps.map((p, k) => (k === i ? next : p)));
-    pendingSave.current = next;
+    unsaved.current.set(next.id, next);
     keepLocal(next);
     setState("dirty");
     if (timer.current) clearTimeout(timer.current);
@@ -131,14 +142,14 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
         const d = readLocal(p.id);
         if (d && d.at > new Date(p.updatedAt).getTime() && (d.title !== p.title || d.content !== p.content)) {
           const q = { ...p, title: d.title, content: d.content };
-          restored.push(q);
+          if (!unsaved.current.has(p.id)) restored.push(q);
           return q;
         }
         return p;
       });
       // Typing that started before this finished wins over what was loaded.
-      const typing = pendingSave.current;
-      setPages(merged.map((p) => (typing && p.id === typing.id ? typing : p)));
+      const typing = unsaved.current.size > 0;
+      setPages(merged.map((p) => unsaved.current.get(p.id) ?? p));
       setI((k) => {
         const cur = pages[k]?.id;
         const at = merged.findIndex((p) => p.id === cur);
@@ -149,8 +160,9 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       const before = initialPages.find((p) => p.id === shown);
       const after = merged.find((p) => p.id === shown);
       if (!typing && before && after && (before.content !== after.content || before.title !== after.title)) setSynced(true);
-      for (const p of restored) await send(p);
-      if (restored.length) toast({ tone: "success", title: "שינויים אחרונים שוחזרו ונשמרו" });
+      if (!restored.length) return;
+      for (const p of restored) unsaved.current.set(p.id, p);
+      if (await flush()) toast({ tone: "success", title: "שינויים אחרונים שוחזרו ונשמרו" });
     })();
     return () => {
       alive = false;
@@ -194,7 +206,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     const empty = !page.title.trim() && !contentToText(page.content);
     if (!empty && !confirm(pages.length > 1 ? "למחוק את הדף הזה?" : "זה הדף היחיד — לנקות אותו?")) return;
     if (timer.current) clearTimeout(timer.current);
-    pendingSave.current = null;
+    unsaved.current.delete(page.id);
     localStorage.removeItem(localKey(page.id));
     const r = await deletePage({ id: page.id });
     if (!r.ok) return toast({ tone: "error", title: r.error });
@@ -203,13 +215,16 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       setPages((ps) => ps.filter((_, k) => k !== i));
       setI((k) => Math.max(0, k - 1));
     }
-    setState("saved");
+    setState(unsaved.current.size ? "dirty" : "saved");
   };
 
   const removeNotebook = async () => {
     if (!confirm(`למחוק את המחברת "${c.title}" על כל הדפים שלה? אי אפשר לשחזר.`)) return;
     const r = await deleteNotebook({ id });
     if (!r.ok) return toast({ tone: "error", title: r.error });
+    // Nothing left to save: the pages are gone.
+    if (timer.current) clearTimeout(timer.current);
+    unsaved.current.clear();
     router.push("/notebooks");
   };
 
@@ -223,7 +238,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     try {
       sessionStorage.setItem("lumen:ask", `זה דף מהמחברת שלי ב${c.title}:\n"""\n${text}\n"""\n\n${request}`);
     } catch {}
-    router.push("/tutor?ask=1");
+    guard.push("/tutor?ask=1");
   };
   const canAsk = plain.length >= 15;
 
@@ -366,6 +381,8 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
         </Button>
       </div>
 
+      <LeaveDialog open={guard.asking} state={state} onStay={guard.stay} onLeave={guard.leave} onSave={() => flush()} />
+
       {editCover && (
         <CoverForm
           open
@@ -381,6 +398,40 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
         />
       )}
     </div>
+  );
+}
+
+/** Asked when leaving before the last changes reached the server. Saving goes on behind it. */
+function LeaveDialog({ open, state, onStay, onLeave, onSave }: { open: boolean; state: SaveState; onStay: () => void; onLeave: () => void; onSave: () => Promise<boolean> }) {
+  const [busy, setBusy] = useState(false);
+  const saved = state === "saved";
+  const saveAndLeave = async () => {
+    setBusy(true);
+    const ok = await onSave();
+    setBusy(false);
+    if (ok) onLeave();
+  };
+  return (
+    <Modal open={open} onClose={onStay} title="לצאת מהמחברת?" size="sm">
+      <p className="text-sm leading-relaxed" role="status">
+        {saved
+          ? "בינתיים הכול נשמר. אפשר לצאת."
+          : state === "error"
+            ? "השינויים האחרונים לא נשמרו בשרת. הם שמורים רק במכשיר הזה, וישוחזרו כשתפתחו בו שוב את המחברת. בטוח שרוצים לצאת?"
+            : "השינויים האחרונים עוד לא נשמרו. בטוח שרוצים לצאת?"}
+      </p>
+      <div className="mt-5 flex flex-col gap-2">
+        {saved ? (
+          <Button onClick={onLeave}>יציאה</Button>
+        ) : (
+          <>
+            <Button onClick={saveAndLeave} loading={busy}>{state === "error" ? "לנסות לשמור שוב ולצאת" : "לשמור ולצאת"}</Button>
+            <Button variant="ghost" className="text-danger" onClick={onLeave}>לצאת בכל זאת</Button>
+          </>
+        )}
+        <Button variant="outline" onClick={onStay}>להישאר במחברת</Button>
+      </div>
+    </Modal>
   );
 }
 
