@@ -389,6 +389,8 @@ export type MaterialData = {
   deckSubject?: "physics";
   /** The test that goes with the deck (same topic, graded, no hints). */
   test?: { id: string; title: string; exam?: boolean; slides: { type: string; [k: string]: unknown }[] };
+  /** The practice sheet that goes with the deck: exercises on their own, with hints and more than one try. */
+  practice?: { id: string; title: string; practice?: boolean; slides: { type: string; [k: string]: unknown }[] };
   /** Raw lecture transcript the notes were made from (kept so the student can check the notes against it). */
   transcript?: string;
   /** A two-host audio review of the material: the script is spoken by the browser's voices. */

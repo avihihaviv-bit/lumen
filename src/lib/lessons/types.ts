@@ -1,7 +1,8 @@
 /** Lesson decks: the same format as the ultimate-teacher skill (see .claude/skills/ultimate-teacher/SKILL.md). */
 export type Slide = { type: string; [k: string]: unknown };
-/** exam: a test — one try per question, no hints, unanswered questions count as wrong. */
-export type Lesson = { id: string; title: string; slides: Slide[]; exam?: boolean };
+/** practice: a sheet of exercises on its own (hints, more than one try). math: answers are compared as math ("x = 3", spaces and minus signs do not matter) and nothing is read aloud.
+ * exam: a test — one try per question, no hints, unanswered questions count as wrong. */
+export type Lesson = { id: string; title: string; slides: Slide[]; exam?: boolean; practice?: boolean; math?: boolean };
 
 const REQUIRED: Record<string, string[]> = {
   title: ["title"],
@@ -101,6 +102,15 @@ export function sanitizeTest(l: Lesson): Lesson | null {
   return { ...l, slides, exam: true };
 }
 
+/** A practice sheet has the same slides as a test, but keeps its hints and allows more tries. */
+export function sanitizePractice(l: Lesson): Lesson | null {
+  const t = sanitizeTest(l);
+  if (!t) return null;
+  const p: Lesson = { ...t, practice: true };
+  delete p.exam;
+  return p;
+}
+
 /** The lesson's own questions as a test, for when the AI gave no usable one: one try each, without the hints. */
 export function questionsOf(l: Lesson): Slide[] {
   return l.slides
@@ -113,5 +123,5 @@ export function questionsOf(l: Lesson): Slide[] {
     });
 }
 
-/** "lesson-id-test" → "lesson-id" (a test belongs to the lesson it checks). */
-export const baseLessonId = (id: string) => id.replace(/-test$/, "");
+/** "lesson-id-test" or "lesson-id-practice" → "lesson-id" (they belong to the lesson). */
+export const baseLessonId = (id: string) => id.replace(/-(test|practice)$/, "");

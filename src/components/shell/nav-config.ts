@@ -24,6 +24,7 @@ import {
   ScrollText,
   SpellCheck,
   Atom,
+  Sigma,
   type LucideIcon,
 } from "lucide-react";
 import type { Dictionary } from "@/i18n";
@@ -68,6 +69,7 @@ export const NAV: NavGroup[] = [
       { href: "/english", key: "english", icon: Languages },
       { href: "/tanakh", key: "tanakh", icon: ScrollText },
       { href: "/lashon", key: "lashon", icon: SpellCheck },
+      { href: "/math", key: "math", icon: Sigma },
       { href: "/physics", key: "physics", icon: Atom },
       { href: "/sat", key: "sat", icon: GraduationCap },
       { href: "/tricks", key: "tricks", icon: Wand2 },

@@ -11,7 +11,7 @@ export const metadata = { title: "תנ״ך" };
 export default async function TanakhPage({ searchParams }: { searchParams: Promise<{ l?: string }> }) {
   const user = await requireUser();
   const { l } = await searchParams;
-  const stats = await loadDeckStats(user.id, TANAKH_LESSONS.flatMap((x) => [x.id, `${x.id}-test`]));
+  const stats = await loadDeckStats(user.id, TANAKH_LESSONS.flatMap((x) => [x.id, `${x.id}-test`, `${x.id}-practice`]));
   const theme = user.prefs.theme === "dark" || user.prefs.theme === "light" ? `?theme=${user.prefs.theme}` : "";
   const currentId = TANAKH_LESSONS.some((x) => x.id === l) ? l! : TANAKH_LESSONS[0].id;
   return (

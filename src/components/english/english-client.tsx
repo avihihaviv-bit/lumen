@@ -13,7 +13,7 @@ import { LevelCard, type LevelView } from "./level-card";
 import { useDeckMessages } from "@/components/lessons/use-deck-messages";
 import { DeckViewer } from "@/components/lessons/deck-viewer";
 
-export type LessonCard = { id: string; title: string; desc: string; mine?: boolean; level?: string; hasTest?: boolean };
+export type LessonCard = { id: string; title: string; desc: string; mine?: boolean; level?: string; hasTest?: boolean; hasPractice?: boolean };
 export type LessonStats = Record<string, { last: number; best: number; count: number }>;
 
 const LEVEL_NAMES: Record<string, string> = { beginner: "מתחיל", intermediate: "בינוני", advanced: "מתקדם" };
@@ -69,6 +69,7 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
                 ) : (
                   <span className="text-fg-muted">עוד לא תורגל</span>
                 )}
+                {stats[`${x.id}-practice`] && <Badge tone={levelLabel(stats[`${x.id}-practice`].last).tone}>✏️ תרגול {stats[`${x.id}-practice`].last}%</Badge>}
                 {stats[`${x.id}-test`] && <Badge tone={levelLabel(stats[`${x.id}-test`].last).tone}>📝 מבחן {stats[`${x.id}-test`].last}%</Badge>}
               </div>
             </button>
@@ -83,7 +84,7 @@ export function EnglishClient({ lessons, stats, currentId, theme, aiReady, level
       )}
 
       <div className="text-sm text-fg-muted">{subject === "english" ? "הרמה מתעדכנת בסוף מצגת ובסוף מבחן." : "התוצאה נשמרת בסוף מצגת ובסוף מבחן."}</div>
-      <DeckViewer key={current.id} id={current.id} title={current.title} hasTest={current.hasTest} theme={theme} extra={current.mine ? <DeleteButton id={current.id} onDone={() => go(lessons[0].id)} /> : null} />
+      <DeckViewer key={current.id} id={current.id} title={current.title} hasTest={current.hasTest} hasPractice={current.hasPractice} theme={theme} extra={current.mine ? <DeleteButton id={current.id} onDone={() => go(lessons[0].id)} /> : null} />
 
       <RequestLesson aiReady={aiReady} onCreated={go} known={level?.level ?? null} subject={subject} />
     </div>

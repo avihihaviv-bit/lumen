@@ -10,7 +10,7 @@ export type DeckStats = Record<string, { last: number; best: number; count: numb
 const label = (p: number) => (p >= 90 ? { text: "מצוין", tone: "success" as const } : p >= 75 ? { text: "טוב מאוד", tone: "success" as const } : p >= 50 ? { text: "בדרך הנכונה", tone: "warning" as const } : { text: "כדאי לחזור", tone: "danger" as const });
 
 /** A subject's built-in decks: cards with real results, the deck itself, download, and "לא הבנתי" to the tutor. */
-export function DeckLibrary({ lessons, stats, currentId, theme, basePath }: { lessons: { id: string; title: string; desc: string; hasTest?: boolean }[]; stats: DeckStats; currentId: string; theme: string; basePath: string }) {
+export function DeckLibrary({ lessons, stats, currentId, theme, basePath }: { lessons: { id: string; title: string; desc: string; hasTest?: boolean; hasPractice?: boolean }[]; stats: DeckStats; currentId: string; theme: string; basePath: string }) {
   const router = useRouter();
   const [notice, setNotice] = useState<string | null>(null);
   useDeckMessages((pct) => setNotice(`התוצאה נשמרה: ${pct}% · ${label(pct).text}`));
@@ -44,6 +44,7 @@ export function DeckLibrary({ lessons, stats, currentId, theme, basePath }: { le
                 ) : (
                   <span className="text-fg-muted">עוד לא תורגל</span>
                 )}
+                {stats[`${x.id}-practice`] && <Badge tone={label(stats[`${x.id}-practice`].last).tone}>✏️ תרגול {stats[`${x.id}-practice`].last}%</Badge>}
                 {stats[`${x.id}-test`] && <Badge tone={label(stats[`${x.id}-test`].last).tone}>📝 מבחן {stats[`${x.id}-test`].last}%</Badge>}
               </div>
             </button>
@@ -53,7 +54,7 @@ export function DeckLibrary({ lessons, stats, currentId, theme, basePath }: { le
 
       {notice && <Alert tone="success">{notice}</Alert>}
 
-      <DeckViewer key={current.id} id={current.id} title={current.title} hasTest={current.hasTest} theme={theme} extra={<span className="hidden text-sm text-fg-muted sm:inline">🙋 &quot;לא הבנתי&quot; שולח את השקף למורה AI</span>} />
+      <DeckViewer key={current.id} id={current.id} title={current.title} hasTest={current.hasTest} hasPractice={current.hasPractice} theme={theme} extra={<span className="hidden text-sm text-fg-muted sm:inline">🙋 &quot;לא הבנתי&quot; שולח את השקף למורה AI</span>} />
     </div>
   );
 }

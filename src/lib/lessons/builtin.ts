@@ -2,9 +2,10 @@ import english from "./english.json";
 import tanakh from "./tanakh.json";
 import hebrew from "./hebrew.json";
 import physics from "./physics.json";
+import math from "./math.json";
 import type { Lesson } from "./types";
 
-export const BUILTIN_LESSONS = [...(english as { lessons: Lesson[] }).lessons, ...(tanakh as { lessons: Lesson[] }).lessons, ...(hebrew as { lessons: Lesson[] }).lessons, ...(physics as { lessons: Lesson[] }).lessons];
+export const BUILTIN_LESSONS = [...(english as { lessons: Lesson[] }).lessons, ...(tanakh as { lessons: Lesson[] }).lessons, ...(hebrew as { lessons: Lesson[] }).lessons, ...(physics as { lessons: Lesson[] }).lessons, ...(math as { lessons: Lesson[] }).lessons];
 export const builtinLesson = (id: string) => BUILTIN_LESSONS.find((l) => l.id === id) ?? null;
 
 /** Lesson cards on the English page; titles match the seeded English topics. */
@@ -27,5 +28,15 @@ export const PHYSICS_LESSONS = [
   { id: "physics-energy", title: "אנרגיה", desc: "תנועה, גובה, אלסטית, המרות ושימור אנרגיה" },
 ];
 
-/** Adds whether a built-in lesson has a test ("<id>-test"). */
-export const withTests = <T extends { id: string }>(list: T[]) => list.map((x) => ({ ...x, hasTest: !!builtinLesson(`${x.id}-test`) }));
+/** Lesson cards on the math page (grade 8, gifted class). */
+export const MATH_LESSONS = [
+  { id: "algebra-formulas", title: "נוסחאות הכפל המקוצר", desc: "פתיחה, פירוק לגורמים וחישוב בלי מחשבון" },
+  { id: "algebra-quadratic", title: "משוואות ריבועיות", desc: "נוסחת השורשים, דיסקרימיננטה, וייטה והצבה" },
+  { id: "algebra-fractions", title: "משוואות עם שברים", desc: "תחום הגדרה, מכנה משותף ופתרונות שנפסלים" },
+  { id: "algebra-radical", title: "משוואות אי-רציונליות", desc: "משוואות עם שורש, בדיקה ופתרון זר" },
+  { id: "algebra-parameters", title: "משוואות עם פרמטרים", desc: "חלוקה למקרים וכמה פתרונות יש" },
+  { id: "algebra-review", title: "חזרה לפני המבחן", desc: "דף נוסחאות, תרגול מעורב ומבחן מסכם" },
+];
+
+/** Adds whether a built-in lesson has a test ("<id>-test") and a practice sheet ("<id>-practice"). */
+export const withTests = <T extends { id: string }>(list: T[]) => list.map((x) => ({ ...x, hasTest: !!builtinLesson(`${x.id}-test`), hasPractice: !!builtinLesson(`${x.id}-practice`) }));

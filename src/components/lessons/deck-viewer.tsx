@@ -3,12 +3,14 @@ import { useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-/** A lesson deck with its test and its tips sheet: "📖 מצגת | 📝 מבחן | 💡 טיפים וטעויות", download of what is shown, and the view itself. */
-export function DeckViewer({ id, title, hasTest, theme, extra }: { id: string; title: string; hasTest?: boolean; theme: string; extra?: React.ReactNode }) {
-  const [view, setView] = useState<"deck" | "test" | "sheet">("deck");
-  const shown = hasTest && view === "test" ? `${id}-test` : id;
+type View = "deck" | "practice" | "test" | "sheet";
+
+/** A lesson deck with its test and its tips sheet: "📖 מצגת | ✏️ דף תרגול | 📝 מבחן | 💡 טיפים וטעויות", download of what is shown, and the view itself. */
+export function DeckViewer({ id, title, hasTest, hasPractice, theme, extra }: { id: string; title: string; hasTest?: boolean; hasPractice?: boolean; theme: string; extra?: React.ReactNode }) {
+  const [view, setView] = useState<View>("deck");
+  const shown = (hasTest && view === "test") || (hasPractice && view === "practice") ? `${id}-${view}` : id;
   const sheetSrc = `/lessons/sheet/${id}${theme}`;
-  const tab = (v: "deck" | "test" | "sheet", label: string) => (
+  const tab = (v: View, label: string) => (
     <button
       type="button"
       role="tab"
@@ -32,8 +34,9 @@ export function DeckViewer({ id, title, hasTest, theme, extra }: { id: string; t
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1 rounded-xl bg-subtle p-1" role="tablist" aria-label="מצגת, מבחן או דף טיפים">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-subtle p-1" role="tablist" aria-label="מצגת, דף תרגול, מבחן או דף טיפים">
           {tab("deck", "📖 מצגת")}
+          {hasPractice && tab("practice", "✏️ דף תרגול")}
           {hasTest && tab("test", "📝 מבחן")}
           {tab("sheet", "💡 טיפים וטעויות")}
         </div>
@@ -45,17 +48,25 @@ export function DeckViewer({ id, title, hasTest, theme, extra }: { id: string; t
             </a>
           ) : (
             <a className="inline-flex items-center gap-1 text-sm text-primary hover:underline" href={`/lessons/deck/${shown}?download=1`}>
-              <Download className="h-4 w-4" /> {view === "test" && hasTest ? "הורדת המבחן" : "הורדת המצגת"}
+              <Download className="h-4 w-4" /> {shown === id ? "הורדת המצגת" : view === "test" ? "הורדת המבחן" : "הורדת דף התרגול"}
             </a>
           )}
         </div>
       </div>
       {view === "test" && hasTest && <p className="text-sm text-fg-muted">ניסיון אחד לכל שאלה, בלי רמזים. הציון נשמר כשמגיעים לשקף האחרון.</p>}
+      {view === "practice" && hasPractice && (
+        <p className="text-sm text-fg-muted">
+          הרבה תרגילים, אפשר לנסות שוב ושוב. רוצים לפתור על נייר?{" "}
+          <a className="text-primary hover:underline" href={`/lessons/sheet/${id}-practice${theme}`} target="_blank" rel="noopener">
+            להדפסה, עם תשובות בסוף
+          </a>
+        </p>
+      )}
       {view === "sheet" && <p className="text-sm text-fg-muted">דף חזרה לפני מבחן: הטיפים, הטעויות הנפוצות והנוסחאות מהמצגת — אפשר להדפיס או לשמור כ-PDF.</p>}
       <iframe
         key={view === "sheet" ? "sheet" : shown}
         src={view === "sheet" ? sheetSrc : `/lessons/deck/${shown}${theme}`}
-        title={view === "sheet" ? `טיפים וטעויות · ${title}` : view === "test" && hasTest ? `מבחן · ${title}` : title}
+        title={view === "sheet" ? `טיפים וטעויות · ${title}` : shown === id ? title : view === "test" ? `מבחן · ${title}` : `דף תרגול · ${title}`}
         allow="fullscreen; autoplay"
         allowFullScreen
         className="card h-[calc(100dvh-9.5rem)] min-h-[440px] w-full scroll-mt-20 overflow-hidden p-0 lg:h-[calc(100dvh-14rem)] lg:min-h-[600px]"

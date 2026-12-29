@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN_LESSONS, builtinLesson } from "@/lib/lessons/builtin";
-import { baseLessonId, normalizeSlide, sanitizeLesson, sanitizeTest, slideProblems, type Slide } from "@/lib/lessons/types";
+import { baseLessonId, normalizeSlide, sanitizeLesson, sanitizePractice, sanitizeTest, slideProblems, type Slide } from "@/lib/lessons/types";
 import { languageRuns, speakableText } from "@/lib/speech";
 
 describe("built-in lessons", () => {
@@ -11,11 +11,12 @@ describe("built-in lessons", () => {
     for (const l of BUILTIN_LESSONS) {
       for (const s of l.slides) expect(slideProblems(s), `${l.id}: ${String(s.title ?? s.question)}`).toEqual([]);
       if (l.exam) expect(sanitizeTest(l)?.slides.length, l.id).toBe(l.slides.length);
+      else if (l.practice) expect(sanitizePractice(l)?.slides.length, l.id).toBe(l.slides.length);
       else expect(sanitizeLesson(l)?.slides.length, l.id).toBe(l.slides.length);
     }
   });
   it("every presentation has a test, and every test is graded only (mcq / fill, no hints)", () => {
-    const decks = BUILTIN_LESSONS.filter((l) => !l.exam);
+    const decks = BUILTIN_LESSONS.filter((l) => !l.exam && !l.practice);
     for (const d of decks) {
       const t = builtinLesson(`${d.id}-test`);
       expect(t, `test for ${d.id}`).toBeTruthy();
@@ -25,6 +26,15 @@ describe("built-in lessons", () => {
       expect(graded.length).toBeGreaterThanOrEqual(8);
       expect(t!.slides.some((s) => ["match", "flashcards"].includes(s.type))).toBe(false);
       expect(graded.some((s) => "hint" in s)).toBe(false);
+    }
+  });
+  it("every math deck also has a practice sheet of its own", () => {
+    for (const d of BUILTIN_LESSONS.filter((l) => l.id.startsWith("algebra-") && !l.exam && !l.practice)) {
+      const p = builtinLesson(`${d.id}-practice`);
+      expect(p?.practice, d.id).toBe(true);
+      expect(baseLessonId(p!.id)).toBe(d.id);
+      const n = p!.slides.reduce((k, s) => k + (s.type === "mcq" ? 1 : s.type === "fill" ? (s.items as unknown[]).length : 0), 0);
+      expect(n, d.id).toBeGreaterThanOrEqual(20);
     }
   });
   it("the connectives deck and test cover every relation the student listed", () => {

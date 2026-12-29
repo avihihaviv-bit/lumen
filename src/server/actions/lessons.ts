@@ -13,7 +13,7 @@ import { grantXp } from "../services/xp";
 import { recordMasteryEvent } from "../services/mastery";
 import { XP_RULES } from "@/lib/domain/gamification";
 import { builtinLesson } from "@/lib/lessons/builtin";
-import { baseLessonId, normalizeSlide, questionsOf, sanitizeLesson, sanitizeTest, slideProblems, type Lesson, type Slide } from "@/lib/lessons/types";
+import { baseLessonId, normalizeSlide, questionsOf, sanitizeLesson, sanitizePractice, sanitizeTest, slideProblems, type Lesson, type Slide } from "@/lib/lessons/types";
 import { localDateISO } from "@/lib/dates";
 import { LEVEL_TOPICS, PLACEMENT, scorePlacement } from "@/lib/domain/english-level";
 import { levelForPrompt, loadEnglishLevel } from "../services/english-level";
@@ -34,7 +34,7 @@ async function lessonTitle(userId: string, id: string) {
   if (b && builtinLesson(id)) return b.title;
   if (!UUID.test(base)) return null;
   const [m] = await db.select({ title: materials.title, data: materials.data }).from(materials).where(and(eq(materials.id, base), eq(materials.userId, userId))).limit(1);
-  if (!m || (base !== id && !m.data.test)) return null;
+  if (!m || (base !== id && !(id.endsWith("-practice") ? m.data.practice : m.data.test))) return null;
   return m.title;
 }
 
@@ -54,6 +54,7 @@ export const saveLessonResult = authedAction(
     revalidatePath("/tanakh");
     revalidatePath("/lashon");
     revalidatePath("/physics");
+    revalidatePath("/math");
     return { pct };
   },
 );
@@ -77,7 +78,8 @@ const LEVELS = { beginner: "מתחיל", intermediate: "בינוני", advanced:
 
 const SlideSchema = z.looseObject({ type: z.string() });
 const DeckSchema = z.object({ title: z.string(), slides: z.array(SlideSchema) });
-const DeckWithTestSchema = z.object({ title: z.string(), slides: z.array(SlideSchema), test: z.array(SlideSchema) });
+const DeckWithTestSchema = z.object({ title: z.string(), slides: z.array(SlideSchema), test: z.array(SlideSchema), practice: z.array(SlideSchema).optional() });
+const PRACTICE_ASK = `Also write "practice": a separate practice sheet on the same material, only mcq and fill slides, 16-24 exercises in total (3-5 items in each fill), from easy to hard, all with NEW content (not the exercises of the slides or of the test). Every mcq has a "hint" and an "explain", every fill item a short "why".`;
 
 const FORMAT = `Return JSON: {"title": string (Hebrew), "slides": Slide[]}. Use EXACTLY these fields (others are not shown):
 - title {type:"title", kicker?, title, subtitle?}
@@ -113,9 +115,11 @@ Structure, 14-22 slides: title; 4-8 teaching slides (concept / table / steps); a
 
 Also write "test": a separate graded test on exactly what the lesson teaches, 14-20 questions: only mcq (one clearly correct answer, a short "explain" with the calculation) and fill (calculations, number-only answers). Mix concept questions and calculations; use g = 10 N/kg. No hints, no new material, nothing ambiguous.
 
+${PRACTICE_ASK}
+
 ${FORMAT}
 Note for physics: in "mistakes", wrong/right are Hebrew statements or calculations (not English sentences).
-The whole answer: {"title", "slides", "test": Slide[]}.`;
+The whole answer: {"title", "slides", "test": Slide[], "practice": Slide[]}.`;
 }
 
 /** The student asks for a study file on a topic; the AI writes a full lesson deck at the level they chose. */
@@ -162,8 +166,10 @@ Structure, 12-18 slides: a title slide; 3-6 teaching slides (concept / table / s
 
 Also write "test": a separate graded test on exactly what the lesson teaches (every rule, form and word list it covers), 12-16 questions: only mcq (each with one clearly correct answer and a short "explain") and fill slides (3-6 items). No hints, no new material, no question that is ambiguous. Mix recognition, choosing the right form and finding the correct sentence.
 
+${PRACTICE_ASK}
+
 ${FORMAT}
-The whole answer: {"title", "slides", "test": Slide[]}.`,
+The whole answer: {"title", "slides", "test": Slide[], "practice": Slide[]}.`,
             },
           ],
         },
@@ -216,10 +222,19 @@ The whole answer: {"title", "slides", "test": Slide[]}.`,
       ],
     });
     const test = testOf(questions) ?? testOf(questionsOf(lesson));
+    const practice = sanitizePractice({
+      id: "ai-practice",
+      title: `דף תרגול · ${lesson.title}`,
+      slides: [
+        { type: "title", kicker: "דף תרגול", title: lesson.title, subtitle: "הרבה תרגילים, מהקל לקשה" },
+        ...(data.practice ?? []).slice(0, 24).map((s) => s as Slide),
+        { type: "summary", title: "סיימתם את דף התרגול", points: ["מה שלא יצא: חוזרים לשקף המתאים במצגת ומנסים שוב"] },
+      ],
+    });
     const outline = lesson.slides.filter((s) => typeof s.title === "string").map((s) => `- ${s.title}`).join("\n");
     const [m] = await db
       .insert(materials)
-      .values({ userId, type: "lesson", title: lesson.title, content: `# ${lesson.title}\n\nרמה: ${LEVELS[level]}${files.length ? `\nמבוסס על: ${files.map((f) => f.name).join(", ")}` : ""}\n\n${outline}`, data: { deck: lesson, deckLevel: level, ...(physics ? { deckSubject: "physics" as const } : {}), ...(test ? { test } : {}) }, origin: "ai", subjectId })
+      .values({ userId, type: "lesson", title: lesson.title, content: `# ${lesson.title}\n\nרמה: ${LEVELS[level]}${files.length ? `\nמבוסס על: ${files.map((f) => f.name).join(", ")}` : ""}\n\n${outline}`, data: { deck: lesson, deckLevel: level, ...(physics ? { deckSubject: "physics" as const } : {}), ...(test ? { test } : {}), ...(practice ? { practice } : {}) }, origin: "ai", subjectId })
       .returning({ id: materials.id });
     revalidatePath(physics ? "/physics" : "/english");
     revalidatePath("/library");

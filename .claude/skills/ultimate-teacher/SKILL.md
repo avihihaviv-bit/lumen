@@ -65,12 +65,19 @@ Inline markup in any text: `**bold**`, `==highlight==`, `[[English text]]` (show
 - **Flashcards only / quiz only:** a short deck with just `title` + `flashcards` or practice slides + `summary`.
 - **Explain one question:** answer in chat with steps; offer a deck only if the topic needs more.
 
-## Every presentation comes with a test
-The student asked for this: whenever you make a presentation, also make a **test on the same topic** and deliver both.
+## Every presentation comes with a practice sheet and a test
+The student asked for this: whenever you make a presentation, make **three separate things on the same topic** and deliver all three: the presentation, a practice sheet (דף תרגול) and a test (בוחן).
+
+Practice sheet: a separate lesson with `"practice": true` and id `<lesson-id>-practice`. Like the test but lower stakes: simply full of exercises (20-40), from easy to hard, only `mcq` (with `hint` and `explain`) and `fill` (with `why`), plus title, instructions and `summary`. The student can try again. In the app it can also be printed, with the answers on the last page.
+
+Test:
 - Same JSON format, a separate lesson with `"exam": true` and id `<lesson-id>-test` (in a multi-lesson file, put it next to the lesson).
 - Only graded slides: `mcq` (one clearly correct answer, `explain`, **no `hint`**) and `fill`, plus a title slide, an instructions `concept` slide and a `summary`. No match or flashcards.
 - Cover everything the presentation teaches, including every item the student listed; one question per idea at least, 12-24 questions.
 - In test mode the deck gives one try per question, shows the right answer after it, hides "לא הבנתי", counts unanswered questions as wrong and shows a grade.
+
+## Math in decks
+Add `"math": true` to a math lesson. Answers are then compared as math (spaces, `−`/`-` and a leading `x=` do not matter) and nothing is read aloud. Inside any text, `{{a|b}}` draws a fraction and `√{x+1}` a root over its content. Verify every answer with a script (sympy), including domains and extraneous solutions. Example: `examples/math-lessons.json`.
 
 ## Deck features (built into the template, nothing to add in the JSON)
 - Header buttons: slide list (☰), background music (🎵, off by default, generated with Web Audio, no files), sound effects (🔔), full screen (⛶), live score.
