@@ -1,6 +1,7 @@
 import { Extension, type Editor } from "@tiptap/core";
 import type { Node as PMNode, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { closeHistory } from "@tiptap/pm/history";
 import { canJoin } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
@@ -27,6 +28,180 @@ function joinAt(tr: Transaction, pos: number) {
   if ($p.nodeBefore && $p.nodeAfter && $p.nodeBefore.type === $p.nodeAfter.type && isList($p.nodeAfter) && canJoin(tr.doc, pos)) tr.join(pos);
 }
 
+type Line = { from: number; to: number };
+/** List items made of lines of text, and where each line of text stood before, in the same order. */
+class Items {
+  list: PMNode[] = [];
+  lines: Line[] = [];
+  constructor(private item: NodeType) {}
+  /** Remembers where the text of a block that stays as it is stood. */
+  keep(node: PMNode, pos: number) {
+    if (node.isTextblock) this.lines.push({ from: pos + 1, to: pos + 1 + node.content.size });
+    node.descendants((c, p) => {
+      if (c.isTextblock) this.lines.push({ from: pos + p + 2, to: pos + p + 2 + c.content.size });
+      return !c.isTextblock;
+    });
+  }
+  /** Every written line of a paragraph gets an item of its own, also when Shift+Enter (or a paste) kept them in one paragraph. */
+  text(node: PMNode, pos: number, attrs: PMNode["attrs"] | null = null) {
+    const cuts: [number, number][] = [];
+    let a = 0;
+    node.forEach((c, offset) => {
+      if (c.type.name !== "hardBreak") return;
+      cuts.push([a, offset]);
+      a = offset + c.nodeSize;
+    });
+    cuts.push([a, node.content.size]);
+    const paragraph = node.type.schema.nodes.paragraph;
+    for (const [from, to] of cuts) {
+      const content = node.content.cut(from, to);
+      if (cuts.length > 1 && isBlank(content)) continue;
+      this.list.push(this.item.create(this.list.length ? null : attrs, paragraph.create(node.type === paragraph ? node.attrs : null, content)));
+      this.lines.push({ from: pos + 1 + from, to: pos + 1 + to });
+    }
+  }
+  /** An item that holds several lines is taken apart; a list or a picture inside it stays with the line above it. */
+  fromItem(node: PMNode, pos: number) {
+    const own = new Items(this.item);
+    node.forEach((c, offset) => {
+      const at = pos + 1 + offset;
+      if (c.type.name === "paragraph") {
+        if (!own.list.length || !isBlank(c.content)) own.text(c, at, node.type === this.item ? node.attrs : null);
+        return;
+      }
+      if (!own.list.length) return;
+      const last = own.list.length - 1;
+      own.list[last] = own.list[last].copy(own.list[last].content.addToEnd(c));
+      own.keep(c, at);
+    });
+    // Blank first line with text after it.
+    if (own.list.length > 1 && own.list[0].childCount === 1 && isBlank(own.list[0].firstChild!.content)) {
+      own.list.shift();
+      own.lines.shift();
+    }
+    this.list.push(...own.list);
+    this.lines.push(...own.lines);
+  }
+}
+const isBlank = (content: PMNode["content"]) => {
+  let blank = true;
+  content.descendants((n) => {
+    if (n.isText ? n.text!.trim() : n.type.name !== "hardBreak") blank = false;
+  });
+  return blank;
+};
+
+/** Puts `parts` instead of what is there, with the same letters selected as before. */
+function swap(editor: Editor, from: number, to: number, parts: PMNode[], lines: Line[]) {
+  const { state, view } = editor;
+  const tr = state.tr.replaceWith(from, to, parts);
+  const size = parts.reduce((n, p) => n + p.nodeSize, 0);
+  const starts: number[] = [];
+  tr.doc.nodesBetween(from, from + size, (n, pos) => {
+    if (n.isTextblock && pos >= from) starts.push(pos + 1);
+    return !n.isTextblock;
+  });
+  const place = (pos: number, end: boolean) => {
+    if (!lines.length || starts.length !== lines.length) return Math.min(pos, tr.doc.content.size);
+    let k = lines.findIndex((l) => pos <= l.to);
+    // Between two lines (a blank one that was dropped): the end of the one above, or the start of the one below.
+    if (k < 0) k = lines.length - 1;
+    else if (end && pos < lines[k].from && k > 0) return starts[k - 1] + lines[k - 1].to - lines[k - 1].from;
+    return starts[k] + Math.max(0, Math.min(pos, lines[k].to) - lines[k].from);
+  };
+  const { empty, from: a, to: b } = state.selection;
+  const start = place(a, false);
+  tr.setSelection(TextSelection.between(tr.doc.resolve(start), tr.doc.resolve(empty ? start : place(b, true))));
+  joinAt(tr, from + size);
+  joinAt(tr, from);
+  // One undo takes back this change alone, not what was typed just before it.
+  view.dispatch(closeHistory(tr.scrollIntoView()));
+  view.focus();
+  return true;
+}
+
+/** All the chosen lines, whatever they are now, become one list. Lines that are all in such a list already leave it. */
+function listFromLines(editor: Editor, name: ListName) {
+  const { state } = editor;
+  const { $from, $to, empty } = state.selection;
+  let d = $from.sharedDepth($to.pos);
+  while (d > 0 && $from.node(d).isTextblock) d--;
+  const holder = $from.node(d);
+  if (/^table(Row)?$/.test(holder.type.name) || state.selection instanceof NodeSelection) return false;
+  let a = $from.index(d);
+  let b = Math.max(a, $to.indexAfter(d) - 1);
+  b = Math.min(b, holder.childCount - 1);
+  // The selection stops before the first letter of the next line: that line isn't chosen.
+  if (!empty && b > a && $to.depth === d + 1 && $to.parentOffset === 0) b--;
+  const written = (n: PMNode) => !(n.isTextblock && isBlank(n.content));
+  // Empty lines around the text stay empty lines.
+  if (b > a) {
+    let x = a;
+    let y = b;
+    while (x < y && !written(holder.child(x))) x++;
+    while (y > x && !written(holder.child(y))) y--;
+    if (written(holder.child(x))) [a, b] = [x, y];
+  }
+  const type = state.schema.nodes[name];
+  const item = state.schema.nodes[itemOf(name)];
+  const from = $from.posAtIndex(a, d);
+  const to = $from.posAtIndex(b, d) + holder.child(b).nodeSize;
+
+  let every = true;
+  const parts: PMNode[] = [];
+  const lines: Line[] = [];
+  let open: Items | null = null;
+  let count = 0;
+  const close = () => {
+    if (!open?.list.length) return;
+    parts.push(type.create(name === "orderedList" && count ? { start: count + 1 } : null, open.list));
+    lines.push(...open.lines);
+    count += open.list.length;
+    open = null;
+  };
+  let made = 0;
+  for (let i = a, pos = from; i <= b; pos += holder.child(i).nodeSize, i++) {
+    const n = holder.child(i);
+    if (n.type.name === "paragraph" || n.type.name === "heading") {
+      if (b > a && !written(n)) continue;
+      every = false;
+      (open ??= new Items(item)).text(n, pos);
+      made++;
+    } else if (isList(n)) {
+      const first = i === a && $from.depth > d + 1 ? $from.index(d + 1) : 0;
+      const last = i === b && $to.depth > d + 1 ? $to.index(d + 1) : n.childCount - 1;
+      if (n.type !== type) every = false;
+      const items = (open ??= new Items(item));
+      n.forEach((c, offset, k) => {
+        // The items above and below the chosen ones are part of the same list, and stay in it.
+        const was = items.list.length;
+        items.fromItem(c, pos + 1 + offset);
+        if (k >= first && k <= last && items.list.length - was > 1) every = false;
+      });
+      made++;
+    } else {
+      // A picture, a drawing or a table stays where it is, and the list goes on after it.
+      close();
+      parts.push(n);
+      const kept = new Items(item);
+      kept.keep(n, pos);
+      lines.push(...kept.lines);
+    }
+  }
+  close();
+  if (!made) return false;
+  if (every) {
+    const plain = parts.flatMap((p) => {
+      if (!isList(p)) return [p];
+      const out: PMNode[] = [];
+      p.forEach((it) => it.forEach((c) => out.push(c)));
+      return out;
+    });
+    return swap(editor, from, to, plain, lines);
+  }
+  return swap(editor, from, to, parts, lines);
+}
+
 /**
  * Turns the chosen lines into a list, changes the kind of the chosen items, or takes them out of their list.
  * Only the chosen items change: the others stay as they are, and the numbers after them go on from where they were.
@@ -35,9 +210,38 @@ export function setList(editor: Editor, name: ListName) {
   const { state, view } = editor;
   const { $from, $to } = state.selection;
   const at = listAt($from, $to);
-  if (!at) return editor.chain().focus().toggleList(name, itemOf(name)).run();
+  if (!at) return listFromLines(editor, name) || editor.chain().focus().toggleList(name, itemOf(name)).run();
 
   const same = at.node.type.name === name;
+  // One item that holds several lines: each of them gets its own mark.
+  let start0 = at.pos + 1;
+  for (let k = 0; k < at.first; k++) start0 += at.node.child(k).nodeSize;
+  const apart = new Items(state.schema.nodes[itemOf(name)]);
+  let size0 = 0;
+  for (let k = at.first; k <= at.last; k++) {
+    apart.fromItem(at.node.child(k), start0 + size0);
+    size0 += at.node.child(k).nodeSize;
+  }
+  if (apart.list.length > at.last - at.first + 1) {
+    const type = state.schema.nodes[name];
+    if (same) return swap(editor, start0, start0 + size0, apart.list, apart.lines);
+    const all: PMNode[] = [];
+    at.node.forEach((n) => all.push(n));
+    const first = (at.node.attrs.start as number | undefined) ?? 1;
+    const above = all.slice(0, at.first);
+    const below = all.slice(at.last + 1);
+    const spare = new Items(state.schema.nodes[itemOf(name)]);
+    at.node.forEach((n, offset, k) => {
+      if (k === at.first) spare.lines.push(...apart.lines);
+      if (k < at.first || k > at.last) spare.keep(n, at.pos + 1 + offset);
+    });
+    const parts = [
+      ...(above.length ? [at.node.type.create(at.node.attrs, above)] : []),
+      type.create(null, apart.list),
+      ...(below.length ? [at.node.type.create(at.node.type.name === "orderedList" ? { ...at.node.attrs, start: first + at.first } : at.node.attrs, below)] : []),
+    ];
+    return swap(editor, at.pos, at.pos + at.node.nodeSize, parts, spare.lines);
+  }
   const inItem = at.depth > 1 && !!state.doc.resolve(at.pos).parent.type.name.match(/Item$/);
   // Taking an inner item out moves it one level up, which the editor does well.
   if (same && inItem) return editor.chain().focus().liftListItem(itemOf(name)).run();
@@ -66,7 +270,7 @@ export function setList(editor: Editor, name: ListName) {
     joinAt(tr, from + parts[before.length ? 1 : 0].nodeSize);
     joinAt(tr, from);
   }
-  view.dispatch(tr.scrollIntoView());
+  view.dispatch(closeHistory(tr.scrollIntoView()));
   view.focus();
   return true;
 }
@@ -146,6 +350,51 @@ function leaveLists(editor: Editor) {
 export function clearFormat(editor: Editor) {
   leaveLists(editor);
   editor.chain().focus().unsetAllMarks().clearNodes().run();
+}
+
+/** Text sizes, next to the usual size of the line. The two biggest take two lines of the paper (see globals.css). */
+const SIZES = [0.7, 0.85, 1, 1.25, 1.5, 1.8, 2.2, 2.8];
+const sizeIndex = (value: unknown) => {
+  const v = typeof value === "string" ? value : "";
+  const n = parseFloat(v);
+  const em = !n ? 1 : v.endsWith("px") ? n / 16 : v.endsWith("pt") ? n / 12 : v.endsWith("%") ? n / 100 : n;
+  return SIZES.reduce((best, s, i) => (Math.abs(s - em) < Math.abs(SIZES[best] - em) ? i : best), 0);
+};
+
+/**
+ * Makes the marked text one step bigger or smaller, each part from its own size.
+ * With nothing marked: the line the caret is in, or what is typed next on an empty line.
+ */
+export function resizeText(editor: Editor, step: 1 | -1) {
+  const { state, view } = editor;
+  const { selection } = state;
+  const type = state.schema.marks.textStyle;
+  const next = (attrs: Record<string, unknown> | undefined) => {
+    const size = SIZES[Math.max(0, Math.min(SIZES.length - 1, sizeIndex(attrs?.fontSize) + step))];
+    return { ...attrs, fontSize: size === 1 ? null : `${size}em` };
+  };
+  const plain = (attrs: Record<string, unknown>) => Object.values(attrs).every((v) => v === null || v === undefined || v === "");
+  const tr = state.tr;
+  const { $from, empty } = selection;
+  if (empty && !$from.parent.content.size) {
+    const now = (state.storedMarks ?? $from.marks()).find((m) => m.type === type);
+    const attrs = next(now?.attrs);
+    if (plain(attrs)) tr.removeStoredMark(type);
+    else tr.addStoredMark(type.create(attrs));
+  } else {
+    const ranges = empty ? [{ from: $from.start(), to: $from.end() }] : selection.ranges.map((r) => ({ from: r.$from.pos, to: r.$to.pos }));
+    for (const r of ranges)
+      state.doc.nodesBetween(r.from, r.to, (n, pos) => {
+        if (!n.isText) return;
+        const from = Math.max(r.from, pos);
+        const to = Math.min(r.to, pos + n.nodeSize);
+        const attrs = next(n.marks.find((m) => m.type === type)?.attrs);
+        if (plain(attrs)) tr.removeMark(from, to, type);
+        else tr.addMark(from, to, type.create(attrs));
+      });
+  }
+  view.dispatch(tr);
+  view.focus();
 }
 
 /** Text, title or subtitle. A title can't be inside a list, so the line leaves the list first. */

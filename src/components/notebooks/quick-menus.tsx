@@ -2,16 +2,16 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Bold, Highlighter, Italic, Sparkles, Underline } from "lucide-react";
+import { AArrowDown, AArrowUp, Bold, Highlighter, Italic, Sparkles, Underline } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { AIActions } from "./ai-helper";
-import { addBlocks, freshLine, setBlock, setList } from "./editor-commands";
+import { addBlocks, freshLine, resizeText, setBlock, setList } from "./editor-commands";
 import type { NbAiAction } from "@/lib/notebook-ai";
 
 export type SlashItem = { id: string; label: string; emoji: string; keys: string; run: (e: Editor) => void };
 
 /** Items of the "/" menu. Files and AI come from the page (they need its upload inputs and AI helper). */
-export function slashItems(o: { pickImage: () => void; pickFile: () => void; ai: (a: NbAiAction) => void }): SlashItem[] {
+export function slashItems(o: { pickImage: () => void; pickFile: () => void; draw: () => void; ai: (a: NbAiAction) => void }): SlashItem[] {
   return [
     { id: "p", label: "טקסט רגיל", emoji: "¶", keys: "טקסט פסקה text", run: (e) => setBlock(e, "p") },
     { id: "h2", label: "כותרת", emoji: "H", keys: "כותרת heading h2", run: (e) => setBlock(e, "h2") },
@@ -22,7 +22,8 @@ export function slashItems(o: { pickImage: () => void; pickFile: () => void; ai:
     { id: "table", label: "טבלה", emoji: "📊", keys: "טבלה table", run: (e) => (freshLine(e), e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run()) },
     { id: "img", label: "תמונה", emoji: "🖼️", keys: "תמונה image photo צילום", run: () => o.pickImage() },
     { id: "file", label: "קובץ", emoji: "📎", keys: "קובץ file pdf צירוף", run: () => o.pickFile() },
-    { id: "draw", label: "ציור וצורות", emoji: "✏️", keys: "ציור צורות draw shapes", run: (e) => addBlocks(e, [{ type: "drawing" }]) },
+    { id: "draw", label: "צורות וציור על הדף", emoji: "✏️", keys: "ציור צורות draw shapes", run: () => o.draw() },
+    { id: "drawbox", label: "ציור בתיבה בין השורות", emoji: "🖼️", keys: "ציור צורות תיבה מסגרת drawing box", run: (e) => addBlocks(e, [{ type: "drawing" }]) },
     { id: "quote", label: "ציטוט / הדגשה", emoji: "❝", keys: "ציטוט quote", run: (e) => e.chain().focus().toggleBlockquote().run() },
     { id: "hr", label: "קו מפריד", emoji: "—", keys: "קו מפריד divider hr", run: (e) => addBlocks(e, [{ type: "horizontalRule" }]) },
     { id: "ai-continue", label: "AI: המשך לכתוב", emoji: "✨", keys: "ai בינה המשך continue", run: () => o.ai("continue") },
@@ -196,6 +197,8 @@ export function SelectionBubble({ editor, onAI }: { editor: Editor; onAI: (a: Nb
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setAi(true)} className="inline-flex h-9 items-center gap-1 rounded-lg bg-primary-soft px-2.5 text-sm font-semibold text-primary">
             <Sparkles className="h-4 w-4" /> AI
           </button>
+          {b("הגדלת הטקסט", false, () => resizeText(editor, 1), <AArrowUp className="!h-5 !w-5" />)}
+          {b("הקטנת הטקסט", false, () => resizeText(editor, -1), <AArrowDown className="!h-5 !w-5" />)}
           {b("מודגש", st.bold, () => c().toggleBold().run(), <Bold />)}
           {b("נטוי", st.italic, () => c().toggleItalic().run(), <Italic />)}
           {b("קו תחתון", st.underline, () => c().toggleUnderline().run(), <Underline />)}

@@ -256,6 +256,11 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .nb-doc p { margin: 0; min-height: var(--lh); }
 .nb-doc h2 { font-size: 1.5rem; font-weight: 800; line-height: calc(var(--lh) * 2); margin: 0; }
 .nb-doc h3 { font-size: 1.2rem; font-weight: 700; line-height: var(--lh); margin: 0; }
+/* A bigger word doesn't push the line off the lines of the paper. */
+.nb-doc span[style*="font-size"] { line-height: 0; }
+/* Text made very big takes two (or three) lines of the paper, so it doesn't cover the line above it. */
+.nb-doc :is(p, h3):has([style*="font-size: 1.8em"], [style*="font-size: 2.2em"], [style*="font-size: 2.8em"]) { line-height: calc(var(--lh) * 2); }
+.nb-doc h2:has([style*="font-size: 2.2em"], [style*="font-size: 2.8em"]) { line-height: calc(var(--lh) * 3); }
 .nb-doc ul, .nb-doc ol { padding-inline-start: 1.6rem; margin: 0; }
 .nb-doc ul { list-style: disc; }
 .nb-doc ol { list-style: decimal; }

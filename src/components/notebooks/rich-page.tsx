@@ -10,6 +10,8 @@ import { Highlight } from "@tiptap/extension-highlight";
 import { TextAlign } from "@tiptap/extension-text-align";
 import { Placeholder } from "@tiptap/extensions";
 import {
+  AArrowDown,
+  AArrowUp,
   AlignCenter,
   AlignLeft,
   AlignRight,
@@ -40,8 +42,8 @@ import {
   Undo2,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { toEditorHtml } from "@/lib/notebook-content";
-import { Drawing } from "./drawing-node";
+import { joinLayer, splitLayer, toEditorHtml } from "@/lib/notebook-content";
+import { Drawing, PageShapes, type Shape } from "./drawing-node";
 import { NotebookFile, NotebookImage, insertUploaded, uploadToNotebook } from "./attachments";
 import { CellColors, NbTableCell, NbTableHeader, TableContextMenu, tableCommands, type TableCmd } from "./table-tools";
 import { AIActions, useNotebookAI } from "./ai-helper";
@@ -49,7 +51,7 @@ import { SelectionBubble, SlashMenu, slashItems, type SlashHandle } from "./quic
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { CellSelection } from "@tiptap/pm/tables";
 import { NOTEBOOK_FILE_TYPES } from "@/lib/notebooks";
-import { LineDirection, addBlocks, clearFormat, freshLine, itemOf, setBlock, setList, writeAt } from "./editor-commands";
+import { LineDirection, addBlocks, clearFormat, freshLine, itemOf, resizeText, setBlock, setList, writeAt } from "./editor-commands";
 import { useToast } from "@/components/ui/toast";
 
 const TEXT_COLORS = [
@@ -116,8 +118,16 @@ const TabKey = Extension.create({
 
 /** A notebook page with a formatting toolbar: headings, colors, highlighter, lists, tables and drawings. */
 export function RichPage({ notebookId, content, onChange, className, bodyClassName, before, autoFocus }: { notebookId: string; content: string; onChange: (html: string) => void; className?: string; bodyClassName?: string; before?: React.ReactNode; autoFocus?: boolean }) {
-  const change = useRef(onChange);
-  change.current = onChange;
+  // The page is its text and the shapes drawn over it; both are saved together.
+  const [first] = useState(() => splitLayer(content));
+  const parts = useRef({ html: first.html, shapes: first.shapes as Shape[] });
+  const send = useRef(onChange);
+  send.current = onChange;
+  const change = useCallback((part: Partial<typeof parts.current>) => {
+    Object.assign(parts.current, part);
+    send.current(joinLayer(parts.current.html, parts.current.shapes));
+  }, []);
+  const [drawing, setDrawing] = useState(false);
   const toast = useToast();
   const [uploading, setUploading] = useState(0);
   const editorRef = useRef<Editor | null>(null);
@@ -163,7 +173,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
       NotebookFile,
       TabKey,
     ],
-    content: toEditorHtml(content),
+    content: toEditorHtml(first.html),
     autofocus: autoFocus ? "end" : false,
     editorProps: {
       attributes: { class: "nb-doc", "aria-label": "תוכן הדף", "aria-multiline": "true", role: "textbox", dir: "rtl", spellcheck: "true" },
@@ -207,7 +217,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
         return true;
       },
     },
-    onUpdate: ({ editor }) => change.current(editor.isEmpty && editor.state.doc.childCount < 2 ? "" : editor.getHTML()),
+    onUpdate: ({ editor }) => change({ html: editor.isEmpty && editor.state.doc.childCount < 2 ? "" : editor.getHTML() }),
   });
   editorRef.current = editor;
   /** Where the mouse went down: a drag that ends on blank paper is a selection, not a click. */
@@ -220,7 +230,11 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
     if (!writeAt(editor, e.clientY) && e.target === e.currentTarget) editor.commands.focus("end");
   };
   const ai = useNotebookAI(editor, notebookId);
-  const items = useMemo(() => slashItems({ pickImage: () => imgInput.current?.click(), pickFile: () => fileInput.current?.click(), ai: (a) => ai.ask(a) }), [ai]);
+  const draw = useCallback(() => {
+    editorRef.current?.commands.blur();
+    setDrawing(true);
+  }, []);
+  const items = useMemo(() => slashItems({ pickImage: () => imgInput.current?.click(), pickFile: () => fileInput.current?.click(), ai: (a) => ai.ask(a), draw }), [ai, draw]);
   const picked = (e: React.ChangeEvent<HTMLInputElement>) => {
     void upload.current([...(e.target.files ?? [])]);
     e.target.value = "";
@@ -230,7 +244,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
       <input ref={imgInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={picked} />
       <input ref={fileInput} type="file" accept={[...Object.keys(NOTEBOOK_FILE_TYPES), ".md", ".csv"].join(",")} multiple hidden onChange={picked} />
       {editor ? (
-        <Toolbar editor={editor} onImage={() => imgInput.current?.click()} onFile={() => fileInput.current?.click()} uploading={uploading > 0} onAI={ai.ask} aiBusy={ai.busy} />
+        <Toolbar editor={editor} onImage={() => imgInput.current?.click()} onFile={() => fileInput.current?.click()} uploading={uploading > 0} onAI={ai.ask} aiBusy={ai.busy} drawing={drawing} onDraw={() => (drawing ? setDrawing(false) : draw())} />
       ) : (
         <div className="h-10 border-b border-border bg-elevated/95" />
       )}
@@ -252,7 +266,9 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
           {before}
         </div>
         {editor ? (
-          <EditorContent editor={editor} className={cn("min-h-[32rem] cursor-text", className)} onPointerDown={(e) => (downAt.current = { x: e.clientX, y: e.clientY })} onClick={clickPaper} />
+          <PageShapes initial={parts.current.shapes} onChange={(shapes) => change({ shapes })} open={drawing} setOpen={setDrawing}>
+            <EditorContent editor={editor} className={cn("min-h-[32rem] cursor-text", className)} onPointerDown={(e) => (downAt.current = { x: e.clientX, y: e.clientY })} onClick={clickPaper} />
+          </PageShapes>
         ) : (
           <div className={cn("min-h-[32rem]", className)} />
         )}
@@ -310,7 +326,7 @@ function PageLength({ editor }: { editor: Editor }) {
   );
 }
 
-function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy }: { editor: Editor; onImage: () => void; onFile: () => void; uploading: boolean; onAI: (a: NbAiAction, prompt?: string) => void; aiBusy: boolean }) {
+function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, onDraw }: { editor: Editor; onImage: () => void; onFile: () => void; uploading: boolean; onAI: (a: NbAiAction, prompt?: string) => void; aiBusy: boolean; drawing: boolean; onDraw: () => void }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -363,6 +379,12 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy }: { editor:
         <option value="h3">כותרת משנה</option>
       </select>
       <Sep />
+      <Btn label="הגדלת הטקסט" onClick={() => resizeText(editor, 1)}>
+        <AArrowUp className="!h-5 !w-5" />
+      </Btn>
+      <Btn label="הקטנת הטקסט" onClick={() => resizeText(editor, -1)}>
+        <AArrowDown className="!h-5 !w-5" />
+      </Btn>
       <Btn label="מודגש" active={s.bold} onClick={() => c().toggleBold().run()}>
         <Bold />
       </Btn>
@@ -439,9 +461,11 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy }: { editor:
           <Loader2 className="h-4 w-4 animate-spin" /> מעלה…
         </span>
       )}
-      <Btn label="צורות וציור" onClick={() => addBlocks(editor, [{ type: "drawing" }])} wide>
-        <Shapes /> <span className="text-sm">צורות</span>
-      </Btn>
+      <span data-draw="" className="shrink-0">
+        <Btn label="צורות וציור על הדף" active={drawing} onClick={onDraw} wide>
+          <Shapes /> <span className="text-sm">צורות</span>
+        </Btn>
+      </span>
       <Btn label="קו מפריד" onClick={() => addBlocks(editor, [{ type: "horizontalRule" }])}>
         <Minus />
       </Btn>

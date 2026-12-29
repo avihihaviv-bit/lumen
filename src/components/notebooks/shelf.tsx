@@ -2,10 +2,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form";
+import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ui/toast";
 import { daysBetween, localDateISO } from "@/lib/dates";
 import { coverOf } from "@/lib/notebooks";
+import { deleteNotebook } from "@/server/actions/notebooks";
 import { NotebookCover } from "./cover";
 import { useNavFallback } from "./use-nav-fallback";
 import { CoverForm, type SubjectOption } from "./cover-form";
@@ -24,6 +28,23 @@ export function Shelf({ notebooks, subjects, query, results }: { notebooks: Shel
   const router = useRouter();
   const fallback = useNavFallback();
   const [open, setOpen] = useState(false);
+  const toast = useToast();
+  /** The notebook the user is asked about before it is deleted. */
+  const [doomed, setDoomed] = useState<ShelfItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [gone, setGone] = useState<string[]>([]);
+  const remove = async () => {
+    if (!doomed || deleting) return;
+    setDeleting(true);
+    const r = await deleteNotebook({ id: doomed.id }).catch(() => ({ ok: false as const, error: "אין חיבור. נסו שוב." }));
+    setDeleting(false);
+    if (!r.ok) return toast({ tone: "error", title: "המחברת לא נמחקה", body: r.error });
+    setGone((g) => [...g, doomed.id]);
+    setDoomed(null);
+    toast({ tone: "success", title: `המחברת "${doomed.title}" נמחקה` });
+    router.refresh();
+  };
+  const shown = notebooks.filter((n) => !gone.includes(n.id));
 
   return (
     <>
@@ -76,19 +97,43 @@ export function Shelf({ notebooks, subjects, query, results }: { notebooks: Shel
           </span>
           <span className="font-semibold">מחברת חדשה</span>
         </button>
-        {notebooks.map((n) => (
-          <Link key={n.id} href={`/notebooks/${n.id}`} onNavigate={() => fallback(`/notebooks/${n.id}`)} className="group block rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)]">
+        {shown.map((n) => (
+          <div key={n.id} className="relative">
+          <Link href={`/notebooks/${n.id}`} onNavigate={() => fallback(`/notebooks/${n.id}`)} className="group block rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)]">
             <NotebookCover title={n.title} subtitle={n.subtitle} color={n.color} emoji={n.emoji} className="transition duration-200 group-hover:-translate-y-1.5 group-hover:-rotate-1" />
-            <div className="mt-3 px-1 text-sm">
+            <div className="mt-3 pe-10 ps-1 text-sm">
               <div className="truncate font-semibold">{n.title}</div>
               <div className="text-xs text-fg-muted">
                 {n.pages} {n.pages === 1 ? "דף" : "דפים"} · {ago(n.updatedAt)}
               </div>
             </div>
           </Link>
+            <button
+              type="button"
+              onClick={() => setDoomed(n)}
+              aria-label={`מחיקת המחברת ${n.title}`}
+              title="מחיקת המחברת"
+              className="hit absolute bottom-0 end-0 grid h-9 w-9 place-items-center rounded-lg text-fg-muted transition hover:bg-danger-soft hover:text-danger"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
         ))}
       </div>
-      {notebooks.length === 0 && <p className="mt-6 text-sm text-fg-muted">עוד אין מחברות. בחרו מקצוע וצבע — ומתחילים לכתוב.</p>}
+      {shown.length === 0 && <p className="mt-6 text-sm text-fg-muted">עוד אין מחברות. בחרו מקצוע וצבע — ומתחילים לכתוב.</p>}
+      {doomed && (
+        <Modal open onClose={() => !deleting && setDoomed(null)} title={`למחוק את "${doomed.title}"?`}>
+          <p className="text-sm text-fg-muted">{doomed.pages > 1 ? `המחברת וכל ${doomed.pages} הדפים שבה יימחקו` : "המחברת והדף שבה יימחקו"}, ואי אפשר לשחזר אותם.</p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDoomed(null)} disabled={deleting}>
+              ביטול
+            </Button>
+            <Button variant="danger" onClick={remove} loading={deleting}>
+              <Trash2 className="h-4 w-4" /> מחיקת המחברת
+            </Button>
+          </div>
+        </Modal>
+      )}
       {open && (
         <CoverForm
           open

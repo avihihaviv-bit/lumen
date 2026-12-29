@@ -16,7 +16,7 @@ describe("notebooks", () => {
   });
 });
 
-import { escapeHtml, contentToText, isHtml, markdownToHtml, plainToHtml, toEditorHtml } from "@/lib/notebook-content";
+import { escapeHtml, contentToText, isHtml, markdownToHtml, plainToHtml, toEditorHtml, joinLayer, splitLayer } from "@/lib/notebook-content";
 describe("notebook content", () => {
   it("old plain-text pages open in the editor as paragraphs, escaped", () => {
     expect(isHtml("שלום\nעולם")).toBe(false);
@@ -68,5 +68,21 @@ describe("text inside shapes", () => {
     expect(long).toBeLessThan(30);
     expect(long).toBeGreaterThanOrEqual(10);
     expect(fitFont("מילה ".repeat(60), a)).toBe(10);
+  });
+});
+
+describe("shapes drawn straight on the page", () => {
+  const shapes = [{ t: "rect", x1: 1, y1: 2, x2: 3, y2: 4, c: "ink", s: 'צה"ל <b> & "x"' }];
+  it("are kept with the text and read back as they were", () => {
+    const saved = joinLayer("<p>שלום</p>", shapes);
+    expect(splitLayer(saved)).toEqual({ html: "<p>שלום</p>", shapes });
+    expect(contentToText(saved)).toBe('שלום\n\n[ציור: צה"ל <b> & "x"]');
+  });
+  it("a page with shapes only, without shapes, and text added after them", () => {
+    expect(splitLayer(joinLayer("", shapes)).html).toBe("<p></p>");
+    expect(joinLayer("<p>a</p>", [])).toBe("<p>a</p>");
+    expect(splitLayer(joinLayer("<p>a</p>", shapes) + "<p>b</p>")).toEqual({ html: "<p>a</p><p>b</p>", shapes });
+    const block = '<figure data-drawing="[]" data-h="400"></figure>';
+    expect(splitLayer(joinLayer(block, shapes)).html).toBe(block);
   });
 });

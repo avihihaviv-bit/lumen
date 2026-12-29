@@ -22,6 +22,23 @@ export function plainToHtml(text: string): string {
 /** Whatever is stored → HTML for the editor. */
 export const toEditorHtml = (content: string) => (isHtml(content) ? content : plainToHtml(content));
 
+const LAYER = /<figure[^>]*data-layer="page"[^>]*>[\s\S]*?<\/figure>/gi;
+/** Shapes drawn straight on the page are kept after its text, in one figure. Page content → the text and the shapes. */
+export function splitLayer(content: string): { html: string; shapes: unknown[] } {
+  const shapes: unknown[] = [];
+  const html = content.replace(LAYER, (f) => {
+    try {
+      const v = JSON.parse((f.match(/data-drawing="([^"]*)"/)?.[1] ?? "[]").replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e: string) => ENT[e]));
+      if (Array.isArray(v)) shapes.push(...v.filter((x) => x && typeof x === "object"));
+    } catch {}
+    return "";
+  });
+  return { html, shapes };
+}
+/** The text of the page and the shapes on it → page content. */
+export const joinLayer = (html: string, shapes: unknown[]) =>
+  shapes.length ? `${html ? toEditorHtml(html) : "<p></p>"}<figure data-drawing="${escapeHtml(JSON.stringify(shapes))}" data-layer="page"></figure>` : html;
+
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 
 /** The words written in a drawing's shapes and labels, still escaped (contentToText unescapes at the end). */
