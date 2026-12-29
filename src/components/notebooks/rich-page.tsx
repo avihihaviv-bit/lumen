@@ -51,7 +51,7 @@ import { SelectionBubble, SlashMenu, slashItems, type SlashHandle } from "./quic
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { CellSelection } from "@tiptap/pm/tables";
 import { NOTEBOOK_FILE_TYPES } from "@/lib/notebooks";
-import { LineDirection, addBlocks, clearFormat, freshLine, itemOf, resizeText, setBlock, setList, writeAt } from "./editor-commands";
+import { LineDirection, addBlocks, clearFormat, freshLine, itemOf, resizeText, setBlock, setList, textKind, writeAt } from "./editor-commands";
 import { useToast } from "@/components/ui/toast";
 
 const TEXT_COLORS = [
@@ -334,8 +334,7 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
       italic: e.isActive("italic"),
       underline: e.isActive("underline"),
       strike: e.isActive("strike"),
-      h2: e.isActive("heading", { level: 2 }),
-      h3: e.isActive("heading", { level: 3 }),
+      kind: textKind(e.state),
       bullet: e.isActive("bulletList"),
       ordered: e.isActive("orderedList"),
       quote: e.isActive("blockquote"),
@@ -352,7 +351,6 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
     }),
   });
   const c = () => editor.chain().focus();
-  const block = s.h2 ? "h2" : s.h3 ? "h3" : "p";
 
   return (
     <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-10 -mx-px border-b border-border bg-elevated/95 text-fg shadow-sm backdrop-blur print:hidden" dir="rtl">
@@ -369,11 +367,16 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
       </Btn>
       <Sep />
       <select
-        value={block}
+        value={s.kind}
         onChange={(e) => setBlock(editor, e.target.value as "p" | "h2" | "h3")}
         aria-label="סוג טקסט"
         className="h-8 shrink-0 rounded-lg border border-border bg-elevated px-1.5 text-sm"
       >
+        {!s.kind && (
+          <option value="" disabled>
+            מעורב
+          </option>
+        )}
         <option value="p">טקסט</option>
         <option value="h2">כותרת</option>
         <option value="h3">כותרת משנה</option>

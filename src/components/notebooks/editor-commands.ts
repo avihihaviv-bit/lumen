@@ -1,5 +1,5 @@
 import { Extension, type Editor } from "@tiptap/core";
-import type { Node as PMNode, NodeType, ResolvedPos } from "@tiptap/pm/model";
+import type { Mark, Node as PMNode, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import { canJoin } from "@tiptap/pm/transform";
@@ -397,12 +397,163 @@ export function resizeText(editor: Editor, step: 1 | -1) {
   view.focus();
 }
 
-/** Text, title or subtitle. A title can't be inside a list, so the line leaves the list first. */
-export function setBlock(editor: Editor, v: "p" | "h2" | "h3") {
+export type TextKind = "p" | "h2" | "h3";
+/** A title that is only part of a line looks like one, without the whole line being a title. */
+const TITLE_SIZE = { h2: "1.5em", h3: "1.25em" };
+const titleOf = (marks: readonly Mark[]): TextKind => {
+  const size = marks.some((m) => m.type.name === "bold") ? marks.find((m) => m.type.name === "textStyle")?.attrs.fontSize : null;
+  return size === TITLE_SIZE.h2 ? "h2" : size === TITLE_SIZE.h3 ? "h3" : "p";
+};
+const kindOfBlock = (n: PMNode): TextKind => (n.type.name === "heading" ? (n.attrs.level === 2 ? "h2" : "h3") : "p");
+
+/** What the chosen text is now. Empty when it holds more than one kind. */
+export function textKind(state: EditorState): TextKind | "" {
+  const { selection, doc, storedMarks } = state;
+  const { $from, empty } = selection;
+  const line = kindOfBlock($from.parent);
+  if (empty) return line === "p" ? titleOf(storedMarks ?? $from.marks()) : line;
+  const kinds = new Set<TextKind>();
+  for (const r of selection.ranges)
+    doc.nodesBetween(r.$from.pos, r.$to.pos, (n, pos, parent) => {
+      if (!n.isText || !parent || Math.min(r.$to.pos, pos + n.nodeSize) <= Math.max(r.$from.pos, pos)) return;
+      const block = kindOfBlock(parent);
+      kinds.add(block === "p" ? titleOf(n.marks) : block);
+    });
+  return kinds.size > 1 ? "" : ([...kinds][0] ?? line);
+}
+
+/** The written lines of a block: Shift+Enter starts a new line inside the same block. */
+function writtenLines(block: PMNode, pos: number): Line[] {
+  const lines: Line[] = [];
+  let from = pos + 1;
+  block.forEach((c, offset) => {
+    if (c.type.name !== "hardBreak") return;
+    lines.push({ from, to: pos + 1 + offset });
+    from = pos + 1 + offset + c.nodeSize;
+  });
+  lines.push({ from, to: pos + 1 + block.content.size });
+  return lines;
+}
+
+/** Makes a piece of text look like a title, or takes that look off it. Its other formatting stays. */
+function dress(tr: Transaction, from: number, to: number, v: TextKind) {
+  const { textStyle, bold } = tr.doc.type.schema.marks;
+  tr.doc.nodesBetween(from, to, (n, pos) => {
+    if (!n.isText) return;
+    const a = Math.max(from, pos);
+    const b = Math.min(to, pos + n.nodeSize);
+    if (b <= a) return;
+    const was = titleOf(n.marks);
+    if (v === "p" && was === "p") return;
+    const attrs = { ...n.marks.find((m) => m.type === textStyle)?.attrs, fontSize: v === "p" ? null : TITLE_SIZE[v] };
+    if (Object.values(attrs).some((x) => x)) tr.addMark(a, b, textStyle.create(attrs));
+    else tr.removeMark(a, b, textStyle);
+    if (v === "p") tr.removeMark(a, b, bold);
+    else tr.addMark(a, b, bold.create());
+  });
+}
+
+/** The chosen words, when they are only a part of their line. With nothing marked: the part-of-a-line title the caret is in. */
+function partOfLine(state: EditorState): Line | null {
+  const { selection } = state;
+  const { $from, $to, empty } = selection;
+  if (!(selection instanceof TextSelection) || !$from.sameParent($to) || !$from.parent.isTextblock || $from.parent.type.spec.code) return null;
+  const line = writtenLines($from.parent, $from.before()).find((l) => $from.pos >= l.from && $to.pos <= l.to);
+  if (!line) return null;
+  let { from, to } = selection;
+  if (empty) {
+    const kind = titleOf($from.marks());
+    if (kind === "p" || kindOfBlock($from.parent) !== "p") return null;
+    const runs: Line[] = [];
+    state.doc.nodesBetween(line.from, line.to, (n, pos) => {
+      if (!n.isText || titleOf(n.marks) !== kind) return;
+      const last = runs[runs.length - 1];
+      if (last?.to === pos) last.to = pos + n.nodeSize;
+      else runs.push({ from: pos, to: pos + n.nodeSize });
+    });
+    const run = runs.find((r) => from >= r.from && from <= r.to);
+    if (!run) return null;
+    ({ from, to } = run);
+  }
+  const rest = state.doc.textBetween(line.from, from) + state.doc.textBetween(to, line.to);
+  return rest.trim() && state.doc.textBetween(from, to).trim() ? { from, to } : null;
+}
+
+/**
+ * Text, title or subtitle, for what is chosen and nothing else: some words, one line or several lines.
+ * A whole line that becomes a title leaves its list first, as a title can't be inside a list.
+ */
+export function setBlock(editor: Editor, v: TextKind) {
+  const { view } = editor;
+  const part = partOfLine(editor.state);
+  if (part) {
+    const { state } = editor;
+    const { $from } = state.selection;
+    const tr = state.tr;
+    const was = kindOfBlock($from.parent);
+    if (was !== "p") {
+      // The rest of the title goes on looking like one.
+      dress(tr, $from.start(), $from.end(), was);
+      tr.setNodeMarkup($from.before(), state.schema.nodes.paragraph, { textAlign: $from.parent.attrs.textAlign });
+    }
+    dress(tr, part.from, part.to, v);
+    view.dispatch(closeHistory(tr));
+    view.focus();
+    return;
+  }
+
   if (v !== "p") leaveLists(editor);
-  const c = editor.chain().focus();
-  if (v === "p") c.setParagraph().run();
-  else c.setHeading({ level: v === "h2" ? 2 : 3 }).run();
+  const { state } = editor;
+  const { selection } = state;
+  const tr = state.tr;
+  const { paragraph, heading } = state.schema.nodes;
+  const chosen: Line[] = [];
+  const cuts: number[] = [];
+  for (const r of selection.ranges) {
+    const [from, to] = [r.$from.pos, r.$to.pos];
+    state.doc.nodesBetween(from, to, (n, pos) => {
+      if (!n.isTextblock) return true;
+      const lines = writtenLines(n, pos);
+      const mine = lines.map((l) => {
+        if (from > l.to || to < l.from) return false;
+        // A selection that only touches the edge of a line doesn't choose it.
+        return from === to || !((to === l.from && from < l.from) || (from === l.to && to > l.to));
+      });
+      if (!mine.includes(true)) return false;
+      const changes = kindOfBlock(n) !== v || n.type.spec.code;
+      lines.forEach((l, i) => {
+        if (mine[i]) chosen.push(l);
+        if (i && changes && (mine[i] || mine[i - 1])) cuts.push(l.from - 1);
+      });
+      return false;
+    });
+  }
+  // Lines of one paragraph come apart, so the others in it stay as they are.
+  for (const at of cuts.sort((x, y) => y - x)) tr.delete(at, at + 1).split(at);
+  const split = tr.mapping.maps.length;
+  for (const l of chosen) {
+    const back = tr.mapping.slice(0, split);
+    const from = back.map(l.from, 1);
+    const $line = tr.doc.resolve(from);
+    dress(tr, from, back.map(l.to, -1), "p");
+    if (kindOfBlock($line.parent) === v && !$line.parent.type.spec.code) continue;
+    const attrs = { textAlign: $line.parent.attrs.textAlign ?? null };
+    tr.setNodeMarkup($line.before(), v === "p" ? paragraph : heading, v === "p" ? attrs : { ...attrs, level: v === "h2" ? 2 : 3 });
+  }
+  if (selection instanceof TextSelection && cuts.length) {
+    const back = tr.mapping.slice(0, split);
+    // The end of a line stays the end of that line, and doesn't become the start of the next one.
+    const place = (pos: number) => back.map(pos, cuts.includes(pos) ? -1 : 1);
+    const [a, b] = [place(selection.from), place(selection.to)];
+    tr.setSelection(TextSelection.create(tr.doc, a, Math.max(a, b)));
+  }
+  if (selection.empty) {
+    // What is typed next follows the line's new kind.
+    const marks = state.storedMarks ?? selection.$from.marks();
+    tr.setStoredMarks(titleOf(marks) === "p" ? marks : []);
+  }
+  view.dispatch(closeHistory(tr));
+  view.focus();
 }
 
 /**
