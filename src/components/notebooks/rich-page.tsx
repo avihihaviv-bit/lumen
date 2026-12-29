@@ -116,6 +116,23 @@ const TabKey = Extension.create({
   },
 });
 
+/** What a page can hold. Shared by the editor and by the PDF that is handed in. */
+export const pageExtensions = () => [
+  StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false, autolink: true } }),
+  TextStyleKit,
+  Highlight.configure({ multicolor: true }),
+  TextAlign.configure({ types: ["heading", "paragraph"] }),
+  TableKit.configure({ table: { resizable: true, cellMinWidth: 48, lastColumnResizable: false }, tableCell: false, tableHeader: false }),
+  NbTableCell,
+  NbTableHeader,
+  TaskList,
+  TaskItem.configure({ nested: true, a11y: { checkboxLabel: (n) => `סימון: ${n.firstChild?.textContent || "משימה ריקה"}` } }),
+  LineDirection,
+  Drawing,
+  NotebookImage,
+  NotebookFile,
+];
+
 /** A notebook page with a formatting toolbar: headings, colors, highlighter, lists, tables and drawings. */
 export function RichPage({ notebookId, content, onChange, className, bodyClassName, before, autoFocus }: { notebookId: string; content: string; onChange: (html: string) => void; className?: string; bodyClassName?: string; before?: React.ReactNode; autoFocus?: boolean }) {
   // The page is its text and the shapes drawn over it; both are saved together.
@@ -156,23 +173,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
   };
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [
-      StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false, autolink: true } }),
-      TextStyleKit,
-      Highlight.configure({ multicolor: true }),
-      TextAlign.configure({ types: ["heading", "paragraph"] }),
-      TableKit.configure({ table: { resizable: true, cellMinWidth: 48, lastColumnResizable: false }, tableCell: false, tableHeader: false }),
-      NbTableCell,
-      NbTableHeader,
-      TaskList,
-      TaskItem.configure({ nested: true, a11y: { checkboxLabel: (n) => `סימון: ${n.firstChild?.textContent || "משימה ריקה"}` } }),
-      LineDirection,
-      Placeholder.configure({ placeholder: "מתחילים לכתוב כאן…" }),
-      Drawing,
-      NotebookImage,
-      NotebookFile,
-      TabKey,
-    ],
+    extensions: [...pageExtensions(), Placeholder.configure({ placeholder: "מתחילים לכתוב כאן…" }), TabKey],
     content: toEditorHtml(first.html),
     autofocus: autoFocus ? "end" : false,
     editorProps: {

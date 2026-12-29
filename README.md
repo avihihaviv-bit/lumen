@@ -46,6 +46,7 @@ Requirements: Node 20+ and PostgreSQL 14+ (local, Supabase, Neon or Vercel Postg
 
 1. Create a Postgres database (Supabase, Neon or Vercel Postgres).
 2. Import the repo into Vercel and set the environment variables above (at least `DATABASE_URL`).
+   - Optional: `GOOGLE_CLIENT_ID` adds "save to Google Drive" when handing in notebook pages. In Google Cloud: enable the Drive API, set up the consent screen with the `drive.file` scope, and create an OAuth client ID of type *Web application* with the site's address under *Authorized JavaScript origins*. Without it, pages are handed in by download or the phone's share menu. (Google doesn't let outside apps turn in work for assignments made in Classroom itself, so the last tap is always there.)
 3. Deploy. `npm run build` applies pending migrations automatically when `DATABASE_URL` is set, so no manual migration step is needed. Without `DATABASE_URL` the build still succeeds and skips migrations.
 4. Open `/api/health` on the deployment. It reports whether `DATABASE_URL` is set, whether the database is reachable and whether migrations were applied, without revealing secrets.
 

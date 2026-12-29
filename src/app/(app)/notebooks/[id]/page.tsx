@@ -32,6 +32,7 @@ export default async function NotebookPage({ params, searchParams }: { params: P
     <NotebookEditor
       id={n.id}
       startPage={startPage}
+      googleClientId={process.env.GOOGLE_CLIENT_ID?.trim() || null}
       subjects={subs}
       cover={{
         title: n.title,

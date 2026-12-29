@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronLeft, ChevronRight, Check, CloudOff, Loader2, Minus, Palette, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Check, CloudOff, Loader2, Minus, Palette, Plus, Printer, Send, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
@@ -12,6 +12,7 @@ import { addPage, deleteNotebook, deletePage } from "@/server/actions/notebooks"
 import { NotebookCover } from "./cover";
 import { RichPage } from "./rich-page";
 import { contentToText } from "@/lib/notebook-content";
+import { SubmitDialog } from "./submit-dialog";
 import { useLeaveGuard } from "./use-leave-guard";
 import { CoverForm, type CoverValues, type SubjectOption } from "./cover-form";
 
@@ -53,7 +54,7 @@ function tabId() {
 const SIZES = ["text-base", "text-lg", "text-xl"] as const;
 
 /** Writing in a notebook: lined paper, autosave, page tabs, cover editing. */
-export function NotebookEditor({ id, cover, pages: initialPages, subjects, startPage }: { id: string; cover: CoverValues; pages: PageView[]; subjects: SubjectOption[]; startPage?: string }) {
+export function NotebookEditor({ id, cover, pages: initialPages, subjects, startPage, googleClientId = null }: { id: string; cover: CoverValues; pages: PageView[]; subjects: SubjectOption[]; startPage?: string; googleClientId?: string | null }) {
   const router = useRouter();
   const toast = useToast();
   const [c, setC] = useState(cover);
@@ -64,6 +65,9 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   });
   const [state, setState] = useState<SaveState>("saved");
   const [editCover, setEditCover] = useState(false);
+  /** Width of the paper when "submit" was pressed, so the PDF looks like the screen. */
+  const [submitting, setSubmitting] = useState<number | null>(null);
+  const paper = useRef<HTMLElement>(null);
   const [size, setSize] = useState(0);
   /** Counts page clearings, so the editor opens again on the empty page. */
   const [cleared, setCleared] = useState(0);
@@ -325,6 +329,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     } catch {}
     guard.push("/tutor?ask=1");
   };
+  const bodyClass = cn("pt-[calc(var(--lh)*1)] pb-[calc(var(--lh)*2)] pe-4 sm:pe-8", c.paper === "lines" ? "ps-14" : "ps-4 sm:ps-8");
   const canAsk = plain.length >= 15;
 
   return (
@@ -351,6 +356,9 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
         </Button>
         <Button variant="ghost" size="sm" onClick={() => setEditCover(true)}>
           <Palette className="h-4 w-4" /> כריכה וצבע
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setSubmitting(Math.round(paper.current?.clientWidth ?? 766))}>
+          <Send className="h-4 w-4" /> הגשה
         </Button>
         <span className="hidden sm:contents">
           <Button variant="ghost" size="sm" onClick={() => window.print()}>
@@ -390,14 +398,14 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       {/* the paper */}
       <div className="relative">
         <div className="absolute inset-y-0 -right-1.5 w-3 rounded-r-lg sm:-right-2.5 sm:w-4" style={{ background: `linear-gradient(to left, ${col.to}, ${col.from})` }} aria-hidden />
-        <article className={cn("paper relative overflow-clip rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]", c.paper !== "blank" && `paper-${c.paper}`)}>
+        <article ref={paper} className={cn("paper relative overflow-clip rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]", c.paper !== "blank" && `paper-${c.paper}`)}>
           <RichPage
             key={`${page.id}:${synced}:${cleared}`}
             notebookId={id}
             content={page.content}
             onChange={(html) => edit({ content: html })}
             className={SIZES[size]}
-            bodyClassName={cn("pt-[calc(var(--lh)*1)] pb-[calc(var(--lh)*2)] pe-4 sm:pe-8", c.paper === "lines" ? "ps-14" : "ps-4 sm:ps-8")}
+            bodyClassName={bodyClass}
             autoFocus={fresh === page.id}
             before={
               <input
@@ -467,6 +475,17 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       </div>
 
       <LeaveDialog open={guard.asking} state={state} onStay={guard.stay} onLeave={guard.leave} onSave={() => flush()} />
+
+      {submitting && (
+        <SubmitDialog
+          onClose={() => setSubmitting(null)}
+          notebook={c.title}
+          pages={pages}
+          current={page.id}
+          look={{ width: submitting, paper: c.paper, textClass: SIZES[size], bodyClass }}
+          googleClientId={googleClientId}
+        />
+      )}
 
       {editCover && (
         <CoverForm

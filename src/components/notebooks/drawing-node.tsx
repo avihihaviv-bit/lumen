@@ -563,7 +563,7 @@ function DrawingView({ node, updateAttributes, deleteNode, editor, selected }: N
 }
 
 /** Shapes drawn straight on the notebook page, over its text. The page grows so that every shape stays on it. */
-export function PageShapes({ initial, onChange, open, setOpen, children }: { initial: Shape[]; onChange: (shapes: Shape[]) => void; open: boolean; setOpen: (v: boolean) => void; children: React.ReactNode }) {
+export function PageShapes({ initial, onChange, open, setOpen, readOnly, children }: { readOnly?: boolean; initial: Shape[]; onChange: (shapes: Shape[]) => void; open: boolean; setOpen: (v: boolean) => void; children: React.ReactNode }) {
   const [shapes, setShapes] = useState(initial);
   const [past, setPast] = useState<Shape[][]>([]);
   const last = useRef<string | undefined>(undefined);
@@ -598,7 +598,7 @@ export function PageShapes({ initial, onChange, open, setOpen, children }: { ini
   const tapped = useRef<number | null>(null);
   /** A tap on the line of a shape opens it, unless there is text there: then it's a tap on the text. */
   const find = (e: React.MouseEvent) => {
-    if (open || !root.current || !window.getSelection()?.isCollapsed) return;
+    if (readOnly || open || !root.current || !window.getSelection()?.isCollapsed) return;
     const grips = [...root.current.querySelectorAll("[data-grip]")];
     const k = grips.map((g) =>
       [...g.querySelectorAll<SVGGeometryElement>("rect,ellipse,polygon,line,polyline")].some((el) => {
@@ -620,7 +620,7 @@ export function PageShapes({ initial, onChange, open, setOpen, children }: { ini
       {children}
       {h > 0 && (open || shapes.length > 0) && (
         <div ref={root} className="nb-page-shapes pointer-events-none absolute inset-0 [container-type:inline-size]">
-          <Board layer tapped={tapped} root={root} shapes={shapes} save={save} undo={undo} canUndo={past.length > 0} h={h} remove={() => save([])} editable open={open} setOpen={setOpen} />
+          <Board layer tapped={tapped} root={root} shapes={shapes} save={save} undo={undo} canUndo={past.length > 0} h={h} remove={() => save([])} editable={!readOnly} open={open} setOpen={setOpen} />
         </div>
       )}
     </div>
