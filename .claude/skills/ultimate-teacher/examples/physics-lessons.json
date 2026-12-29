@@ -488,7 +488,7 @@
   },
   {
    "id": "physics-forces-test",
-   "title": "כוחות",
+   "title": "מבחן · כוחות",
    "exam": true,
    "slides": [
     {
@@ -1316,7 +1316,7 @@
   },
   {
    "id": "physics-energy-test",
-   "title": "אנרגיה",
+   "title": "מבחן · אנרגיה",
    "exam": true,
    "slides": [
     {

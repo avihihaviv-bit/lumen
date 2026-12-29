@@ -110,6 +110,8 @@ export class AuthError extends Error {
 const attempts = new Map<string, { count: number; until: number }>();
 export function checkRateLimit(key: string, max = 8, windowMs = 10 * 60_000) {
   const now = Date.now();
+  // Old entries are dropped, so the list doesn't grow for ever.
+  if (attempts.size > 5000) for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
   const a = attempts.get(key);
   if (!a || a.until < now) {
     attempts.set(key, { count: 1, until: now + windowMs });
@@ -118,3 +120,5 @@ export function checkRateLimit(key: string, max = 8, windowMs = 10 * 60_000) {
   a.count++;
   return a.count <= max;
 }
+/** After a correct password: earlier tries don't count against the next login. */
+export const clearRateLimit = (key: string) => void attempts.delete(key);

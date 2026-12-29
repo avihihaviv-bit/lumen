@@ -4,7 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { conceptMaps, studyAttempts, studyReviews, studySessions } from "@/db/schema";
-import { authedAction } from "../action";
+import { authedAction, UserFacingError } from "../action";
 import { aiConfigured, getAI, recordUsage } from "../ai";
 import { TEACHING_PRINCIPLES } from "../ai/context";
 import { PHYSICS_RULES } from "../ai/prompts";
@@ -14,6 +14,7 @@ import { XP_RULES } from "@/lib/domain/gamification";
 import { SUBJECT_KEYS, methodOf, subjectInfo } from "@/lib/smart/methods";
 import { nextReview, ratingFor } from "@/lib/smart/analysis";
 import { FEYNMAN_TOPICS } from "@/lib/smart/content";
+import { usesWord } from "@/lib/smart/words";
 import { checkFeynman } from "@/lib/smart/feynman";
 
 const subject = z.enum(SUBJECT_KEYS);
@@ -124,13 +125,14 @@ export const coachHint = authedAction(
         : `הסבר את הרעיון שמאחורי התרגיל ${styles[style]}. אל תפתור את התרגיל עצמו.\n\nהתרגיל/הנושא:\n${question}`;
     const r = await p.complete({ system, messages: [{ role: "user", content: task }], maxTokens: 400, effort: "low" });
     await recordUsage(userId, `smart:${mode}`, r.usage);
+    if (!r.text.trim()) throw new UserFacingError("המאמן לא החזיר תשובה הפעם. נסו שוב.");
     return { text: r.text.trim(), ai: true };
   },
 );
 
 /** Immersion: feedback on a sentence the student wrote with a new word. */
 export const checkSentence = authedAction(z.object({ word: short(60), sentence: z.string().trim().min(3).max(400) }), async ({ word, sentence }, userId) => {
-  const used = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(sentence);
+  const used = usesWord(sentence, word);
   if (!(await aiConfigured())) return { used, ai: null as null | { ok: boolean; feedback: string; corrected: string } };
   try {
     const p = await getAI(userId);

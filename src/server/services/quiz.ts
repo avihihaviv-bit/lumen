@@ -122,7 +122,7 @@ export async function loadAttempt(userId: string, attemptId: string) {
     .innerJoin(quizzes, eq(quizzes.id, quizAttempts.quizId))
     .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.userId, userId)));
   if (!row) return null;
-  const qs = await db.select().from(quizQuestions).where(eq(quizQuestions.quizId, row.q.id)).orderBy(asc(quizQuestions.position));
+  const qs = await db.select().from(quizQuestions).where(and(eq(quizQuestions.quizId, row.q.id), or(isNull(quizQuestions.attemptId), eq(quizQuestions.attemptId, attemptId)))).orderBy(asc(quizQuestions.position));
   const answers = await db.select().from(attemptAnswers).where(eq(attemptAnswers.attemptId, attemptId));
   return { attempt: row.a, quiz: row.q, questions: qs, answers };
 }
@@ -166,6 +166,16 @@ export async function upsertAnswer(userId: string, attemptId: string, questionId
     .insert(attemptAnswers)
     .values({ userId, attemptId, questionId, ...values })
     .onConflictDoUpdate({ target: [attemptAnswers.attemptId, attemptAnswers.questionId], set: values });
+}
+
+/** Stores a grade only if the answer has none yet: a double click or two tabs must not count one answer twice. */
+export async function gradeOnce(userId: string, attemptId: string, questionId: string, values: Partial<typeof attemptAnswers.$inferInsert>) {
+  const rows = await db
+    .insert(attemptAnswers)
+    .values({ userId, attemptId, questionId, ...values })
+    .onConflictDoUpdate({ target: [attemptAnswers.attemptId, attemptAnswers.questionId], set: values, setWhere: and(isNull(attemptAnswers.score), isNull(attemptAnswers.isCorrect)) })
+    .returning({ id: attemptAnswers.questionId });
+  return rows.length > 0;
 }
 
 /** Mastery + XP for a graded answer. Idempotent per attempt/question. */
@@ -246,8 +256,9 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
     if (alreadyGraded) continue;
     const g = await gradeResponse(userId, q, a?.response ?? null, a?.timeSpentSec ?? 0, avgTime);
     const vals = { isCorrect: g.isCorrect, score: g.score, feedback: g.feedback, mistakeType: g.mistakeType, mistakeSource: g.mistakeSource, response: a?.response ?? null, timeSpentSec: a?.timeSpentSec ?? 0 };
-    await upsertAnswer(userId, attemptId, q.id, vals);
+    const first = await gradeOnce(userId, attemptId, q.id, vals);
     answers.set(q.id, { ...(a ?? ({} as typeof attemptAnswers.$inferSelect)), ...vals, questionId: q.id } as typeof attemptAnswers.$inferSelect);
+    if (!first) continue;
     // Practice mode applied effects per answer already; exam mode applies them now.
     if (g.score !== null && (a?.response ?? "") !== "") await applyAnswerEffects(userId, attemptId, q, g.score, g.mistakeType);
     else if (g.score === 0 && q.topicId && quiz.mode === "exam") await recordMasteryEvent(userId, q.topicId, { score: 0, level: q.cognitiveLevel as CognitiveLevel, mistakeType: g.mistakeType });
@@ -256,7 +267,10 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
   const topicNames = await topicNamesOf(userId);
   const { correct, incorrect, unanswered, gradedCount, score, byTopic, strong, weak, mistakes } = summarize(scored, answers, topicNames);
   const plan = rulePlan(byTopic, mistakes);
-  const durationSec = Math.max(1, Math.round((Date.now() - attempt.startedAt.getTime()) / 1000));
+  // From start to finish; but when the student came back a day later, only the time spent on the questions.
+  const elapsed = Math.round((Date.now() - attempt.startedAt.getTime()) / 1000);
+  const spent = [...answers.values()].reduce((s, a) => s + (a.timeSpentSec ?? 0), 0);
+  const durationSec = Math.max(1, quiz.mode === "exam" && quiz.timeLimitSec ? Math.min(elapsed, quiz.timeLimitSec) : elapsed > spent + 1800 && spent > 0 ? spent : elapsed);
 
   const report: FullReport = { byTopic, mistakes, strong, weak, plan, adaptive };
 
@@ -272,7 +286,7 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
           index: i + 1,
           prompt: q.prompt + (q.type === "mcq" ? `\nאפשרויות: ${q.options.map((o, j) => `(${j + 1}) ${o}`).join(" ")}` : ""),
           correct: q.type === "mcq" ? q.options[Number(q.answer)] ?? q.answer : q.type === "tf" ? (q.answer === "true" ? "נכון" : "לא נכון") : q.answer,
-          response: a?.response ? (q.type === "mcq" ? q.options[Number(a.response)] ?? a.response : a.response) : "",
+          response: a?.response ? (q.type === "mcq" ? (q.options[Number(a.response)] ?? a.response) : q.type === "tf" ? (a.response === "true" ? "נכון" : "לא נכון") : a.response) : "",
           explanation: q.explanation,
           timeSpentSec: a?.timeSpentSec ?? 0,
           topic: q.topicId ? (topicNames.get(q.topicId) ?? "") : q.topicLabel,
@@ -282,7 +296,6 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
       report.aiSummary = analysis.summary;
       if (analysis.plan.length) report.plan = analysis.plan.slice(0, 6);
       report.items = [];
-      const newMistakes: Record<string, number> = {};
       for (const it of analysis.items) {
         const w = wrong.find((x) => x.i + 1 === it.index);
         if (!w) continue;
@@ -291,9 +304,10 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
           .update(attemptAnswers)
           .set({ mistakeType: it.mistakeType, mistakeSource: "ai" })
           .where(and(eq(attemptAnswers.attemptId, attemptId), eq(attemptAnswers.questionId, w.q.id), or(isNull(attemptAnswers.mistakeSource), ne(attemptAnswers.mistakeSource, "user"))));
-        newMistakes[it.mistakeType] = (newMistakes[it.mistakeType] ?? 0) + 1;
+        if (w.a) answers.set(w.q.id, { ...w.a, mistakeType: it.mistakeType });
       }
-      if (Object.keys(newMistakes).length) report.mistakes = newMistakes;
+      // Counted again over all the mistakes, also those the AI didn't get to.
+      report.mistakes = summarize(scored, answers, topicNames).mistakes;
     } catch (e) {
       report.aiError = e instanceof Error ? e.message : "analysis failed";
     }

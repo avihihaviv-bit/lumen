@@ -62,22 +62,25 @@ export const saveProject = authedAction(
     const user = await getCurrentUser();
     const tz = user?.prefs.timezone ?? "Asia/Jerusalem";
     const daysLeft = dueDate ? Math.max(0, daysBetween(localDateISO(new Date(), tz), dueDate)) : null;
-    const [p] = await db.insert(projects).values({ userId, title, description, dueDate: dueDate ?? null }).returning();
-
     const ids = new Map<ProjectSubject, string>();
     for (const key of new Set(steps.map((s) => s.subject))) ids.set(key, await subjectIdFor(userId, key));
-
-    await db.insert(tasks).values(
-      steps.map((s) => ({ userId, projectId: p.id, title: s.title, kind: "project", subjectId: ids.get(s.subject)!, dueDate: dueDate ?? null, estimatedMinutes: s.minutes, size: s.minutes >= 90 ? "big" : s.minutes >= 40 ? "medium" : "small", source: "plan" })),
-    );
 
     const busy = await db.select({ dayOfWeek: timetableSlots.dayOfWeek, startTime: timetableSlots.startTime, endTime: timetableSlots.endTime }).from(timetableSlots).where(eq(timetableSlots.userId, userId));
     const needs = [...minutesBySubject(steps)].map(([subject, m]) => ({ subject, hours: weeklyHours(m, daysLeft) }));
     const placed = placeSlots(needs, busy);
+    // All or nothing: never a project without its steps.
+    const p = await db.transaction(async (tx) => {
+    const [p] = await tx.insert(projects).values({ userId, title, description, dueDate: dueDate ?? null }).returning();
+    await tx.insert(tasks).values(
+      steps.map((s) => ({ userId, projectId: p.id, title: s.title, kind: "project", subjectId: ids.get(s.subject)!, dueDate: dueDate ?? null, estimatedMinutes: s.minutes, size: s.minutes >= 90 ? "big" : s.minutes >= 40 ? "medium" : "small", source: "plan" })),
+    );
+
     if (placed.length)
-      await db.insert(timetableSlots).values(
+      await tx.insert(timetableSlots).values(
         placed.map((s) => ({ userId, projectId: p.id, dayOfWeek: s.dayOfWeek, startTime: s.startTime, endTime: s.endTime, kind: "study", subjectId: ids.get(s.subject)!, title: `${title.slice(0, 50)} · ${PROJECT_SUBJECTS.find((x) => x.key === s.subject)!.name}` })),
       );
+    return p;
+    });
     revalidatePath("/projects");
     revalidatePath("/schedule");
     revalidatePath("/dashboard");

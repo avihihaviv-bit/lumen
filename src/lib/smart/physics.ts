@@ -72,7 +72,7 @@ function make(family: FormulaKey): PhysProblem {
       return { id: uid(), family, topic: "כוחות", text: `עגלה במסה ${m} kg מאיצה בתאוצה של ${a} m/s². מה הכוח השקול שפועל עליה?`, givens: [{ sym: "m", value: `${m} kg` }, { sym: "a", value: `${a} m/s²` }], asked: "F (כוח)", askedOptions: opts("F (כוח)"), formula: "newton2", formulaOptions: fopts("newton2"), answer: ans, unit: "N", substitution: `F = ${m} · ${a} = ${ans} N`, hints: ["יש מסה ויש תאוצה — איזה חוק מקשר ביניהן לכוח?", "F = m·a"], check: "1 N = הכוח שנותן ל-1 kg תאוצה של 1 m/s².", wrong: [{ value: m / a, why: "חילקתם במקום לכפול. F = m·a" }, { value: m * 10, why: "חישבתם משקל (m·g). כאן התאוצה נתונה." }] };
     }
     case "weight": {
-      const m = pick([3, 5, 12, 45, 60, 0.2]);
+      const m = pick([25, 30, 35, 12, 45, 60]);
       const ans = +(m * 10).toFixed(4);
       return { id: uid(), family, topic: "כוחות", text: `מה המשקל של ילד במסה ${m} kg על כדור הארץ? (g = 10 N/kg)`, givens: [{ sym: "m", value: `${m} kg` }, { sym: "g", value: "10 N/kg" }], asked: "W (משקל)", askedOptions: opts("W (משקל)"), formula: "weight", formulaOptions: fopts("weight"), answer: ans, unit: "N", substitution: `W = ${m} · 10 = ${ans} N`, hints: ["משקל ומסה זה לא אותו דבר! משקל הוא כוח.", "W = m·g"], check: `המסה (${m} kg) לא משתנה על הירח — אבל המשקל כן.`, wrong: [{ value: m, why: "נתתם את המסה. משקל הוא כוח, ביחידות N: W = m·g." }, { value: m / 10, why: "חילקתם ב-g במקום לכפול." }] };
     }

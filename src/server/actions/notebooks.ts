@@ -66,33 +66,21 @@ export const addPage = authedAction(z.object({ notebookId: uuid }), async ({ not
   return { ...p, updatedAt: p.updatedAt.toISOString() };
 });
 
-/** Autosave of one page. */
-export const savePage = authedAction(
-  z.object({ id: uuid, title: z.string().max(120), content: z.string().max(PAGE_MAX, "הדף ארוך מדי — פתחו דף חדש") }),
-  async ({ id, title, content }, userId) => {
-    const now = new Date();
-    const [p] = await db
-      .update(notebookPages)
-      .set({ title, content, updatedAt: now })
-      .where(and(eq(notebookPages.id, id), eq(notebookPages.userId, userId)))
-      .returning({ notebookId: notebookPages.notebookId });
-    if (!p) throw new UserFacingError("הדף לא נמצא");
-    await db.update(notebooks).set({ updatedAt: now }).where(eq(notebooks.id, p.notebookId));
-    return { savedAt: now.toISOString() };
-  },
-);
-
 /** Deletes a page; the last page of a notebook is emptied instead, so a notebook always has a page. */
 export const deletePage = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   const [p] = await db.select({ notebookId: notebookPages.notebookId }).from(notebookPages).where(and(eq(notebookPages.id, id), eq(notebookPages.userId, userId)));
   if (!p) throw new UserFacingError("הדף לא נמצא");
-  const pages = await db.select({ id: notebookPages.id }).from(notebookPages).where(eq(notebookPages.notebookId, p.notebookId)).orderBy(asc(notebookPages.position));
-  if (pages.length <= 1) {
-    await db.update(notebookPages).set({ title: "", content: "", updatedAt: new Date() }).where(eq(notebookPages.id, id));
-    return { emptied: true };
-  }
-  await db.delete(notebookPages).where(eq(notebookPages.id, id));
-  return { emptied: false };
+  return db.transaction(async (tx) => {
+    // One at a time per notebook: two deletes at once must not leave it without pages.
+    await tx.select({ id: notebooks.id }).from(notebooks).where(eq(notebooks.id, p.notebookId)).for("update");
+    const pages = await tx.select({ id: notebookPages.id }).from(notebookPages).where(eq(notebookPages.notebookId, p.notebookId));
+    if (pages.length <= 1) {
+      await tx.update(notebookPages).set({ title: "", content: "", updatedAt: new Date() }).where(eq(notebookPages.id, id));
+      return { emptied: true };
+    }
+    await tx.delete(notebookPages).where(eq(notebookPages.id, id));
+    return { emptied: false };
+  });
 });
 
 /**

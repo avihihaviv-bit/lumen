@@ -77,9 +77,9 @@ export function markdownToHtml(md: string): string {
   const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
   while (i < lines.length) {
     const l = lines[i];
-    if (/^```/.test(l)) {
+    if (/^\s*```/.test(l)) {
       const code: string[] = [];
-      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
+      for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) code.push(lines[i]);
       i++;
       out.push(`<pre><code>${code.join("\n")}</code></pre>`);
       continue;
@@ -101,9 +101,11 @@ export function markdownToHtml(md: string): string {
     const list = /^\s*([-*+]|\d+[.)])\s+/.exec(l);
     if (list) {
       const ordered = /\d/.test(list[1]);
+      // A list that goes on after a table or a sub-list keeps its numbers.
+      const start = ordered ? parseInt(list[1], 10) : 1;
       const items: string[] = [];
       while (i < lines.length && (ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*+]\s+/).test(lines[i])) items.push(`<li><p>${inline(lines[i++].replace(/^\s*([-*+]|\d+[.)])\s+/, ""))}</p></li>`);
-      out.push(ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`);
+      out.push(ordered ? `<ol${start > 1 ? ` start="${start}"` : ""}>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`);
       continue;
     }
     if (/^\s*&gt;\s?/.test(l)) {

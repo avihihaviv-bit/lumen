@@ -158,7 +158,7 @@ function WeekView({ today, subjects, slots, exams, tasks, availability }: Parame
               type="button"
               onClick={() => setSelected(d)}
               aria-pressed={selected === d}
-              aria-label={`יום ${dict.weekdays[i]}, ${formatDateHe(d)}`}
+              aria-label={`${dict.weekdaysShort[i]} ${Number(d.slice(8))}, יום ${dict.weekdays[i]}, ${formatDateHe(d)}`}
               className={cn("rounded-xl py-2 text-center text-xs", selected === d ? "bg-primary text-primary-fg" : d === today ? "bg-primary-soft text-primary" : "bg-subtle")}
             >
               <div>{dict.weekdaysShort[i]}</div>

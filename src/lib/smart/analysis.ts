@@ -49,7 +49,8 @@ export function analyze(attempts: Attempt[], now = new Date(), tz = "Asia/Jerusa
   const byTopic = new Map<string, Attempt[]>();
   for (const a of attempts) byTopic.set(`${a.subject}|${a.topic}`, [...(byTopic.get(`${a.subject}|${a.topic}`) ?? []), a]);
   const topics: TopicStat[] = [...byTopic.entries()].map(([k, xs]) => {
-    const [subject, topic] = k.split("|");
+    const subject = k.slice(0, k.indexOf("|"));
+    const topic = k.slice(subject.length + 1);
     // Recent answers count more: the last 10 decide.
     const recent = [...xs].sort((a, b) => +b.createdAt - +a.createdAt).slice(0, 10);
     return { subject, topic, n: xs.length, acc: pct(recent) ?? 0, last: recent[0].createdAt };
@@ -60,7 +61,8 @@ export function analyze(attempts: Attempt[], now = new Date(), tz = "Asia/Jerusa
   // Last 14 days: answers and accuracy per local day.
   const days: { date: string; n: number; acc: number | null }[] = [];
   for (let i = 13; i >= 0; i--) {
-    const d = day(new Date(now.getTime() - i * 864e5));
+    // By calendar date, so the hour that clocks move never skips or repeats a day.
+    const d = new Date(Date.parse(`${day(now)}T12:00:00Z`) - i * 864e5).toISOString().slice(0, 10);
     const xs = attempts.filter((a) => day(a.createdAt) === d);
     days.push({ date: d, n: xs.length, acc: pct(xs) });
   }

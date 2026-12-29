@@ -31,7 +31,7 @@ const materialInput = z.object({
 
 async function refs(userId: string, input: { subjectId?: string | null; topicId?: string | null; examId?: string | null; folderId?: string | null }) {
   const topic = await assertTopic(userId, input.topicId);
-  const subjectId = input.subjectId ?? topic?.subjectId ?? null;
+  const subjectId = topic?.subjectId ?? input.subjectId ?? null;
   await assertSubject(userId, subjectId);
   if (input.examId) {
     const [e] = await db.select({ id: exams.id }).from(exams).where(and(eq(exams.id, input.examId), eq(exams.userId, userId)));
@@ -73,7 +73,7 @@ export const updateMaterial = authedAction(materialInput.extend({ id: uuid }), a
   const content = input.type === "cornell" && input.cornell ? cornellToMarkdown(input.cornell) : input.content;
   await db
     .update(materials)
-    .set({ type: input.type, title: input.title, content, sourceUrl: input.sourceUrl ?? null, ...r, data: input.cornell ? { ...existing.data, cornell: input.cornell } : existing.data, updatedAt: new Date() })
+    .set({ type: input.type, title: input.title, content, sourceUrl: input.sourceUrl ?? null, ...r, data: input.cornell ? { ...existing.data, cornell: input.cornell } : { ...existing.data, cornell: undefined }, updatedAt: new Date() })
     .where(eq(materials.id, id));
   revalidatePath("/library");
   revalidatePath(`/library/${id}`);
@@ -145,7 +145,7 @@ export const importDocument = authedAction(
       maxTokens: 16000,
     });
     await recordUsage(userId, "import", usage);
-    const title = input.title || text.match(/^#\s+(.+)$/m)?.[1]?.slice(0, 200) || plainName(input.files[0].name);
+    const title = input.title || text.match(/^#\s+(.+)$/m)?.[1]?.replace(/[*_`]+/g, "").trim().slice(0, 200) || plainName(input.files[0].name);
     const [m] = await db.insert(materials).values({ userId, type: "document", title, content: text, ...r, origin: "ai" }).returning();
     revalidatePath("/library");
     return { id: m.id };

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { db, isDemoDb, rowsOf } from "@/db";
+import { buildProviders } from "@/server/ai/router/config";
+import { db, rowsOf } from "@/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,10 +9,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const checks: Record<string, string> = {
     DATABASE_URL: process.env.DATABASE_URL ? "set" : process.env.POSTGRES_URL ? "set (POSTGRES_URL)" : "not set — demo mode (in-memory database, data resets on restart)",
-    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY ? "set" : "not set (AI features disabled)",
+    AI: buildProviders().some((p) => p.keys.length) ? "server key set" : "no server key (students can add their own on the AI keys page)",
   };
   let ok = true;
-  void isDemoDb;
   {
     try {
       await db.execute(sql`select 1`);
@@ -22,7 +22,10 @@ export async function GET() {
       if (!t) ok = false;
     } catch (e) {
       ok = false;
-      checks.database = `connection failed: ${e instanceof Error ? e.message.slice(0, 160) : "unknown"}`;
+      // The full error can hold the server's address and user name: it goes to the log only.
+      console.error("[health]", e);
+      const code = (e as { code?: unknown; cause?: { code?: unknown } })?.code ?? (e as { cause?: { code?: unknown } })?.cause?.code;
+      checks.database = `connection failed${typeof code === "string" ? ` (${code})` : ""}. See the server log.`;
     }
   }
   return Response.json({ ok, checks }, { status: ok ? 200 : 503 });

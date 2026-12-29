@@ -4,7 +4,7 @@ import { Image } from "@tiptap/extension-image";
 import { Archive, Download, File as FileIcon, FileText, Music, Presentation, Sheet } from "lucide-react";
 import { addBlocks } from "./editor-commands";
 import { shrinkImage } from "@/lib/uploads";
-import { NOTEBOOK_FILE_MAX, NOTEBOOK_FILE_TYPES, formatSize } from "@/lib/notebooks";
+import { NOTEBOOK_FILE_MAX, NOTEBOOK_FILE_TYPES, formatSize, notebookFileType } from "@/lib/notebooks";
 
 const OURS = /^\/notebook-files\/[0-9a-f-]{36}$/i;
 
@@ -73,7 +73,7 @@ export type Uploaded = { url: string; name: string; size: number; type: string }
 /** Uploads one file to the notebook; throws with a message the student can read. */
 export async function uploadToNotebook(notebookId: string, raw: File): Promise<Uploaded> {
   const f = raw.type.startsWith("image/") ? await shrinkImage(raw) : raw;
-  if (!NOTEBOOK_FILE_TYPES[f.type || ""]) throw new Error(`"${raw.name}": סוג הקובץ לא נתמך`);
+  if (!notebookFileType(f)) throw new Error(`"${raw.name}": סוג הקובץ לא נתמך`);
   if (f.size > NOTEBOOK_FILE_MAX) throw new Error(`"${raw.name}" גדול מדי (${formatSize(f.size)}). אפשר עד ${formatSize(NOTEBOOK_FILE_MAX)}.`);
   const body = new FormData();
   body.append("file", f);

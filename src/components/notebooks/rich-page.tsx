@@ -228,7 +228,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
   return (
     <>
       <input ref={imgInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={picked} />
-      <input ref={fileInput} type="file" accept={Object.keys(NOTEBOOK_FILE_TYPES).join(",")} multiple hidden onChange={picked} />
+      <input ref={fileInput} type="file" accept={[...Object.keys(NOTEBOOK_FILE_TYPES), ".md", ".csv"].join(",")} multiple hidden onChange={picked} />
       {editor ? (
         <Toolbar editor={editor} onImage={() => imgInput.current?.click()} onFile={() => fileInput.current?.click()} uploading={uploading > 0} onAI={ai.ask} aiBusy={ai.busy} />
       ) : (

@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { preferences, users } from "@/db/schema";
-import { checkRateLimit, createSession, destroySession, hashPassword, verifyPassword } from "../auth";
+import { checkRateLimit, clearRateLimit, createSession, destroySession, hashPassword, verifyPassword } from "../auth";
 import { createGuestSession } from "../services/guest";
 
 export type AuthState = { error?: string; fieldErrors?: Record<string, string> } | undefined;
@@ -30,6 +30,9 @@ async function clientKey(email: string) {
   const h = await headers();
   return `${h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local"}:${email}`;
 }
+
+/** A real hash of random bytes nobody knows: a login with an unknown email takes as long as a wrong password. */
+const NO_USER_HASH = "$2b$12$9MvXJK8Y1bYhxBoxx1Co9eMD1461ccL4m4GbklBTK3BfcDr.PTNQa";
 
 const DB_DOWN = "השירות אינו זמין כרגע (בעיה בחיבור לבסיס הנתונים). נסו שוב בעוד רגע. אם זה נמשך, בדקו את /api/health.";
 
@@ -62,10 +65,12 @@ async function register(_: AuthState, form: FormData): Promise<AuthState> {
   const parsed = registerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const { name, email, password } = parsed.data;
-  if (!checkRateLimit(await clientKey("register"), 10)) return { error: "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות." };
+  // A whole class can share one network address.
+  if (!checkRateLimit(await clientKey("register"), 40)) return { error: "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות." };
   const exists = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
   if (exists.length) return { fieldErrors: { email: "האימייל כבר רשום" } };
-  const [u] = await db.insert(users).values({ email, name, passwordHash: await hashPassword(password) }).returning();
+  const [u] = await db.insert(users).values({ email, name, passwordHash: await hashPassword(password) }).onConflictDoNothing().returning();
+  if (!u) return { fieldErrors: { email: "האימייל כבר רשום" } };
   const locale = form.get("locale") === "en" ? "en" : "he";
   const tz = typeof form.get("tz") === "string" && form.get("tz") ? String(form.get("tz")).slice(0, 64) : "Asia/Jerusalem";
   await db.insert(preferences).values({ userId: u.id, locale, timezone: isValidTz(tz) ? tz : "Asia/Jerusalem" });
@@ -80,8 +85,9 @@ async function login(_: AuthState, form: FormData): Promise<AuthState> {
   if (!checkRateLimit(await clientKey(email))) return { error: "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות." };
   const [u] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   // Constant-ish work even when the user doesn't exist.
-  const ok = await verifyPassword(password, u?.passwordHash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv");
+  const ok = await verifyPassword(password, u?.passwordHash ?? NO_USER_HASH);
   if (!u || !ok) return { error: "אימייל או סיסמה שגויים" };
+  clearRateLimit(await clientKey(email));
   await createSession(u.id);
   redirect("/dashboard");
 }

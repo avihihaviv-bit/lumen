@@ -54,3 +54,15 @@ export const NOTEBOOK_FILE_MAX = 4 * 1024 * 1024;
 export const NOTEBOOK_QUOTA = 100 * 1024 * 1024;
 export const fileUrl = (id: string) => `/notebook-files/${id}`;
 export const formatSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+/** The type of a file. Some systems give none for a known file, so then the name decides. */
+export function notebookFileType(f: { name: string; type: string }) {
+  const type = f.type.split(";")[0].trim().toLowerCase();
+  if (type && NOTEBOOK_FILE_TYPES[type]) return type;
+  if (type && type !== "application/octet-stream" && !/^(text\/|application\/x-zip|audio\/)/.test(type)) return null;
+  const ext = f.name.toLowerCase().split(".").pop() ?? "";
+  const byExt: Record<string, string> = {
+    txt: "text/plain", md: "text/plain", csv: "text/plain", pdf: "application/pdf", zip: "application/zip", mp3: "audio/mpeg", m4a: "audio/mp4", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
+    doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  };
+  return byExt[ext] ?? null;
+}

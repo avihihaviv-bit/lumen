@@ -1,6 +1,6 @@
 "use server";
 import { z } from "zod";
-import { and, eq, inArray, max } from "drizzle-orm";
+import { and, eq, inArray, max, notExists } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { attemptAnswers, quizAttempts, quizQuestions, quizzes, subjects, topicMastery, topics } from "@/db/schema";
@@ -12,6 +12,7 @@ import { generateQuestions } from "../services/generate";
 import {
   applyAnswerEffects,
   createQuizWithAttempt,
+  gradeOnce,
   gradeResponse,
   loadAttempt,
   questionsFromCards,
@@ -60,7 +61,9 @@ export const createPractice = authedAction(
       topicIds = (await db.select({ id: topics.id }).from(topics).where(and(eq(topics.userId, userId), eq(topics.subjectId, subject.id)))).map((t) => t.id);
     }
     const topicRows = topicIds.length ? await db.select().from(topics).where(inArray(topics.id, topicIds)) : [];
-    const subj = subject ?? (topicRows[0] ? await assertSubject(userId, topicRows[0].subjectId) : null);
+    // Topics of several subjects: the practice belongs to none of them.
+    const subjectIds = [...new Set(topicRows.map((t) => t.subjectId))];
+    const subj = explicitTopics ? (subjectIds.length === 1 ? await assertSubject(userId, subjectIds[0]) : null) : subject;
     const adaptive = input.adaptive && input.mode === "practice";
 
     let questions: NewQuestion[] = [];
@@ -122,6 +125,7 @@ const manualQuestion = z
     explanation: z.string().max(4000).default(""),
   })
   .refine((q) => q.type !== "mcq" || (q.options.filter(Boolean).length >= 2 && !!q.options[Number(q.answer)]), { message: "בשאלה אמריקאית צריך לפחות 2 אפשרויות, והתשובה שסומנה כנכונה לא יכולה להיות ריקה" })
+  .refine((q) => q.type !== "tf" || q.answer === "true" || q.answer === "false", { message: "בשאלת נכון/לא נכון צריך לסמן מה התשובה" })
   .refine((q) => q.type !== "numeric" || parseNumber(q.answer) !== null, { message: "בשאלה מספרית התשובה צריכה להיות מספר" });
 
 /** Empty options are dropped, and the right answer keeps pointing at the same one. */
@@ -134,13 +138,14 @@ export const createManualQuiz = authedAction(
   z.object({ title: z.string().trim().min(1, "חסרה כותרת").max(200), mode: z.enum(["practice", "exam"]), subjectId: optionalUuid, topicId: optionalUuid, timeLimitMin: z.number().int().min(1).max(300).nullish(), questions: z.array(manualQuestion).min(1).max(60) }),
   async (input, userId) => {
     const topic = await assertTopic(userId, input.topicId);
-    const subjectId = input.subjectId ?? topic?.subjectId ?? null;
+    const subjectId = topic?.subjectId ?? input.subjectId ?? null;
     await assertSubject(userId, subjectId);
     const attemptId = await createQuizWithAttempt(
       userId,
       { title: input.title, mode: input.mode, subjectId, topicIds: topic ? [topic.id] : [], difficulty: "medium", timeLimitSec: input.mode === "exam" && input.timeLimitMin ? input.timeLimitMin * 60 : null, source: "manual" },
       input.questions.map((q) => ({ ...q, ...withoutBlanks(q), topicId: topic?.id ?? null, difficulty: "medium", cognitiveLevel: "understand" as const })),
     );
+    revalidatePath("/practice");
     return { attemptId };
   },
 );
@@ -150,6 +155,7 @@ export const retakeQuiz = authedAction(z.object({ quizId: uuid }), async ({ quiz
   const [q] = await db.select().from(quizzes).where(and(eq(quizzes.id, quizId), eq(quizzes.userId, userId)));
   if (!q) throw new UserFacingError("הבוחן לא נמצא");
   const [a] = await db.insert(quizAttempts).values({ userId, quizId, mode: q.mode }).returning();
+  revalidatePath("/practice");
   return { attemptId: a.id };
 });
 
@@ -181,7 +187,7 @@ export const checkAnswer = authedAction(
     const prev = answers.find((a) => a.questionId === questionId);
     if (prev && (prev.isCorrect !== null || prev.score !== null)) throw new UserFacingError("כבר ענית על השאלה הזו");
     const g = await gradeResponse(userId, q, response, timeSpentSec);
-    await upsertAnswer(userId, attemptId, questionId, { response, timeSpentSec, isCorrect: g.isCorrect, score: g.score, feedback: g.feedback, mistakeType: g.mistakeType, mistakeSource: g.mistakeSource });
+    if (!(await gradeOnce(userId, attemptId, questionId, { response, timeSpentSec, isCorrect: g.isCorrect, score: g.score, feedback: g.feedback, mistakeType: g.mistakeType, mistakeSource: g.mistakeSource }))) throw new UserFacingError("כבר ענית על השאלה הזו");
     if (g.score !== null) await applyAnswerEffects(userId, attemptId, q, g.score, g.mistakeType);
     return {
       isCorrect: g.isCorrect,
@@ -201,7 +207,7 @@ export const selfGrade = authedAction(z.object({ attemptId: uuid, questionId: uu
   const a = answers.find((x) => x.questionId === questionId);
   if (!q || !a) throw new UserFacingError("התשובה לא נמצאה");
   if (a.score !== null) throw new UserFacingError("השאלה כבר דורגה");
-  await upsertAnswer(userId, attemptId, questionId, { score, isCorrect: score >= 0.6, mistakeType: score >= 0.6 ? null : "knowledge", mistakeSource: score >= 0.6 ? null : "user" });
+  if (!(await gradeOnce(userId, attemptId, questionId, { score, isCorrect: score >= 0.6, mistakeType: score >= 0.6 ? null : "knowledge", mistakeSource: score >= 0.6 ? null : "user" }))) throw new UserFacingError("השאלה כבר דורגה");
   await applyAnswerEffects(userId, attemptId, q, score, score >= 0.6 ? null : "knowledge");
   if (attempt.submittedAt) await recomputeReport(userId, attemptId);
 });
@@ -225,7 +231,7 @@ export const similarQuestion = authedAction(z.object({ attemptId: uuid, question
   const [{ m }] = await db.select({ m: max(quizQuestions.position) }).from(quizQuestions).where(eq(quizQuestions.quizId, quiz.id));
   const [row] = await db
     .insert(quizQuestions)
-    .values({ userId, quizId: quiz.id, position: (m ?? 0) + 1, type: gen[0].type, prompt: gen[0].prompt, options: gen[0].options, answer: gen[0].answer, explanation: gen[0].explanation, topicId: q.topicId, topicLabel: q.topicLabel, difficulty: gen[0].difficulty, cognitiveLevel: gen[0].cognitiveLevel })
+    .values({ userId, quizId: quiz.id, attemptId, position: (m ?? 0) + 1, type: gen[0].type, prompt: gen[0].prompt, options: gen[0].options, answer: gen[0].answer, explanation: gen[0].explanation, topicId: q.topicId, topicLabel: q.topicLabel, difficulty: gen[0].difficulty, cognitiveLevel: gen[0].cognitiveLevel })
     .returning();
   await db.insert(attemptAnswers).values({ userId, attemptId, questionId: row.id }).onConflictDoNothing();
   return { id: row.id, type: row.type, prompt: row.prompt, options: row.options, topicLabel: row.topicLabel, difficulty: row.difficulty, position: row.position } satisfies PublicQuestion;
@@ -265,10 +271,13 @@ export const createFollowUp = authedAction(z.object({ attemptId: uuid }), async 
   const data = await attemptFor(userId, attemptId);
   if (!data.attempt.submittedAt) throw new UserFacingError("יש להגיש את הבוחן קודם");
   const report = data.attempt.report as FullReport | null;
-  const weakIds = [...new Set(data.questions.filter((q) => {
+  const missed = data.questions.filter((q) => {
     const a = data.answers.find((x) => x.questionId === q.id);
-    return q.topicId && (!a?.response || (a.score ?? 0) < 0.6);
-  }).map((q) => q.topicId!))];
+    // Adaptive practice: a question that was never shown isn't a mistake.
+    if (!a && data.quiz.difficulty === "adaptive") return false;
+    return !a?.response || (a.score ?? 0) < 0.6;
+  });
+  const weakIds = [...new Set(missed.flatMap((q) => (q.topicId ? [q.topicId] : [])))];
   const questions: NewQuestion[] = [];
   for (const it of report?.items ?? []) {
     const src = data.questions.find((q) => q.id === it.questionId);
@@ -276,14 +285,14 @@ export const createFollowUp = authedAction(z.object({ attemptId: uuid }), async 
       questions.push({ type: "open", prompt: it.similarQuestion, options: [], answer: it.similarAnswer, explanation: it.howToAvoid, topicId: src?.topicId ?? null, topicLabel: src?.topicLabel, difficulty: src?.difficulty ?? "medium", cognitiveLevel: "apply" });
   }
   const topicRows = weakIds.length ? await db.select().from(topics).where(inArray(topics.id, weakIds)) : [];
-  if ((await aiConfigured()) && (topicRows.length || data.quiz.track !== "general")) {
+  if ((await aiConfigured()) && missed.length) {
     try {
       const gen = await generateQuestions(userId, {
-        topics: topicRows.length ? topicRows.map((t) => ({ name: t.name })) : [{ name: data.quiz.title }],
+        topics: topicRows.length ? topicRows.map((t) => ({ name: t.name })) : [...new Set(missed.map((q) => q.topicLabel || data.quiz.title))].slice(0, 8).map((name) => ({ name })),
         count: Math.max(3, 8 - questions.length),
         difficulty: "mixed",
         types: ["mcq", "numeric", "open"],
-        purpose: "מבחן המשך לבדיקה שהתלמיד תיקן את הטעויות. התמקד בעקרונות שבהם טעה.",
+        purpose: `מבחן המשך לבדיקה שהתלמיד תיקן את הטעויות. התמקד בעקרונות שבהם טעה.${data.quiz.track === "sat" ? " אלה שאלות SAT: שאלות חדשות באותו סגנון ובאותה שפה כמו המקור." : ""}\nהשאלות שבהן טעה:\n${missed.slice(0, 8).map((q) => `- ${q.prompt.slice(0, 300)}`).join("\n")}`,
       });
       questions.push(...gen.map((q) => ({ ...q, topicId: topicRows[q.topicIndex]?.id ?? topicRows[0]?.id ?? null })));
     } catch {
@@ -305,6 +314,8 @@ export const createFollowUp = authedAction(z.object({ attemptId: uuid }), async 
 });
 
 export const deleteAttempt = authedAction(z.object({ attemptId: uuid }), async ({ attemptId }, userId) => {
-  await db.delete(quizAttempts).where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.userId, userId)));
+  const [gone] = await db.delete(quizAttempts).where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.userId, userId))).returning({ quizId: quizAttempts.quizId });
+  // The last attempt takes the quiz and its questions with it.
+  if (gone) await db.delete(quizzes).where(and(eq(quizzes.id, gone.quizId), eq(quizzes.userId, userId), notExists(db.select({ id: quizAttempts.id }).from(quizAttempts).where(eq(quizAttempts.quizId, gone.quizId)))));
   revalidatePath("/practice");
 });

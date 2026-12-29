@@ -57,6 +57,13 @@
       "when": 1798386059642,
       "tag": "0007_smart_study",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798520541711,
+      "tag": "0008_page_saved_by_question_attempt",
+      "breakpoints": true
     }
   ]
 }

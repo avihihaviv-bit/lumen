@@ -219,6 +219,8 @@ export const notebookPages = pgTable(
     title: text("title").notNull().default(""),
     content: text("content").notNull().default(""),
     position: integer("position").notNull().default(0),
+    /** The browser tab that saved last: tells another device's changes from this one's own. */
+    savedBy: text("saved_by"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -525,6 +527,8 @@ export const quizQuestions = pgTable(
     difficulty: text("difficulty").notNull().default("medium"),
     /** recall | understand | apply | transfer */
     cognitiveLevel: text("cognitive_level").notNull().default("understand"),
+    /** A "similar question" the student asked for belongs to that attempt only, not to the quiz. */
+    attemptId: uuid("attempt_id"),
   },
   (t) => [index("qq_quiz_idx").on(t.quizId)],
 );

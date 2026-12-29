@@ -7,12 +7,13 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { materials, methodSessions, subjects, topics } from "@/db/schema";
 import { authedAction, uuid, UserFacingError } from "../action";
+import { getCurrentUser } from "../auth";
 import { aiConfigured, getAI, recordUsage } from "../ai";
 import { grantXp } from "../services/xp";
 import { recordMasteryEvent } from "../services/mastery";
 import { XP_RULES } from "@/lib/domain/gamification";
 import { builtinLesson } from "@/lib/lessons/builtin";
-import { baseLessonId, normalizeSlide, sanitizeLesson, sanitizeTest, slideProblems, type Lesson, type Slide } from "@/lib/lessons/types";
+import { baseLessonId, normalizeSlide, questionsOf, sanitizeLesson, sanitizeTest, slideProblems, type Lesson, type Slide } from "@/lib/lessons/types";
 import { localDateISO } from "@/lib/dates";
 import { LEVEL_TOPICS, PLACEMENT, scorePlacement } from "@/lib/domain/english-level";
 import { levelForPrompt, loadEnglishLevel } from "../services/english-level";
@@ -22,6 +23,9 @@ import type { AIContentPart } from "../ai/types";
 const lessonId = z.string().trim().min(1).max(80).regex(/^[a-z0-9-]+$/i);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Today where the student is. */
+const userToday = async () => localDateISO(new Date(), (await getCurrentUser())?.prefs.timezone ?? "Asia/Jerusalem");
 
 /** Title of a lesson (a test uses its lesson's title, so both feed the same topic). */
 async function lessonTitle(userId: string, id: string) {
@@ -45,7 +49,7 @@ export const saveLessonResult = authedAction(
     const [topic] = await db.select({ id: topics.id }).from(topics).where(and(eq(topics.userId, userId), eq(topics.name, title))).limit(1);
     await db.insert(methodSessions).values({ userId, method: "lesson", topicId: topic?.id ?? null, input: id, score: pct, result: { ok, total } });
     if (topic) await recordMasteryEvent(userId, topic.id, { score: ok / total, level: "apply" });
-    await grantXp(userId, "lesson", `${id}:${localDateISO(new Date(), "Asia/Jerusalem")}`, XP_RULES.methodSession);
+    await grantXp(userId, "lesson", `${id}:${await userToday()}`, XP_RULES.methodSession);
     revalidatePath("/english");
     revalidatePath("/tanakh");
     revalidatePath("/lashon");
@@ -64,7 +68,7 @@ export const savePlacement = authedAction(z.object({ answers: z.array(z.number()
     const pct = r.byTopic[t.id];
     if (topic && typeof pct === "number") await recordMasteryEvent(userId, topic.id, { score: pct / 100, level: "understand" });
   }
-  await grantXp(userId, "placement", localDateISO(new Date(), "Asia/Jerusalem"), XP_RULES.methodSession);
+  await grantXp(userId, "placement", await userToday(), XP_RULES.methodSession);
   revalidatePath("/english");
   return r;
 });
@@ -201,16 +205,17 @@ The whole answer: {"title", "slides", "test": Slide[]}.`,
 
     // The test that goes with every lesson: built from the model's questions, wrapped in the same intro and ending as the built-in tests.
     const questions = (Array.isArray(data.test) ? (data.test as Slide[]) : []).slice(0, 20);
-    const test = sanitizeTest({
+    const testOf = (qs: Slide[]) => sanitizeTest({
       id: "ai-test",
       title: `מבחן · ${lesson.title}`,
       slides: [
         { type: "title", kicker: "מבחן", title: lesson.title, subtitle: "בודקים מה באמת זוכרים" },
         { type: "concept", kicker: "לפני שמתחילים", title: "הוראות", points: ["בכל שאלה יש **ניסיון אחד** — אחרי הבחירה רואים את התשובה הנכונה", "**אין רמזים** במבחן", "שאלה שלא עניתם עליה נחשבת **טעות**", "בסוף: **ציון** ורשימה של מה שכדאי לחזור עליו"] },
-        ...questions,
+        ...qs,
         { type: "summary", title: "סוף המבחן", points: ["עברו על מה שטעיתם בו, וחזרו לשקפים המתאימים במצגת"] },
       ],
     });
+    const test = testOf(questions) ?? testOf(questionsOf(lesson));
     const outline = lesson.slides.filter((s) => typeof s.title === "string").map((s) => `- ${s.title}`).join("\n");
     const [m] = await db
       .insert(materials)

@@ -32,8 +32,10 @@ function matchSubject(text: string, mine: { id: string; name: string }[]) {
     תנך: ["תנך", "תנ ך", "bible"],
     אזרחות: ["אזרחות", "civics"],
   };
-  for (const s of mine) {
+  // The longest name first: "מדעי המחשב" before "מדעים".
+  for (const s of [...mine].sort((a, b) => b.name.length - a.name.length)) {
     const n = norm(s.name);
+    if (!n) continue;
     if (t.includes(n)) return s;
     const words = alias[n.replace(/ /g, "")] ?? [];
     if (words.some((w) => t.includes(w))) return s;
@@ -49,7 +51,8 @@ async function finish(userId: string, raw: { title: string; date: string; subjec
   const seen = new Set<string>();
   const out: ExamCandidate[] = [];
   for (const r of raw) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || r.date < today) continue;
+    // A date that doesn't exist (30 February) would block the whole import.
+    if (!isoDate.safeParse(r.date).success || r.date < today) continue;
     const title = r.title.replace(/\s+/g, " ").trim().slice(0, 120);
     if (!title) continue;
     const key = `${norm(title)}|${r.date}`;

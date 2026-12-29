@@ -28,7 +28,7 @@ const cardInput = z.object({
 
 async function resolveRefs(userId: string, subjectId: string | null | undefined, topicId: string | null | undefined) {
   const topic = await assertTopic(userId, topicId);
-  const sid = subjectId ?? topic?.subjectId ?? null;
+  const sid = topic?.subjectId ?? subjectId ?? null;
   await assertSubject(userId, sid);
   return { subjectId: sid, topicId: topic?.id ?? null };
 }
@@ -42,7 +42,8 @@ export const createCard = authedAction(cardInput, async (input, userId) => {
 
 export const updateCard = authedAction(cardInput.extend({ id: uuid }), async ({ id, ...input }, userId) => {
   const refs = await resolveRefs(userId, input.subjectId, input.topicId);
-  await db.update(flashcards).set({ ...input, ...refs }).where(and(eq(flashcards.id, id), eq(flashcards.userId, userId)));
+  const hit = await db.update(flashcards).set({ ...input, ...refs }).where(and(eq(flashcards.id, id), eq(flashcards.userId, userId))).returning({ id: flashcards.id });
+  if (!hit.length) throw new UserFacingError("הכרטיסייה הזו כבר נמחקה. רעננו את העמוד.");
   revalidatePath("/flashcards");
 });
 

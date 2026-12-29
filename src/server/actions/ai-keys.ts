@@ -7,8 +7,9 @@ import { userAiKeys } from "@/db/schema";
 import { authedAction, UserFacingError } from "../action";
 import { encryptSecret } from "../crypto";
 import { deleteKeyCookie, setKeyCookie } from "../key-cookies";
-import { router, userKeys } from "../ai";
+import { userKeys } from "../ai";
 import { AIRouter } from "../ai/router/router";
+import { KeyPool } from "../ai/router/keys";
 import { buildProviders, PROVIDER_IDS } from "../ai/router/config";
 import { dbSink } from "../ai/router/sink";
 import { AIError } from "../ai/errors";
@@ -46,8 +47,8 @@ export const testMyKey = authedAction(z.object({ provider }), async ({ provider 
   if (!key) throw new UserFacingError("לא נשמר מפתח לספק הזה");
   const p = buildProviders().find((c) => c.adapter.id === provider);
   if (!p) throw new UserFacingError("ספק לא מוכר");
-  const single = new AIRouter({ providers: () => [{ ...p, keys: [key], dailyLimitPerKey: 0 }], pool: router.pool, sink: dbSink, limits: { maxAttempts: 6 } });
-  router.pool.reset(); // a fresh test shouldn't be blocked by an earlier cool-down
+  // Its own health record: a fresh test isn't blocked by an earlier cool-down, and doesn't reset the other keys.
+  const single = new AIRouter({ providers: () => [{ ...p, keys: [key], dailyLimitPerKey: 0 }], pool: new KeyPool(), sink: dbSink, limits: { maxAttempts: 6 } });
   const t0 = Date.now();
   try {
     await single.complete({ system: "Reply with the single word OK.", messages: [{ role: "user", content: "ping" }], effort: "low", maxTokens: 512 });

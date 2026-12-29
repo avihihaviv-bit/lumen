@@ -11,6 +11,7 @@ import { uploadSchema, uploadsToParts } from "../uploads";
 import { createQuizWithAttempt } from "../services/quiz";
 import { grantXp, evaluateAchievements } from "../services/xp";
 import { getCurrentUser } from "../auth";
+import { parseNumber } from "@/lib/domain/grading";
 import { XP_RULES } from "@/lib/domain/gamification";
 
 const LessonSchema = z.object({
@@ -39,7 +40,7 @@ const isVideo = (u: string) => /youtube\.com\/watch|youtu\.be\/|youtube\.com\/sh
 export const runResearch = authedAction(
   z.object({
     request: z.string().trim().min(5, "תארו מה תרצו ללמוד").max(4000),
-    links: z.array(z.string().url().max(2000)).max(8).default([]),
+    links: z.array(z.string().url("קישור לא תקין").max(2000).regex(/^https?:\/\//i, "קישור צריך להתחיל ב-https://")).max(8).default([]),
     text: z.string().max(60000).default(""),
     files: z.array(uploadSchema).max(3).default([]),
     subjectId: optionalUuid,
@@ -148,13 +149,14 @@ export const runResearch = authedAction(
     let quizAttemptId: string | null = null;
     if (input.makeQuiz) {
       const qs = lesson.questions
-        .map((q) => {
+        .map((raw) => {
+          const q = { ...raw, answer: raw.type === "tf" ? raw.answer.trim().toLowerCase() : raw.answer.trim() };
           if (q.type === "mcq") {
             const idx = Number(q.answer);
             if (q.options.length < 2 || !Number.isInteger(idx) || idx < 0 || idx >= q.options.length) return null;
           }
           if (q.type === "tf" && !["true", "false"].includes(q.answer)) return null;
-          if (q.type === "numeric" && !Number.isFinite(Number(q.answer))) return null;
+          if (q.type === "numeric" && parseNumber(q.answer) === null) return null;
           return { ...q, options: q.type === "mcq" ? q.options : [], topicId: topic?.id ?? null, topicLabel: lesson.title.slice(0, 60), cognitiveLevel: "understand" as const };
         })
         .filter((q): q is NonNullable<typeof q> => q !== null);

@@ -17,11 +17,11 @@ import { CoverForm, type CoverValues, type SubjectOption } from "./cover-form";
 
 export type PageView = { id: string; title: string; content: string; updatedAt: string };
 type SaveState = "saved" | "dirty" | "saving" | "error";
-type LocalDraft = { title: string; content: string; at: number };
+type LocalDraft = { title: string; content: string; at: number; base?: string };
 const localKey = (id: string) => `lumen:nb-page:${id}`;
 function keepLocal(p: PageView) {
   try {
-    localStorage.setItem(localKey(p.id), JSON.stringify({ title: p.title, content: p.content, at: Date.now() }));
+    localStorage.setItem(localKey(p.id), JSON.stringify({ title: p.title, content: p.content, at: Date.now(), base: p.updatedAt }));
   } catch {}
 }
 function readLocal(id: string): LocalDraft | null {
@@ -38,6 +38,17 @@ function clearLocal(p: PageView) {
   if (d && d.title === p.title && d.content === p.content) try {
       localStorage.removeItem(localKey(p.id));
     } catch {}
+}
+/** This tab, so that its own saves are not taken for changes made on another device. */
+function tabId() {
+  try {
+    const k = "lumen:tab";
+    const v = sessionStorage.getItem(k) ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem(k, v);
+    return v;
+  } catch {
+    return undefined;
+  }
 }
 const SIZES = ["text-base", "text-lg", "text-xl"] as const;
 
@@ -77,7 +88,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
    * 4. on opening, a change kept on the device that the server doesn't have yet is restored and saved.
    */
   const send = useCallback(async (p: PageView, leaving = false) => {
-    const body = JSON.stringify({ title: p.title, content: p.content });
+    const body = JSON.stringify({ title: p.title, content: p.content, base: p.updatedAt, tab: tabId() });
     const r = await fetch(`/api/notebooks/pages/${p.id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -87,8 +98,19 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     }).catch(() => null);
     if (!r?.ok) return ((await r?.json().catch(() => null))?.error as string | undefined) ?? "אין חיבור לשרת — השינויים שמורים במכשיר וישלחו בפעם הבאה";
     clearLocal(p);
+    const { savedAt, other } = (await r.json().catch(() => ({}))) as { savedAt?: string; other?: PageView };
+    if (savedAt) {
+      // What is written from here on is based on this save.
+      setPages((ps) => ps.map((x) => (x.id === p.id ? { ...x, updatedAt: savedAt } : x)));
+      const newer = unsaved.current.get(p.id);
+      if (newer && newer !== p) unsaved.current.set(p.id, { ...newer, updatedAt: savedAt });
+    }
+    if (other) {
+      setPages((ps) => (ps.some((x) => x.id === other.id) ? ps : [...ps, other]));
+      toast({ tone: "info", title: "הדף נערך גם במכשיר אחר", body: "שום דבר לא נמחק: הגרסה השנייה נוספה כדף נפרד בסוף המחברת." });
+    }
     return null;
-  }, []);
+  }, [toast]);
 
   /** Sends everything unsaved. True when the server has it all. */
   const flush = useCallback(
@@ -133,7 +155,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
    * change kept on this device that the server doesn't have yet (closed too fast, no connection) is
    * restored and saved.
    */
-  const [synced, setSynced] = useState(false);
+  const [synced, setSynced] = useState(0);
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -145,7 +167,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       const merged = base.map((p) => {
         const d = readLocal(p.id);
         if (d && d.at > new Date(p.updatedAt).getTime() && (d.title !== p.title || d.content !== p.content)) {
-          const q = { ...p, title: d.title, content: d.content };
+          const q = { ...p, title: d.title, content: d.content, updatedAt: d.base ?? p.updatedAt };
           if (!unsaved.current.has(p.id)) restored.push(q);
           return q;
         }
@@ -163,7 +185,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       const shown = initialPages[i]?.id;
       const before = initialPages.find((p) => p.id === shown);
       const after = merged.find((p) => p.id === shown);
-      if (!typing && before && after && (before.content !== after.content || before.title !== after.title)) setSynced(true);
+      if (!typing && before && after && (before.content !== after.content || before.title !== after.title)) setSynced((n) => n + 1);
       if (!restored.length) return;
       for (const p of restored) unsaved.current.set(p.id, p);
       if (await flush()) toast({ tone: "success", title: "שינויים אחרונים שוחזרו ונשמרו" });
@@ -189,6 +211,28 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       void flush(true);
     };
   }, [flush]);
+
+  // Back to this tab after a while: what was written meanwhile on another device is loaded.
+  const shownPage = useRef(page);
+  shownPage.current = page;
+  useEffect(() => {
+    let hiddenAt = 0;
+    const back = async () => {
+      if (document.visibilityState === "hidden") return void (hiddenAt = Date.now());
+      if (!hiddenAt || Date.now() - hiddenAt < 5000 || unsaved.current.size) return;
+      const r = await fetch(`/api/notebooks/${id}/pages`, { cache: "no-store" }).catch(() => null);
+      const latest = r?.ok ? ((await r.json().catch(() => null)) as { pages: PageView[] } | null)?.pages : null;
+      // Typing that started meanwhile stays as it is.
+      if (!latest?.length || unsaved.current.size) return;
+      const was = shownPage.current;
+      const at = latest.findIndex((p) => p.id === was?.id);
+      setPages(latest);
+      setI((k) => (at >= 0 ? at : Math.min(k, latest.length - 1)));
+      if (at >= 0 && (latest[at].content !== was.content || latest[at].title !== was.title)) setSynced((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [id]);
 
   // Back online, or the server is back: what was not saved is sent without waiting for the next letter.
   useEffect(() => {
@@ -348,7 +392,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
         <div className="absolute inset-y-0 -right-1.5 w-3 rounded-r-lg sm:-right-2.5 sm:w-4" style={{ background: `linear-gradient(to left, ${col.to}, ${col.from})` }} aria-hidden />
         <article className={cn("paper relative overflow-clip rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]", c.paper !== "blank" && `paper-${c.paper}`)}>
           <RichPage
-            key={`${page.id}:${synced ? 1 : 0}:${cleared}`}
+            key={`${page.id}:${synced}:${cleared}`}
             notebookId={id}
             content={page.content}
             onChange={(html) => edit({ content: html })}

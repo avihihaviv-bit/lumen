@@ -942,7 +942,10 @@
       },
       {
        "before": "I promise I",
-       "answer": "will call",
+       "answer": [
+        "will call",
+        "'ll call"
+       ],
        "after": "you tonight. (call)"
       },
       {
@@ -1624,7 +1627,8 @@
        "before": "Some people think phones are dangerous.",
        "answer": [
         "However",
-        "On the other hand"
+        "On the other hand",
+        "Nevertheless"
        ],
        "after": ", they can be very useful."
       },
@@ -1634,7 +1638,8 @@
         "Moreover",
         "In addition",
         "Furthermore",
-        "Also"
+        "Also",
+        "Besides"
        ],
        "after": ", it is fun."
       },
@@ -1643,7 +1648,8 @@
        "answer": [
         "such as",
         "for example",
-        "like"
+        "like",
+        "for instance"
        ],
        "after": "apples and bananas."
       },
@@ -1651,7 +1657,10 @@
        "before": "The students were tired.",
        "answer": [
         "As a result",
-        "Therefore"
+        "Therefore",
+        "Consequently",
+        "Thus",
+        "So"
        ],
        "after": ", they could not focus."
       },
@@ -1660,7 +1669,8 @@
        "answer": [
         "In conclusion",
         "To sum up",
-        "All in all"
+        "All in all",
+        "In summary"
        ],
        "after": ", schools should start later."
       }
@@ -2528,7 +2538,9 @@
        "answer": [
         "moreover",
         "in addition",
-        "furthermore"
+        "furthermore",
+        "also",
+        "besides"
        ],
        "after": ", it helps us make friends. (הוספה)"
       },
@@ -2536,7 +2548,9 @@
        "before": "Many fruits are healthy,",
        "answer": [
         "for example",
-        "for instance"
+        "for instance",
+        "such as",
+        "like"
        ],
        "after": "apples and oranges. (דוגמה)"
       },
@@ -2544,7 +2558,10 @@
        "before": "It was raining.",
        "answer": [
         "therefore",
-        "as a result"
+        "as a result",
+        "consequently",
+        "thus",
+        "so"
        ],
        "after": ", the game was cancelled. (תוצאה)"
       },
@@ -2553,7 +2570,8 @@
        "answer": [
         "in conclusion",
         "to sum up",
-        "all in all"
+        "all in all",
+        "in summary"
        ],
        "after": ", schools should start later. (סיום)"
       }

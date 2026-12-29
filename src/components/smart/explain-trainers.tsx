@@ -141,9 +141,9 @@ export function RecallTrainer({ subject, materials = RECALL_SCIENCE, due }: { su
   const [stage, setStage] = useState<"read" | "answer" | "done">("read");
   const [answers, setAnswers] = useState<string[]>([]);
   const [marks, setMarks] = useState<boolean[]>([]);
-  const auto = (a: string, accept: string[]) => accept.some((k) => a.replace(/[\u0591-\u05C7]/g, "").includes(k));
+  const auto = (a: string, accept: string[], need = 1) => accept.filter((k) => a.replace(/[\u0591-\u05C7]/g, "").includes(k)).length >= need;
   const check = async () => {
-    const m = mat.questions.map((q, i) => auto(answers[i] ?? "", q.accept));
+    const m = mat.questions.map((q, i) => auto(answers[i] ?? "", q.accept, q.need));
     setMarks(m);
     setStage("done");
     await p.record(

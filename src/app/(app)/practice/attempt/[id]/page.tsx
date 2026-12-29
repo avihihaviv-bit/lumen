@@ -21,7 +21,7 @@ export default async function AttemptPage({ params, searchParams }: { params: Pr
       title={data.quiz.title}
       mode={data.attempt.mode as "practice" | "exam"}
       adaptive={adaptive}
-      adaptiveCount={adaptive ? Math.max(1, Math.min(data.questions.length, Number(n) || Math.ceil(data.questions.length / 1.8))) : data.questions.length}
+      adaptiveCount={adaptive ? Math.max(1, Math.min(data.questions.length, Number(n) || Math.floor(data.questions.length / 1.8))) : data.questions.length}
       timeLimitSec={data.quiz.timeLimitSec}
       startedAt={data.attempt.startedAt.toISOString()}
       aiReady={(await aiConfigured())}

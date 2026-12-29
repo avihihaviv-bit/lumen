@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 /** Exports all of the user's data as JSON (data portability). */
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user) return new Response("Unauthorized", { status: 401 });
+  if (!user) return new Response("נדרשת התחברות", { status: 401, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const id = user.id;
   const [subjects, topics, mastery, slots, exams, tasks, sessions, materials, cards, reviews, quizzes, questions, attempts, answers, conversations, messages, methods, xp, achievements, projects, notebooks, notebookPages, folders, researchSources, trickProgress, scrollBreaks, scrollLogs, studyAttempts, studyReviews, conceptMaps, dailyPlans, notifications] = await Promise.all([
     db.select().from(s.subjects).where(eq(s.subjects.userId, id)),

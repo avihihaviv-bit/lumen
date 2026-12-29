@@ -18,6 +18,7 @@ const REQUIRED: Record<string, string[]> = {
 };
 export const PRACTICE_TYPES = ["mcq", "fill", "match", "flashcards"];
 
+const filled = (v: unknown) => typeof v === "string" && v.trim() !== "";
 const strArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 
 /** Returns the problems with one slide, or [] when it will render and work. */
@@ -27,19 +28,19 @@ export function slideProblems(s: Slide): string[] {
   const out = REQUIRED[t].filter((k) => s[k] === undefined || s[k] === null || s[k] === "").map((k) => `missing ${k}`);
   if (out.length) return out;
   if (t === "mcq") {
-    if (!strArr(s.options) || s.options.length < 2) out.push("options");
-    else if (typeof s.answer !== "number" || s.answer < 0 || s.answer >= s.options.length) out.push("answer index");
+    if (!strArr(s.options) || s.options.length < 2 || !s.options.every(filled)) out.push("options");
+    else if (!Number.isInteger(s.answer) || (s.answer as number) < 0 || (s.answer as number) >= s.options.length) out.push("answer index");
   }
   if (t === "table") {
     if (!strArr(s.headers) || !Array.isArray(s.rows) || !(s.rows as unknown[]).every((r) => strArr(r) && r.length === (s.headers as string[]).length)) out.push("table rows");
   }
-  if (t === "fill" && !(Array.isArray(s.items) && (s.items as Record<string, unknown>[]).every((x) => typeof x.before === "string" && (typeof x.answer === "string" || strArr(x.answer))))) out.push("fill items");
+  if (t === "fill" && !(Array.isArray(s.items) && s.items.length > 0 && (s.items as Record<string, unknown>[]).every((x) => typeof x.before === "string" && (filled(x.answer) || (strArr(x.answer) && x.answer.length > 0 && x.answer.every(filled)))))) out.push("fill items");
   if (t === "match") {
     const p = s.pairs as unknown[];
     if (!Array.isArray(p) || p.length < 2 || !p.every((x) => strArr(x) && x.length === 2) || new Set(p.map((x) => (x as string[])[1])).size !== p.length) out.push("pairs");
   }
-  if (t === "mistakes" && !(Array.isArray(s.items) && (s.items as Record<string, unknown>[]).every((x) => typeof x.wrong === "string" && typeof x.right === "string"))) out.push("mistake items");
-  if (t === "flashcards" && !(Array.isArray(s.cards) && (s.cards as Record<string, unknown>[]).every((c) => typeof c.front === "string" && typeof c.back === "string"))) out.push("cards");
+  if (t === "mistakes" && !(Array.isArray(s.items) && s.items.length > 0 && (s.items as Record<string, unknown>[]).every((x) => filled(x.wrong) && filled(x.right)))) out.push("mistake items");
+  if (t === "flashcards" && !(Array.isArray(s.cards) && s.cards.length > 0 && (s.cards as Record<string, unknown>[]).every((c) => filled(c.front) && filled(c.back)))) out.push("cards");
   if ((t === "concept" || t === "summary") && s.points !== undefined && !strArr(s.points)) out.push("points");
   if (t === "steps" && !(Array.isArray(s.steps) && (s.steps as Record<string, unknown>[]).every((x) => typeof x.text === "string"))) out.push("steps");
   if (t === "video") {
@@ -71,6 +72,15 @@ export function normalizeSlide(s: Slide): Slide {
       typeof x.example === "string" && typeof x.text === "string" ? { ...x, text: `${x.text} ${x.example.includes("[[") ? x.example : `[[${x.example}]]`}` } : x,
     );
   }
+  // Numbers written as text, and answers written as numbers, are the same answers.
+  if (o.type === "mcq") {
+    if (Array.isArray(o.options)) o.options = o.options.map((x) => (typeof x === "number" ? String(x) : x));
+    if (typeof o.answer === "string" && /^\s*\d+\s*$/.test(o.answer)) o.answer = Number(o.answer);
+  }
+  if (o.type === "fill" && Array.isArray(o.items)) {
+    const text = (v: unknown) => (typeof v === "number" ? String(v) : v);
+    o.items = (o.items as Record<string, unknown>[]).map((x) => ({ ...x, before: x.before ?? "", answer: Array.isArray(x.answer) ? x.answer.map(text).filter((v) => v !== "") : text(x.answer) }));
+  }
   if (o.type === "mcq" && typeof o.title === "string" && !o.kicker) o.kicker = o.title;
   return o;
 }
@@ -89,6 +99,18 @@ export function sanitizeTest(l: Lesson): Lesson | null {
   const questions = slides.reduce((n, s) => n + (s.type === "mcq" ? 1 : s.type === "fill" ? (s.items as unknown[]).length : 0), 0);
   if (questions < 6) return null;
   return { ...l, slides, exam: true };
+}
+
+/** The lesson's own questions as a test, for when the AI gave no usable one: one try each, without the hints. */
+export function questionsOf(l: Lesson): Slide[] {
+  return l.slides
+    .filter((s) => s.type === "mcq" || s.type === "fill")
+    .map((s) => {
+      const q: Slide = { ...s };
+      delete q.hint;
+      if (q.type === "fill") q.items = (q.items as Record<string, unknown>[]).map((x) => ({ ...x, hint: undefined }));
+      return q;
+    });
 }
 
 /** "lesson-id-test" → "lesson-id" (a test belongs to the lesson it checks). */

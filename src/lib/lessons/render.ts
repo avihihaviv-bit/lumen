@@ -6,8 +6,8 @@ const escAttr = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<"
 /** A complete HTML page for one lesson deck (also used for the downloadable file). */
 export function renderLessonPage(lesson: Lesson) {
   const data = JSON.stringify(lesson).replace(/</g, "\\u003c");
-  const page = LESSON_TEMPLATE.replace("__TITLE__", escAttr(lesson.title))
-    .replace("__SEARCH__", escAttr(lesson.title))
+  const page = LESSON_TEMPLATE.replace("__TITLE__", () => escAttr(lesson.title))
+    .replace("__SEARCH__", () => escAttr(lesson.title))
     .replace('<meta name="claude:viewport-fit-sides" content="cover">\n', "")
     .replace("__LESSON_JSON__", () => data);
   const i = page.indexOf("<header>");
