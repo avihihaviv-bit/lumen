@@ -66,6 +66,43 @@ export const addPage = authedAction(z.object({ notebookId: uuid }), async ({ not
   return { ...p, updatedAt: p.updatedAt.toISOString() };
 });
 
+const PAGE_VIEW = { id: notebookPages.id, title: notebookPages.title, content: notebookPages.content, updatedAt: notebookPages.updatedAt };
+
+/** The pages of the notebook that holds this page, in order, locked so two changes of order don't mix. */
+async function pagesAround(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], userId: string, id: string) {
+  const [p] = await tx.select().from(notebookPages).where(and(eq(notebookPages.id, id), eq(notebookPages.userId, userId)));
+  if (!p) throw new UserFacingError("הדף לא נמצא");
+  await tx.select({ id: notebooks.id }).from(notebooks).where(eq(notebooks.id, p.notebookId)).for("update");
+  const ids = (await tx.select({ id: notebookPages.id }).from(notebookPages).where(eq(notebookPages.notebookId, p.notebookId)).orderBy(asc(notebookPages.position), asc(notebookPages.createdAt))).map((x) => x.id);
+  return { p, ids };
+}
+
+/** A copy of a page, right after it. */
+export const duplicatePage = authedAction(z.object({ id: uuid }), async ({ id }, userId) =>
+  db.transaction(async (tx) => {
+    const { p, ids } = await pagesAround(tx, userId, id);
+    const at = ids.indexOf(id) + 1;
+    const title = p.title.trim() ? `${p.title.trim().slice(0, 112)} (עותק)` : "";
+    const [copy] = await tx.insert(notebookPages).values({ userId, notebookId: p.notebookId, title, content: p.content, position: at }).returning(PAGE_VIEW);
+    for (let k = 0; k < ids.length; k++) await tx.update(notebookPages).set({ position: k < at ? k : k + 1 }).where(eq(notebookPages.id, ids[k]));
+    await tx.update(notebooks).set({ updatedAt: new Date() }).where(eq(notebooks.id, p.notebookId));
+    return { ...copy, updatedAt: copy.updatedAt.toISOString() };
+  }),
+);
+
+/** Moves a page one place back or forward in its notebook. */
+export const movePage = authedAction(z.object({ id: uuid, step: z.union([z.literal(1), z.literal(-1)]) }), async ({ id, step }, userId) =>
+  db.transaction(async (tx) => {
+    const { ids } = await pagesAround(tx, userId, id);
+    const at = ids.indexOf(id);
+    const to = at + step;
+    if (to < 0 || to >= ids.length) return { moved: false };
+    [ids[at], ids[to]] = [ids[to], ids[at]];
+    for (let k = 0; k < ids.length; k++) await tx.update(notebookPages).set({ position: k }).where(eq(notebookPages.id, ids[k]));
+    return { moved: true };
+  }),
+);
+
 /** Deletes a page; the last page of a notebook is emptied instead, so a notebook always has a page. */
 export const deletePage = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   const [p] = await db.select({ notebookId: notebookPages.notebookId }).from(notebookPages).where(and(eq(notebookPages.id, id), eq(notebookPages.userId, userId)));

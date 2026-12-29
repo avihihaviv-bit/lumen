@@ -2,10 +2,38 @@ import { Extension, type Editor } from "@tiptap/core";
 import type { Mark, Node as PMNode, NodeType, ResolvedPos } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
-import { canJoin } from "@tiptap/pm/transform";
+import { NodeRange } from "@tiptap/pm/model";
+import { canJoin, findWrapping, liftTarget } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 /** What the toolbar does to the page, where the editor's own commands act on more (or other) lines than the ones chosen. */
+
+let group = false;
+let groups = 0;
+/** One press of a button is one step of "undo", also when it changes the page in a few moves. */
+export function oneStep(editor: Editor, run: () => unknown) {
+  if (group) return void run();
+  const { view } = editor;
+  const dispatch = view.dispatch;
+  const id = `nb${++groups}`;
+  let first = true;
+  group = true;
+  view.dispatch = (tr: Transaction) => {
+    if (tr.docChanged) {
+      if (first) closeHistory(tr);
+      first = false;
+      // The history keeps changes with the same mark together.
+      tr.setMeta("composition", id);
+    }
+    dispatch.call(view, tr);
+  };
+  try {
+    run();
+  } finally {
+    view.dispatch = dispatch;
+    group = false;
+  }
+}
 
 type ListName = "bulletList" | "orderedList" | "taskList";
 const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
@@ -58,7 +86,7 @@ function writtenLines(block: PMNode, pos: number): Line[] {
  * The written lines that are chosen, and the line breaks around them inside a paragraph, where it has to come apart
  * so that its other lines stay as they are.
  */
-function chosenLines(state: EditorState, changes: (block: PMNode) => boolean) {
+function chosenLines(state: EditorState, changes: (block: PMNode, pos: number) => boolean) {
   const chosen: Line[] = [];
   const cuts: number[] = [];
   for (const r of state.selection.ranges) {
@@ -74,7 +102,7 @@ function chosenLines(state: EditorState, changes: (block: PMNode) => boolean) {
       if (!mine.includes(true)) return false;
       lines.forEach((l, i) => {
         if (mine[i]) chosen.push(l);
-        if (i && (mine[i] || mine[i - 1]) && changes(n)) cuts.push(l.from - 1);
+        if (i && (mine[i] || mine[i - 1]) && changes(n, pos)) cuts.push(l.from - 1);
       });
       return false;
     });
@@ -84,9 +112,20 @@ function chosenLines(state: EditorState, changes: (block: PMNode) => boolean) {
 /** Takes paragraphs apart at these line breaks. The result says where a position is afterwards. */
 function cutLines(tr: Transaction, cuts: number[]) {
   for (const at of [...cuts].sort((x, y) => y - x)) tr.delete(at, at + 1).split(at);
-  const back = tr.mapping.slice(0, tr.mapping.maps.length);
-  // The end of a line stays the end of that line, and doesn't become the start of the next one.
-  return (pos: number) => back.map(pos, cuts.includes(pos) ? -1 : 1);
+  // Each line break (one place) became the end of a paragraph and the start of the next (two places).
+  return (pos: number) => pos + cuts.filter((c) => c < pos).length;
+}
+/** The chosen lines as paragraphs of their own, where `changes` says their block is going to change. */
+function takeApart(state: EditorState, changes: (block: PMNode, pos: number) => boolean) {
+  const { chosen, cuts } = chosenLines(state, changes);
+  const { selection } = state;
+  const tr = state.tr;
+  const place = cutLines(tr, cuts);
+  if (selection instanceof TextSelection && cuts.length) {
+    const [a, b] = [place(selection.from), place(selection.to)];
+    tr.setSelection(TextSelection.create(tr.doc, a, Math.max(a, b)));
+  }
+  return { tr, lines: chosen.map((l) => ({ from: place(l.from), to: place(l.to) })) };
 }
 const isBlank = (content: PMNode["content"]) => {
   let blank = true;
@@ -125,7 +164,7 @@ function swap(editor: Editor, from: number, to: number, parts: PMNode[], lines: 
 }
 
 /** The rows of one list. An item that holds several chosen lines gives a row for each; what isn't chosen stays with the line above it. */
-function rowsOf(list: PMNode, pos: number, isChosen: (l: Line) => boolean, many: boolean): Row[] {
+function rowsOf(list: PMNode, pos: number, isChosen: (l: Line) => boolean, many: boolean, cut: Set<number>): Row[] {
   const rows: Row[] = [];
   list.forEach((item, offset) => {
     const own: Row[] = [];
@@ -137,6 +176,9 @@ function rowsOf(list: PMNode, pos: number, isChosen: (l: Line) => boolean, many:
       else if (c.type.name === "paragraph" && here) {
         if (many && isBlank(c.content)) return;
         own.push({ content: [c], list, item: null, chosen: true, marked: false, lines });
+      } else if (last.chosen && !here && lines[0] && cut.has(lines[0].from)) {
+        // A line of the same item that isn't chosen stays in the list as it is.
+        own.push({ content: [c], list, item, chosen: false, marked: true, lines });
       } else {
         last.content.push(c);
         last.lines.push(...lines);
@@ -157,21 +199,24 @@ function rowsOf(list: PMNode, pos: number, isChosen: (l: Line) => boolean, many:
  * Turns the chosen lines into a list, changes the kind of the chosen items, or takes them out of their list.
  * Only the chosen lines change: the others stay as they are, and the numbers after them go on from where they were.
  */
-export function setList(editor: Editor, name: ListName) {
+export const setList = (editor: Editor, name: ListName) => oneStep(editor, () => makeList(editor, name));
+function makeList(editor: Editor, name: ListName) {
   const plainToggle = () => editor.chain().focus().toggleList(name, itemOf(name)).run();
   const type = editor.state.schema.nodes[name];
   const { chosen, cuts } = chosenLines(editor.state, () => true);
   if (!chosen.length || editor.state.selection.ranges.length > 1 || editor.state.selection instanceof NodeSelection) return plainToggle();
+  const cut = new Set<number>();
   // First the chosen lines become paragraphs of their own, and the selection holds them and nothing else.
   {
     const { state, view } = editor;
     const { from, to, empty } = state.selection;
     const tr = state.tr;
     const place = cutLines(tr, cuts);
+    for (const at of cuts) cut.add(place(at + 1));
     const a = place(Math.max(from, chosen[0].from));
     const b = empty ? a : place(Math.min(to, chosen[chosen.length - 1].to));
     tr.setSelection(TextSelection.create(tr.doc, a, Math.max(a, b)));
-    view.dispatch(closeHistory(tr));
+    view.dispatch(tr);
   }
   const { state } = editor;
   const { $from, $to, from: selFrom, to: selTo } = state.selection;
@@ -185,7 +230,7 @@ export function setList(editor: Editor, name: ListName) {
   if (at) {
     from = at.pos;
     to = at.pos + at.node.nodeSize;
-    rows = rowsOf(at.node, at.pos, isChosen, many);
+    rows = rowsOf(at.node, at.pos, isChosen, many, cut);
   } else {
     let d = $from.sharedDepth($to.pos);
     while (d > 0 && $from.node(d).isTextblock) d--;
@@ -203,7 +248,7 @@ export function setList(editor: Editor, name: ListName) {
     to = $from.posAtIndex(b, d) + holder.child(b).nodeSize;
     for (let i = a, pos = from; i <= b; pos += holder.child(i).nodeSize, i++) {
       const n = holder.child(i);
-      if (isList(n)) rows.push(...rowsOf(n, pos, isChosen, many));
+      if (isList(n)) rows.push(...rowsOf(n, pos, isChosen, many, cut));
       else if (n.type.name === "paragraph" || n.type.name === "heading") {
         if (b > a && !written(n)) continue;
         const line = n.type.name === "paragraph" ? n : state.schema.nodes.paragraph.create({ textAlign: n.attrs.textAlign }, n.content);
@@ -314,21 +359,244 @@ export function addBlocks(editor: Editor, nodes: { type: string; attrs?: Record<
     .run();
 }
 
-/** Takes the chosen lines out of every list around them. */
-function leaveLists(editor: Editor) {
-  for (let i = 0; i < 8; i++) {
-    const at = listAt(editor.state.selection.$from, editor.state.selection.$to);
-    if (!at) break;
-    const before = editor.state.doc;
-    setList(editor, at.node.type.name as ListName);
-    if (before === editor.state.doc) break;
-  }
+/** How many blocks of text start before `pos`, and how far `pos` is inside its own. */
+function spotOf(doc: PMNode, pos: number) {
+  let k = -1;
+  let start = 0;
+  doc.descendants((n, p) => {
+    if (n.isTextblock && p < pos) [k, start] = [k + 1, p + 1];
+    return !n.isTextblock;
+  });
+  return { k, off: pos - start };
+}
+function posOf(doc: PMNode, spot: { k: number; off: number }) {
+  let i = -1;
+  let pos = 0;
+  doc.descendants((n, p) => {
+    if (n.isTextblock && ++i === spot.k) pos = p + 1 + Math.min(spot.off, n.content.size);
+    return !n.isTextblock;
+  });
+  return pos;
 }
 
-/** Back to plain text. The numbers of the other lines in the list stay as they were. */
+/** A list without its chosen lines: they become lines of the page, and what is left stays a list before and after them. */
+function peel(list: PMNode, pos: number, isChosen: (from: number, to: number) => boolean): PMNode[] {
+  const out: PMNode[] = [];
+  let items: PMNode[] = [];
+  let kept = 0;
+  const flush = () => {
+    if (items.length) out.push(list.type.create("start" in list.attrs ? { ...list.attrs, start: ((list.attrs.start as number) ?? 1) + kept } : list.attrs, items));
+    kept += items.length;
+    items = [];
+  };
+  list.forEach((item, offset) => {
+    let body: PMNode[] = [];
+    const leave = (...nodes: PMNode[]) => {
+      if (body.length) items.push(item.type.create(item.attrs, body));
+      body = [];
+      flush();
+      out.push(...nodes);
+    };
+    item.forEach((c, o) => {
+      const p = pos + 1 + offset + 1 + o;
+      const has = isChosen(p, p + c.nodeSize);
+      if (c.isTextblock && has) leave(c);
+      else if (isList(c) && has) {
+        const inner = peel(c, p, isChosen);
+        if (body.length && inner[0]?.type === c.type) body.push(inner.shift()!);
+        if (inner.length) leave(...inner);
+      } else if (body.length || c.type.name === "paragraph") body.push(c);
+      else leave(c);
+    });
+    if (body.length) items.push(item.type.create(item.attrs, body));
+  });
+  flush();
+  return out;
+}
+
+/** Takes the chosen lines out of every list around them. The other lines stay in their lists. */
+function leaveLists(editor: Editor) {
+  const { state, view } = editor;
+  const inList = (pos: number) => {
+    const $p = state.doc.resolve(pos);
+    for (let d = $p.depth; d > 0; d--) if (isList($p.node(d))) return true;
+    return false;
+  };
+  const { tr, lines } = takeApart(state, (_, pos) => inList(pos + 1));
+  const lists = new Map<number, PMNode>();
+  for (const l of lines) {
+    const $l = tr.doc.resolve(l.from);
+    let top = 0;
+    for (let d = $l.depth; d > 0 && !$l.node(d).type.spec.isolating; d--) if (isList($l.node(d))) top = d;
+    if (top) lists.set($l.before(top), $l.node(top));
+  }
+  if (!lists.size) return;
+  const { selection } = tr;
+  const spots = selection instanceof TextSelection ? [spotOf(tr.doc, selection.from), spotOf(tr.doc, selection.to)] : null;
+  for (const [pos, list] of [...lists].sort((a, b) => b[0] - a[0]))
+    tr.replaceWith(pos, pos + list.nodeSize, peel(list, pos, (from, to) => lines.some((l) => l.from > from && l.from < to)));
+  if (spots) tr.setSelection(TextSelection.create(tr.doc, posOf(tr.doc, spots[0]), posOf(tr.doc, spots[1])));
+  view.dispatch(tr);
+}
+
+const isQuote = (n: PMNode) => n.type.name === "blockquote";
+/** The innermost quote (or, with `cell`, the table cell or the page) that holds a position. */
+function around($p: ResolvedPos, cell: boolean) {
+  for (let d = $p.depth; d > 0; d--) if (cell ? $p.node(d).type.spec.isolating : isQuote($p.node(d))) return d;
+  return cell ? 0 : -1;
+}
+
+/** Puts the chosen lines in a quote box, or takes them out of it. The items of a list keep their marks and numbers. */
+export function setQuote(editor: Editor, force?: false) {
+  const { state, view } = editor;
+  const { tr, lines } = takeApart(state, (_, pos) => force === undefined || around(state.doc.resolve(pos + 1), false) >= 0);
+  const quoted = (l: Line) => around(tr.doc.resolve(l.from), false) >= 0;
+  const off = force === false || (lines.length > 0 && lines.every(quoted));
+  // Lines in the same quote (or in the same cell) go together.
+  const together = new Map<number, Line>();
+  for (const l of lines) {
+    if (off && !quoted(l)) continue;
+    const $l = tr.doc.resolve(l.from);
+    const key = $l.start(around($l, !off));
+    const g = together.get(key);
+    together.set(key, g ? { from: g.from, to: l.to } : { ...l });
+  }
+  if (!together.size) return;
+  const all = [...together.values()];
+  // A table between chosen lines goes in the box whole.
+  const work = all.filter((g) => !all.some((o) => o !== g && o.from < g.from && o.to > g.to)).sort((a, b) => b.from - a.from);
+  for (let { from, to } of work) {
+    const depth = around(tr.doc.resolve(from), !off);
+    // A list that is only partly chosen is cut in two around the chosen items.
+    const cutList = (pos: number, after: boolean) => {
+      const $p = tr.doc.resolve(pos);
+      const d = depth + 1;
+      const list = $p.depth > d ? $p.node(d) : null;
+      if (!list || !isList(list)) return 0;
+      const k = $p.index(d) + (after ? 1 : 0);
+      if (k < 1 || k >= list.childCount) return 0;
+      const attrs = "start" in list.attrs ? { ...list.attrs, start: ((list.attrs.start as number) ?? 1) + k } : list.attrs;
+      tr.split($p.posAtIndex(k, d), 1, [{ type: list.type, attrs }]);
+      return 2;
+    };
+    cutList(to, true);
+    const moved = cutList(from, false);
+    [from, to] = [from + moved, to + moved];
+    const range = () => new NodeRange(tr.doc.resolve(from), tr.doc.resolve(to), depth);
+    if (off) {
+      const target = liftTarget(range());
+      if (target !== null) tr.lift(range(), target);
+      continue;
+    }
+    // Quotes that are already there become part of the new one.
+    const before = tr.mapping.maps.length;
+    const { start, parent, startIndex, endIndex } = range();
+    const inner: number[] = [];
+    for (let i = startIndex, pos = start; i < endIndex; pos += parent.child(i).nodeSize, i++) if (isQuote(parent.child(i))) inner.push(pos);
+    for (const pos of inner.reverse()) {
+      const n = tr.doc.nodeAt(pos)!;
+      tr.lift(new NodeRange(tr.doc.resolve(pos + 2), tr.doc.resolve(pos + n.nodeSize - 2), depth + 1), depth);
+    }
+    const map = tr.mapping.slice(before);
+    [from, to] = [map.map(from), map.map(to)];
+    const wrap = range();
+    const wrapping = findWrapping(wrap, state.schema.nodes.blockquote);
+    if (!wrapping) continue;
+    const [at, end] = [wrap.start, wrap.end + 2];
+    tr.wrap(wrap, wrapping);
+    for (const pos of [end, at]) {
+      const $p = tr.doc.resolve(pos);
+      if ($p.nodeBefore && $p.nodeAfter && isQuote($p.nodeBefore) && isQuote($p.nodeAfter)) tr.join(pos);
+    }
+  }
+  view.dispatch(tr);
+  view.focus();
+}
+
+export type Align = "right" | "center" | "left" | "justify";
+/** The side a line stands on. One that was never aligned stands where its language starts. */
+function sideOf(doc: PMNode, pos: number): Align {
+  const $p = doc.resolve(pos);
+  if ($p.parent.attrs.textAlign) return $p.parent.attrs.textAlign as Align;
+  let text = $p.parent;
+  for (let d = $p.depth; d > 0 && !$p.node(d).type.spec.isolating; d--) if (isList($p.node(d))) text = $p.node(d);
+  return isLtr(text.textContent) ? "left" : "right";
+}
+/** The side of the chosen lines; empty when they stand on different sides. */
+export function alignOf(state: EditorState): Align | "" {
+  const sides = new Set(chosenLines(state, () => false).chosen.map((l) => sideOf(state.doc, l.from)));
+  return sides.size === 1 ? [...sides][0] : "";
+}
+/** Aligns the chosen lines and no others. */
+export function setAlign(editor: Editor, align: Align) {
+  const { state, view } = editor;
+  const { tr, lines } = takeApart(state, (_, pos) => sideOf(state.doc, pos + 1) !== align);
+  for (const l of lines) {
+    const $l = tr.doc.resolve(l.from);
+    if (sideOf(tr.doc, l.from) !== align && "textAlign" in $l.parent.attrs) tr.setNodeMarkup($l.before(), null, { ...$l.parent.attrs, textAlign: align });
+  }
+  view.dispatch(tr);
+  view.focus();
+}
+
+/** The kind of the innermost list around the selection. */
+export function listKind(state: EditorState): ListName | "" {
+  const { $from, $to } = state.selection;
+  for (let d = $from.sharedDepth($to.pos); d > 0; d--) if (isList($from.node(d))) return $from.node(d).type.name as ListName;
+  return "";
+}
+
+const TAB = "\u00a0\u00a0\u00a0\u00a0";
+/** Moves the chosen lines in or out: an item of a list becomes an inner item, and any other line gets a space before it. */
+export function indent(editor: Editor, step: 1 | -1) {
+  const kind = listKind(editor.state);
+  if (kind) {
+    if (step > 0) return void editor.chain().focus().sinkListItem(itemOf(kind)).run();
+    const { $from, $to } = editor.state.selection;
+    const at = listAt($from, $to);
+    if (at && at.depth > 1 && /Item$/.test($from.node(at.depth - 1).type.name)) return void editor.chain().focus().liftListItem(itemOf(kind)).run();
+    leaveLists(editor);
+    return editor.view.focus();
+  }
+  const { state, view } = editor;
+  const tr = state.tr;
+  for (const l of chosenLines(state, () => false).chosen.reverse()) {
+    if (step > 0) tr.insertText(TAB, l.from);
+    else {
+      const n = /^[\u00a0 ]{0,4}/.exec(state.doc.textBetween(l.from, l.to, "", "\ufffc"))![0].length;
+      if (n) tr.delete(l.from, l.from + n);
+    }
+  }
+  const { selection } = state;
+  // The marked words stay marked, with the new space before them.
+  if (step > 0 && !selection.empty && selection instanceof TextSelection) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(selection.from, -1), tr.mapping.map(selection.to)));
+  view.dispatch(tr);
+  view.focus();
+}
+
+/** Back to plain text: some words, or whole lines. The other lines, and the numbers of their list, stay as they were. */
 export function clearFormat(editor: Editor) {
+  const { selection } = editor.state;
+  if (!selection.empty && partOfLine(editor.state)) {
+    editor.view.dispatch(editor.state.tr.removeMark(selection.from, selection.to));
+    return editor.view.focus();
+  }
   leaveLists(editor);
-  editor.chain().focus().unsetAllMarks().clearNodes().run();
+  for (let i = 0; i < 8; i++) {
+    const before = editor.state.doc;
+    setQuote(editor, false);
+    if (before === editor.state.doc) break;
+  }
+  const { state, view } = editor;
+  const { paragraph } = state.schema.nodes;
+  const { tr, lines } = takeApart(state, (n) => n.type !== paragraph || !!n.attrs.textAlign);
+  for (const l of lines) {
+    tr.setNodeMarkup(tr.doc.resolve(l.from).before(), paragraph, { textAlign: null });
+    tr.removeMark(l.from, l.to);
+  }
+  tr.setStoredMarks([]);
+  view.dispatch(tr);
+  view.focus();
 }
 
 /** Text sizes, next to the usual size of the line. The two biggest take two lines of the paper (see globals.css). */
@@ -361,7 +629,9 @@ export function resizeText(editor: Editor, step: 1 | -1) {
     if (plain(attrs)) tr.removeStoredMark(type);
     else tr.addStoredMark(type.create(attrs));
   } else {
-    const ranges = empty ? [{ from: $from.start(), to: $from.end() }] : selection.ranges.map((r) => ({ from: r.$from.pos, to: r.$to.pos }));
+    // Nothing is marked: the written line the caret is in.
+    const line = empty && writtenLines($from.parent, $from.before()).find((l) => $from.pos >= l.from && $from.pos <= l.to);
+    const ranges = line ? [line] : selection.ranges.map((r) => ({ from: r.$from.pos, to: r.$to.pos }));
     for (const r of ranges)
       state.doc.nodesBetween(r.from, r.to, (n, pos) => {
         if (!n.isText) return;
@@ -449,7 +719,8 @@ function partOfLine(state: EditorState): Line | null {
  * Text, title or subtitle, for what is chosen and nothing else: some words, one line or several lines.
  * A whole line that becomes a title leaves its list first, as a title can't be inside a list.
  */
-export function setBlock(editor: Editor, v: TextKind) {
+export const setBlock = (editor: Editor, v: TextKind) => oneStep(editor, () => makeBlock(editor, v));
+function makeBlock(editor: Editor, v: TextKind) {
   const { view } = editor;
   const part = partOfLine(editor.state);
   if (part) {
@@ -463,7 +734,7 @@ export function setBlock(editor: Editor, v: TextKind) {
       tr.setNodeMarkup($from.before(), state.schema.nodes.paragraph, { textAlign: $from.parent.attrs.textAlign });
     }
     dress(tr, part.from, part.to, v);
-    view.dispatch(closeHistory(tr));
+    view.dispatch(tr);
     view.focus();
     return;
   }
@@ -493,7 +764,7 @@ export function setBlock(editor: Editor, v: TextKind) {
     const marks = state.storedMarks ?? selection.$from.marks();
     tr.setStoredMarks(titleOf(marks) === "p" ? marks : []);
   }
-  view.dispatch(closeHistory(tr));
+  view.dispatch(tr);
   view.focus();
 }
 
@@ -519,13 +790,13 @@ export function writeAt(editor: Editor, clientY: number) {
 
 const LTR = /[A-Za-z\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff]/;
 const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
-const isLtr = (text: string) => {
+function isLtr(text: string) {
   for (const ch of text) {
     if (RTL.test(ch)) return false;
     if (LTR.test(ch)) return true;
   }
   return false;
-};
+}
 const dirKey = new PluginKey<DecorationSet>("nbDirection");
 function directions(doc: PMNode) {
   const out: Decoration[] = [];
@@ -552,5 +823,32 @@ export const LineDirection = Extension.create({
         props: { decorations: (s) => dirKey.getState(s) },
       }),
     ];
+  },
+});
+
+/** The keyboard does exactly what the buttons do (the editor's own shortcuts act on whole paragraphs). */
+export const ToolbarKeys = Extension.create({
+  name: "nbKeys",
+  priority: 1000,
+  addKeyboardShortcuts() {
+    const run = (f: (e: Editor) => unknown) => () => (oneStep(this.editor, () => f(this.editor)), true);
+    return {
+      "Mod-Shift-7": run((e) => setList(e, "orderedList")),
+      "Mod-Shift-8": run((e) => setList(e, "bulletList")),
+      "Mod-Shift-9": run((e) => setList(e, "taskList")),
+      "Mod-Shift-b": run((e) => setQuote(e)),
+      "Mod-Alt-0": run((e) => setBlock(e, "p")),
+      "Mod-Alt-2": run((e) => setBlock(e, "h2")),
+      "Mod-Alt-3": run((e) => setBlock(e, "h3")),
+      "Mod-Shift-r": run((e) => setAlign(e, "right")),
+      "Mod-Shift-e": run((e) => setAlign(e, "center")),
+      "Mod-Shift-l": run((e) => setAlign(e, "left")),
+      "Mod-Shift-j": run((e) => setAlign(e, "justify")),
+      "Mod-Shift-.": run((e) => resizeText(e, 1)),
+      "Mod-Shift-,": run((e) => resizeText(e, -1)),
+      "Mod-]": run((e) => indent(e, 1)),
+      "Mod-[": run((e) => indent(e, -1)),
+      "Mod-\\": run(clearFormat),
+    };
   },
 });

@@ -5,7 +5,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { AArrowDown, AArrowUp, Bold, Highlighter, Italic, Sparkles, Underline } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { AIActions } from "./ai-helper";
-import { addBlocks, freshLine, resizeText, setBlock, setList } from "./editor-commands";
+import { addBlocks, freshLine, oneStep, resizeText, setBlock, setList, setQuote } from "./editor-commands";
 import type { NbAiAction } from "@/lib/notebook-ai";
 
 export type SlashItem = { id: string; label: string; emoji: string; keys: string; run: (e: Editor) => void };
@@ -24,7 +24,7 @@ export function slashItems(o: { pickImage: () => void; pickFile: () => void; dra
     { id: "file", label: "קובץ", emoji: "📎", keys: "קובץ file pdf צירוף", run: () => o.pickFile() },
     { id: "draw", label: "צורות וציור על הדף", emoji: "✏️", keys: "ציור צורות draw shapes", run: () => o.draw() },
     { id: "drawbox", label: "ציור בתיבה בין השורות", emoji: "🖼️", keys: "ציור צורות תיבה מסגרת drawing box", run: (e) => addBlocks(e, [{ type: "drawing" }]) },
-    { id: "quote", label: "ציטוט / הדגשה", emoji: "❝", keys: "ציטוט quote", run: (e) => e.chain().focus().toggleBlockquote().run() },
+    { id: "quote", label: "ציטוט / הדגשה", emoji: "❝", keys: "ציטוט quote", run: (e) => setQuote(e) },
     { id: "hr", label: "קו מפריד", emoji: "—", keys: "קו מפריד divider hr", run: (e) => addBlocks(e, [{ type: "horizontalRule" }]) },
     { id: "ai-continue", label: "AI: המשך לכתוב", emoji: "✨", keys: "ai בינה המשך continue", run: () => o.ai("continue") },
     { id: "ai-summary", label: "AI: סכם את הדף", emoji: "✨", keys: "ai בינה סיכום summary", run: () => o.ai("summary") },
@@ -80,7 +80,7 @@ export const SlashMenu = forwardRef<SlashHandle, { editor: Editor; items: SlashI
   const pick = (x: SlashItem) => {
     if (!st.s) return;
     editor.chain().focus().deleteRange({ from: st.s.from, to: st.pos }).run();
-    x.run(editor);
+    oneStep(editor, () => x.run(editor));
   };
   useImperativeHandle(ref, () => ({
     onKey: (ev) => {
@@ -184,7 +184,7 @@ export function SelectionBubble({ editor, onAI }: { editor: Editor; onAI: (a: Nb
   if (!show || !settled) return null;
   const c = () => editor.chain().focus();
   const b = (label: string, on: boolean, run: () => void, icon: React.ReactNode) => (
-    <button type="button" aria-label={label} title={label} aria-pressed={on} onMouseDown={(e) => e.preventDefault()} onClick={run} className={cn("grid h-9 w-9 place-items-center rounded-lg [&_svg]:h-4 [&_svg]:w-4", on ? "bg-primary-soft text-primary" : "hover:bg-subtle")}>
+    <button type="button" aria-label={label} title={label} aria-pressed={on} onMouseDown={(e) => e.preventDefault()} onClick={() => oneStep(editor, run)} className={cn("grid h-9 w-9 place-items-center rounded-lg [&_svg]:h-4 [&_svg]:w-4", on ? "bg-primary-soft text-primary" : "hover:bg-subtle")}>
       {icon}
     </button>
   );

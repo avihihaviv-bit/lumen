@@ -66,6 +66,9 @@ export function contentToText(content: string): string {
     .replace(/<li[^>]*>/gi, "\n• ")
     .replace(/<\/(p|h[1-6]|li|tr|blockquote|pre)>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n")
+    // x² must not be read as x2.
+    .replace(/<sup>(.*?)<\/sup>/gi, (_, t: string) => (/^\d$/.test(t) ? "⁰¹²³⁴⁵⁶⁷⁸⁹"[+t] : `^${/^[\p{L}\d]$/u.test(t) ? t : `(${t})`}`))
+    .replace(/<sub>(.*?)<\/sub>/gi, (_, t: string) => (/^\d$/.test(t) ? "₀₁₂₃₄₅₆₇₈₉"[+t] : `_${/^[\p{L}\d]$/u.test(t) ? t : `(${t})`}`))
     .replace(/<hr[^>]*>/gi, "\n———\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e: string) => ENT[e])

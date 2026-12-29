@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronLeft, ChevronRight, Check, CloudOff, Loader2, Minus, Palette, Plus, Printer, Send, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, ChevronLeft, ChevronRight, Check, CloudOff, Loader2, Minus, Palette, Plus, Printer, Send, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { coverOf } from "@/lib/notebooks";
-import { addPage, deleteNotebook, deletePage } from "@/server/actions/notebooks";
+import { addPage, deleteNotebook, deletePage, duplicatePage, movePage } from "@/server/actions/notebooks";
 import { NotebookCover } from "./cover";
 import { RichPage } from "./rich-page";
 import { contentToText } from "@/lib/notebook-content";
@@ -281,6 +281,39 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     setFresh(r.data.id);
   };
 
+  /** Copies the page, or moves it one place, on the server and then here. */
+  const arranging = useRef(false);
+  const arrange = async (what: "copy" | 1 | -1) => {
+    if (arranging.current) return;
+    arranging.current = true;
+    try {
+      // The copy is made from what is saved.
+      if (what === "copy" && !(await flush())) return;
+      if (what === "copy") {
+        const r = await duplicatePage({ id: page.id });
+        if (!r.ok) return void toast({ tone: "error", title: r.error });
+        setPages((ps) => ps.flatMap((p) => (p.id === page.id ? [p, r.data] : [p])));
+        setI(i + 1);
+        toast({ tone: "success", title: "הדף שוכפל" });
+        window.scrollTo({ top: 0 });
+      } else {
+        const r = await movePage({ id: page.id, step: what });
+        if (!r.ok) return void toast({ tone: "error", title: r.error });
+        if (!r.data.moved) return;
+        setPages((ps) => {
+          const next = ps.filter((p) => p.id !== page.id);
+          next.splice(i + what, 0, ps.find((p) => p.id === page.id)!);
+          return next;
+        });
+        setI(i + what);
+      }
+    } catch {
+      toast({ tone: "error", title: "אין חיבור. נסו שוב." });
+    } finally {
+      arranging.current = false;
+    }
+  };
+
   const removePage = async () => {
     const empty = !page.title.trim() && !contentToText(page.content);
     if (!empty && !confirm(pages.length > 1 ? "למחוק את הדף הזה?" : "זה הדף היחיד — לנקות אותו?")) return;
@@ -329,7 +362,8 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     } catch {}
     guard.push("/tutor?ask=1");
   };
-  const bodyClass = cn("pt-[calc(var(--lh)*1)] pb-[calc(var(--lh)*2)] pe-4 sm:pe-8", c.paper === "lines" ? "ps-14" : "ps-4 sm:ps-8");
+  // The ruled lines start where the writing does, so a taller toolbar never moves them off the text.
+  const bodyClass = cn("pt-[calc(var(--lh)*1)] pb-[calc(var(--lh)*2)] pe-4 sm:pe-8", c.paper === "lines" ? "ps-14" : "ps-4 sm:ps-8", c.paper !== "blank" && `paper-${c.paper}`);
   const canAsk = plain.length >= 15;
 
   return (
@@ -398,7 +432,7 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       {/* the paper */}
       <div className="relative">
         <div className="absolute inset-y-0 -right-1.5 w-3 rounded-r-lg sm:-right-2.5 sm:w-4" style={{ background: `linear-gradient(to left, ${col.to}, ${col.from})` }} aria-hidden />
-        <article ref={paper} className={cn("paper relative overflow-clip rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]", c.paper !== "blank" && `paper-${c.paper}`)}>
+        <article ref={paper} className={cn("paper relative overflow-clip rounded-xl rounded-r-sm border border-border shadow-[var(--shadow-lg)]")}>
           <RichPage
             key={`${page.id}:${synced}:${cleared}`}
             notebookId={id}
@@ -414,8 +448,8 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
                 placeholder="כותרת"
                 maxLength={120}
                 aria-label="כותרת הדף"
-                dir="auto"
-                className="block h-[calc(var(--lh)*2)] w-full border-0 bg-transparent text-2xl font-bold leading-[calc(var(--lh)*2)] shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none"
+                dir={page.title ? "auto" : "rtl"}
+                className="block h-[calc(var(--lh)*2)] w-full border-0 bg-transparent text-2xl font-bold pt-[var(--lh)] leading-[var(--lh)] shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none"
               />
             }
           />
@@ -466,6 +500,19 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
       </div>
 
       <div className="mt-8 flex flex-wrap justify-center gap-2 border-t border-border pt-4 print:hidden">
+        <Button variant="ghost" size="sm" onClick={() => void arrange("copy")}>
+          <Copy className="h-4 w-4" /> שכפול הדף
+        </Button>
+        {pages.length > 1 && (
+          <>
+            <Button variant="ghost" size="sm" onClick={() => void arrange(-1)} disabled={i === 0}>
+              <ArrowRight className="h-4 w-4" /> הזזה אחורה
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void arrange(1)} disabled={i === pages.length - 1}>
+              הזזה קדימה <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </>
+        )}
         <Button variant="ghost" size="sm" onClick={removePage}>
           <Trash2 className="h-4 w-4" /> {pages.length > 1 ? "מחיקת הדף" : "ניקוי הדף"}
         </Button>

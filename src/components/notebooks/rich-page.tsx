@@ -8,14 +8,23 @@ import { TableKit } from "@tiptap/extension-table";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import { Highlight } from "@tiptap/extension-highlight";
 import { TextAlign } from "@tiptap/extension-text-align";
+import { Subscript } from "@tiptap/extension-subscript";
+import { Superscript } from "@tiptap/extension-superscript";
 import { Placeholder } from "@tiptap/extensions";
 import {
   AArrowDown,
   AArrowUp,
   AlignCenter,
+  AlignJustify,
   AlignLeft,
   AlignRight,
   Bold,
+  IndentDecrease,
+  IndentIncrease,
+  Omega,
+  Search,
+  Subscript as SubIcon,
+  Superscript as SupIcon,
   ExternalLink,
   Highlighter,
   Link as LinkIcon,
@@ -23,7 +32,6 @@ import {
   ListChecks,
   Sparkles,
   Plus,
-  Trash2,
   Image as ImageIcon,
   Loader2,
   Paperclip,
@@ -51,7 +59,8 @@ import { SelectionBubble, SlashMenu, slashItems, type SlashHandle } from "./quic
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { CellSelection } from "@tiptap/pm/tables";
 import { NOTEBOOK_FILE_TYPES } from "@/lib/notebooks";
-import { LineDirection, addBlocks, clearFormat, freshLine, itemOf, resizeText, setBlock, setList, textKind, writeAt } from "./editor-commands";
+import { FindBar, FindInPage } from "./find-bar";
+import { LineDirection, ToolbarKeys, addBlocks, alignOf, clearFormat, freshLine, indent, itemOf, listKind, oneStep, resizeText, setAlign, setBlock, setList, setQuote, textKind, writeAt } from "./editor-commands";
 import { useToast } from "@/components/ui/toast";
 
 const TEXT_COLORS = [
@@ -98,6 +107,10 @@ const TabKey = Extension.create({
         if (e.isActive("table")) return e.commands.goToNextCell() || e.chain().addRowAfter().goToNextCell().run();
         const item = closestItem(e);
         if (item && e.commands.sinkListItem(item)) return true;
+        // Marked text is moved in, not replaced by a space.
+        if (!e.state.selection.empty) return (item || oneStep(e, () => indent(e, 1)), true);
+        // The first item has nothing to go under.
+        if (item && !e.state.selection.$from.parentOffset) return true;
         return e.commands.insertContent({ type: "text", text: TAB });
       },
       "Shift-Tab": () => {
@@ -106,7 +119,7 @@ const TabKey = Extension.create({
         const item = closestItem(e);
         if (item && e.commands.liftListItem(item)) return true;
         const { $from, empty } = e.state.selection;
-        if (!empty) return true;
+        if (!empty) return (item || oneStep(e, () => indent(e, -1)), true);
         const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 4), $from.parentOffset);
         const n = /[\u00a0 ]*$/.exec(before)?.[0].length ?? 0;
         if (n) e.commands.deleteRange({ from: $from.pos - n, to: $from.pos });
@@ -121,6 +134,8 @@ export const pageExtensions = () => [
   StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false, autolink: true } }),
   TextStyleKit,
   Highlight.configure({ multicolor: true }),
+  Superscript.extend({ excludes: "subscript superscript" }),
+  Subscript.extend({ excludes: "subscript superscript" }),
   TextAlign.configure({ types: ["heading", "paragraph"] }),
   TableKit.configure({ table: { resizable: true, cellMinWidth: 48, lastColumnResizable: false }, tableCell: false, tableHeader: false }),
   NbTableCell,
@@ -145,6 +160,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
     send.current(joinLayer(parts.current.html, parts.current.shapes));
   }, []);
   const [drawing, setDrawing] = useState(false);
+  const [finding, setFinding] = useState(false);
   const toast = useToast();
   const [uploading, setUploading] = useState(0);
   const editorRef = useRef<Editor | null>(null);
@@ -173,7 +189,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
   };
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [...pageExtensions(), Placeholder.configure({ placeholder: "מתחילים לכתוב כאן…" }), TabKey],
+    extensions: [...pageExtensions(), Placeholder.configure({ placeholder: "מתחילים לכתוב כאן…" }), TabKey, ToolbarKeys, FindInPage.configure({ onOpen: () => setFinding(true) })],
     content: toEditorHtml(first.html),
     autofocus: autoFocus ? "end" : false,
     editorProps: {
@@ -245,7 +261,7 @@ export function RichPage({ notebookId, content, onChange, className, bodyClassNa
       <input ref={imgInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={picked} />
       <input ref={fileInput} type="file" accept={[...Object.keys(NOTEBOOK_FILE_TYPES), ".md", ".csv"].join(",")} multiple hidden onChange={picked} />
       {editor ? (
-        <Toolbar editor={editor} onImage={() => imgInput.current?.click()} onFile={() => fileInput.current?.click()} uploading={uploading > 0} onAI={ai.ask} aiBusy={ai.busy} drawing={drawing} onDraw={() => (drawing ? setDrawing(false) : draw())} />
+        <Toolbar editor={editor} onImage={() => imgInput.current?.click()} onFile={() => fileInput.current?.click()} uploading={uploading > 0} onAI={ai.ask} aiBusy={ai.busy} drawing={drawing} onDraw={() => (drawing ? setDrawing(false) : draw())} finding={finding} onFind={setFinding} />
       ) : (
         <div className="h-10 border-b border-border bg-elevated/95" />
       )}
@@ -327,7 +343,7 @@ function PageLength({ editor }: { editor: Editor }) {
   );
 }
 
-function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, onDraw }: { editor: Editor; onImage: () => void; onFile: () => void; uploading: boolean; onAI: (a: NbAiAction, prompt?: string) => void; aiBusy: boolean; drawing: boolean; onDraw: () => void }) {
+function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, onDraw, finding, onFind }: { editor: Editor; onImage: () => void; onFile: () => void; uploading: boolean; onAI: (a: NbAiAction, prompt?: string) => void; aiBusy: boolean; drawing: boolean; onDraw: () => void; finding: boolean; onFind: (on: boolean) => void }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -336,14 +352,12 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
       underline: e.isActive("underline"),
       strike: e.isActive("strike"),
       kind: textKind(e.state),
-      bullet: e.isActive("bulletList"),
-      ordered: e.isActive("orderedList"),
+      list: listKind(e.state),
+      align: alignOf(e.state),
+      sup: e.isActive("superscript"),
+      sub: e.isActive("subscript"),
       quote: e.isActive("blockquote"),
-      todo: e.isActive("taskList"),
       table: e.isActive("table"),
-      right: e.isActive({ textAlign: "right" }),
-      center: e.isActive({ textAlign: "center" }),
-      left: e.isActive({ textAlign: "left" }),
       link: e.isActive("link") ? ((e.getAttributes("link").href as string | undefined) ?? "") : "",
       color: (e.getAttributes("textStyle").color as string | undefined) ?? "",
       marker: (e.getAttributes("highlight").color as string | undefined) ?? "",
@@ -352,6 +366,8 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
     }),
   });
   const c = () => editor.chain().focus();
+  /** One press is one step of "undo". */
+  const act = (run: () => unknown) => () => oneStep(editor, run);
 
   return (
     <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-10 -mx-px border-b border-border bg-elevated/95 text-fg shadow-sm backdrop-blur print:hidden" dir="rtl">
@@ -383,24 +399,31 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
         <option value="h3">כותרת משנה</option>
       </select>
       <Sep />
-      <Btn label="הגדלת הטקסט" onClick={() => resizeText(editor, 1)}>
+      <Btn label="הגדלת הטקסט" onClick={act(() => resizeText(editor, 1))}>
         <AArrowUp className="!h-5 !w-5" />
       </Btn>
-      <Btn label="הקטנת הטקסט" onClick={() => resizeText(editor, -1)}>
+      <Btn label="הקטנת הטקסט" onClick={act(() => resizeText(editor, -1))}>
         <AArrowDown className="!h-5 !w-5" />
       </Btn>
-      <Btn label="מודגש" active={s.bold} onClick={() => c().toggleBold().run()}>
+      <Btn label="מודגש" active={s.bold} onClick={act(() => c().toggleBold().run())}>
         <Bold />
       </Btn>
-      <Btn label="נטוי" active={s.italic} onClick={() => c().toggleItalic().run()}>
+      <Btn label="נטוי" active={s.italic} onClick={act(() => c().toggleItalic().run())}>
         <Italic />
       </Btn>
-      <Btn label="קו תחתון" active={s.underline} onClick={() => c().toggleUnderline().run()}>
+      <Btn label="קו תחתון" active={s.underline} onClick={act(() => c().toggleUnderline().run())}>
         <Underline />
       </Btn>
-      <Btn label="קו חוצה" active={s.strike} onClick={() => c().toggleStrike().run()}>
+      <Btn label="קו חוצה" active={s.strike} onClick={act(() => c().toggleStrike().run())}>
         <Strikethrough />
       </Btn>
+      <Btn label="חזקה (כתב עילי)" active={s.sup} onClick={act(() => c().toggleSuperscript().run())}>
+        <SupIcon />
+      </Btn>
+      <Btn label="אינדקס (כתב תחתי)" active={s.sub} onClick={act(() => c().toggleSubscript().run())}>
+        <SubIcon />
+      </Btn>
+      <SymbolMenu editor={editor} />
       <Sep />
       <Palette
         label="צבע טקסט"
@@ -412,7 +435,7 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
         }
         colors={TEXT_COLORS}
         current={s.color}
-        onPick={(col) => (col ? c().setColor(col).run() : c().unsetColor().run())}
+        onPick={(col) => oneStep(editor, () => (col ? c().setColor(col).run() : c().unsetColor().run()))}
         swatch={(col) => <span className="text-base font-bold" style={{ color: col || undefined }}>א</span>}
       />
       <Palette
@@ -425,30 +448,39 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
         }
         colors={MARKERS}
         current={s.marker}
-        onPick={(col) => (col ? c().setHighlight({ color: col }).run() : c().unsetHighlight().run())}
+        onPick={(col) => oneStep(editor, () => (col ? c().setHighlight({ color: col }).run() : c().unsetHighlight().run()))}
         swatch={(col) => <span className="block h-5 w-5 rounded" style={{ background: col || "transparent", border: col ? undefined : "1px dashed currentColor" }} />}
       />
       <Sep />
-      <Btn label="יישור לימין" active={s.right} onClick={() => c().setTextAlign("right").run()}>
+      <Btn label="יישור לימין" active={s.align === "right"} onClick={act(() => setAlign(editor, "right"))}>
         <AlignRight />
       </Btn>
-      <Btn label="מרכוז" active={s.center} onClick={() => c().setTextAlign("center").run()}>
+      <Btn label="מרכוז" active={s.align === "center"} onClick={act(() => setAlign(editor, "center"))}>
         <AlignCenter />
       </Btn>
-      <Btn label="יישור לשמאל" active={s.left} onClick={() => c().setTextAlign("left").run()}>
+      <Btn label="יישור לשמאל" active={s.align === "left"} onClick={act(() => setAlign(editor, "left"))}>
         <AlignLeft />
       </Btn>
+      <Btn label="יישור לשני הצדדים" active={s.align === "justify"} onClick={act(() => setAlign(editor, "justify"))}>
+        <AlignJustify />
+      </Btn>
       <Sep />
-      <Btn label="רשימה" active={s.bullet} onClick={() => setList(editor, "bulletList")}>
+      <Btn label="רשימה" active={s.list === "bulletList"} onClick={() => setList(editor, "bulletList")}>
         <List />
       </Btn>
-      <Btn label="רשימה ממוספרת" active={s.ordered} onClick={() => setList(editor, "orderedList")}>
+      <Btn label="רשימה ממוספרת" active={s.list === "orderedList"} onClick={() => setList(editor, "orderedList")}>
         <ListOrdered />
       </Btn>
-      <Btn label="רשימת משימות (וי)" active={s.todo} onClick={() => setList(editor, "taskList")}>
+      <Btn label="רשימת משימות (וי)" active={s.list === "taskList"} onClick={() => setList(editor, "taskList")}>
         <ListChecks />
       </Btn>
-      <Btn label="ציטוט / הדגשת פסקה" active={s.quote} onClick={() => c().toggleBlockquote().run()}>
+      <Btn label="הזזה פנימה" onClick={act(() => indent(editor, 1))}>
+        <IndentIncrease className="-scale-x-100" />
+      </Btn>
+      <Btn label="הזזה החוצה" onClick={act(() => indent(editor, -1))}>
+        <IndentDecrease className="-scale-x-100" />
+      </Btn>
+      <Btn label="ציטוט / הדגשת פסקה" active={s.quote} onClick={act(() => setQuote(editor))}>
         <Quote />
       </Btn>
       <LinkMenu editor={editor} current={s.link} />
@@ -470,13 +502,17 @@ function Toolbar({ editor, onImage, onFile, uploading, onAI, aiBusy, drawing, on
           <Shapes /> <span className="text-sm">צורות</span>
         </Btn>
       </span>
-      <Btn label="קו מפריד" onClick={() => addBlocks(editor, [{ type: "horizontalRule" }])}>
+      <Btn label="קו מפריד" onClick={act(() => addBlocks(editor, [{ type: "horizontalRule" }]))}>
         <Minus />
       </Btn>
-      <Btn label="ניקוי עיצוב" onClick={() => clearFormat(editor)}>
+      <Btn label="ניקוי עיצוב" onClick={act(() => clearFormat(editor))}>
         <RemoveFormatting />
       </Btn>
+      <Btn label="חיפוש והחלפה בדף" active={finding} onClick={() => onFind(!finding)}>
+        <Search />
+      </Btn>
     </div>
+    {finding && <FindBar editor={editor} onClose={() => onFind(false)} />}
     {s.table && <TableBar editor={editor} />}
     {s.link && (
       <div className="flex items-center gap-2 border-t border-border bg-primary-soft/40 px-2.5 py-1 text-sm" role="toolbar" aria-label="קישור">
@@ -606,6 +642,24 @@ function Palette({ label, icon, colors, current, onPick, swatch }: { label: stri
               className={cn("grid h-9 w-9 place-items-center rounded-lg", current === x.c ? "bg-primary-soft ring-2 ring-primary" : "hover:bg-subtle")}
             >
               {swatch(x.c)}
+            </button>
+          ))}
+        </div>
+      )}
+    </Pop>
+  );
+}
+
+const SYMBOLS = [..."²³√±×÷·≠≈≤≥∞π°½⅓¼¾Δ∑αβγθλμΩ∠⊥∥∈∉∪∩∅⇒⇔→←↑↓✓✗★"];
+/** Signs that aren't on the keyboard. It stays open, to write a few in a row. */
+function SymbolMenu({ editor }: { editor: Editor }) {
+  return (
+    <Pop label="סימנים מתמטיים" icon={<Omega />}>
+      {() => (
+        <div className="grid grid-cols-8 gap-0.5" dir="ltr">
+          {SYMBOLS.map((x) => (
+            <button key={x} type="button" aria-label={`הוספת ${x}`} onMouseDown={(e) => e.preventDefault()} onClick={() => (editor.view.dispatch(editor.state.tr.insertText(x).scrollIntoView()), editor.view.focus())} className="grid h-8 w-7 place-items-center rounded-lg text-lg hover:bg-subtle">
+              {x}
             </button>
           ))}
         </div>

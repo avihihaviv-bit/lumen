@@ -254,13 +254,15 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .nb-doc { outline: none; line-height: var(--lh); min-height: 32rem; overflow-wrap: anywhere; }
 .nb-doc > * { margin: 0; }
 .nb-doc p { margin: 0; min-height: var(--lh); }
-.nb-doc h2 { font-size: 1.5rem; font-weight: 800; line-height: calc(var(--lh) * 2); margin: 0; }
+/* A title takes two lines of the paper and is written on the second, so no ruled line crosses it. */
+.nb-doc h2 { font-size: 1.5rem; font-weight: 800; line-height: var(--lh); padding-top: var(--lh); margin: 0; }
 .nb-doc h3 { font-size: 1.2rem; font-weight: 700; line-height: var(--lh); margin: 0; }
 /* A bigger word doesn't push the line off the lines of the paper. */
 .nb-doc span[style*="font-size"] { line-height: 0; }
 /* Text made very big takes two (or three) lines of the paper, so it doesn't cover the line above it. */
 .nb-doc :is(p, h3):has([style*="font-size: 1.8em"], [style*="font-size: 2.2em"], [style*="font-size: 2.8em"]) { line-height: calc(var(--lh) * 2); }
-.nb-doc h2:has([style*="font-size: 2.2em"], [style*="font-size: 2.8em"]) { line-height: calc(var(--lh) * 3); }
+.nb-doc h2:has([style*="font-size: 2.2em"], [style*="font-size: 2.8em"]) { line-height: calc(var(--lh) * 2); }
+.nb-doc > :is(p, h3):has([style*="font-size: 1.8em"], [style*="font-size: 2.2em"], [style*="font-size: 2.8em"]) { position: relative; top: calc(var(--lh) / 2); }
 .nb-doc ul, .nb-doc ol { padding-inline-start: 1.6rem; margin: 0; }
 .nb-doc ul { list-style: disc; }
 .nb-doc ol { list-style: decimal; }
@@ -269,6 +271,9 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .nb-doc li > p, .nb-doc li > div > p { unicode-bidi: plaintext; text-align: right; }
 .nb-doc [dir="ltr"] li > p, .nb-doc [dir="ltr"] li > div > p, .nb-doc li p[dir="ltr"] { text-align: left; }
 .nb-doc blockquote { border-inline-start: 4px solid color-mix(in srgb, var(--primary) 60%, transparent); background: color-mix(in srgb, var(--primary) 7%, transparent); padding-inline: 0.75rem; border-radius: 0.375rem; }
+.nb-doc :is(sup, sub) { font-size: 0.7em; line-height: 0; }
+.nb-doc .nb-hit { background: #fde68a; color: #1f2937; border-radius: 0.15em; }
+.nb-doc .nb-hit-on { background: #fb923c; }
 .nb-doc hr { border: 0; border-top: 2px dashed var(--paper-rule); margin: calc(var(--lh) / 2 - 1px) 0; }
 .nb-doc mark { border-radius: 0.2em; padding: 0 0.1em; color: inherit; }
 .nb-doc code { font-family: ui-monospace, monospace; font-size: 0.9em; background: color-mix(in srgb, var(--paper-ink) 8%, transparent); border-radius: 0.25rem; padding: 0 0.25rem; }

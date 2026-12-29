@@ -86,3 +86,10 @@ describe("shapes drawn straight on the page", () => {
     expect(splitLayer(joinLayer(block, shapes)).html).toBe(block);
   });
 });
+
+describe("powers in a page", () => {
+  it("reach the AI as powers, not as plain digits", async () => {
+    const { contentToText } = await import("@/lib/notebook-content");
+    expect(contentToText("<p>x<sup>2</sup>+a<sub>1</sub>=y<sup>n</sup>+2<sup>x+1</sup></p>")).toBe("x²+a₁=y^n+2^(x+1)");
+  });
+});

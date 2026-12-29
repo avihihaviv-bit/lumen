@@ -28,7 +28,7 @@ function Sheet({ page, look }: { page: SheetPage; look: SheetLook }) {
       style={{ width: look.width, ["--paper-bg" as string]: "#ffffff", ["--paper-rule" as string]: "#cddcf0", ["--paper-margin" as string]: "#f2a7a7", ["--paper-ink" as string]: "#1f2937" }}
     >
       <div className={look.bodyClass}>
-        <div dir="auto" data-title="" className="h-[calc(var(--lh)*2)] w-full overflow-hidden text-2xl font-bold leading-[calc(var(--lh)*2)]">
+        <div dir="auto" data-title="" className="h-[calc(var(--lh)*2)] w-full overflow-hidden text-2xl font-bold pt-[var(--lh)] leading-[var(--lh)]">
           {page.title}
         </div>
         {editor && (
