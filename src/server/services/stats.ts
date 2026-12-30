@@ -113,7 +113,7 @@ export async function getStatsSnapshot(userId: string, tz: string): Promise<Stat
       .where(and(eq(quizAttempts.userId, userId), eq(quizAttempts.mode, "exam"), isNotNull(quizAttempts.submittedAt))),
     db.select({ n: count() }).from(topicMastery).where(and(eq(topicMastery.userId, userId), sql`${topicMastery.level} in ('apply','transfer')`)),
     db.select({ n: count() }).from(topicMastery).where(and(eq(topicMastery.userId, userId), eq(topicMastery.level, "transfer"))),
-    db.select({ n: countDistinct(methodSessions.method) }).from(methodSessions).where(eq(methodSessions.userId, userId)),
+    db.select({ n: countDistinct(methodSessions.method) }).from(methodSessions).where(and(eq(methodSessions.userId, userId), sql`${methodSessions.method} <> 'placement'`)),
     db.select({ n: count() }).from(materials).where(and(eq(materials.userId, userId), eq(materials.origin, "research"))),
     db.select({ n: count() }).from(trickProgress).where(and(eq(trickProgress.userId, userId), isNotNull(trickProgress.learnedAt))),
     db.select({ n: count() }).from(scrollBreaks).where(and(eq(scrollBreaks.userId, userId), eq(scrollBreaks.completed, true))),

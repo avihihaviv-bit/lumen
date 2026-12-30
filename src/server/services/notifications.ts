@@ -40,7 +40,10 @@ export async function syncNotifications(user: CurrentUser) {
       .select()
       .from(tasks)
       .where(and(eq(tasks.userId, user.id), isNull(tasks.completedAt), lte(tasks.dueDate, today)));
-    for (const t of open)
+    // A long list becomes one notice: before, every page added three more until all were in the bell.
+    if (open.length > 2)
+      out.push({ kind: "task", title: `${open.length} משימות להיום או באיחור`, body: open.slice(0, 3).map((t) => t.title).join(" · "), href: "/schedule?tab=tasks", dedupeKey: `tasks:${today}` });
+    else for (const t of open)
       out.push({
         kind: "task",
         title: t.dueDate === today ? `להגשה היום: ${t.title}` : `באיחור: ${t.title}`,

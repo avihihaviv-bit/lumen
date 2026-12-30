@@ -59,7 +59,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
             topicName,
             folderId: m.folderId,
             origin: m.origin,
-            updatedAt: m.updatedAt.toISOString(),
+            updated: m.updatedAt.toLocaleDateString("he-IL", { timeZone: user.prefs.timezone, day: "numeric", month: "short" }),
             sourceUrl: m.sourceUrl,
           }))}
         />

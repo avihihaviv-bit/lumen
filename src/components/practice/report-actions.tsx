@@ -15,23 +15,29 @@ export function ReportActions({ attemptId, quizId }: { attemptId: string; quizId
   const follow = async () => {
     setLoading("f");
     const r = await createFollowUp({ attemptId });
-    setLoading(null);
-    if (!r.ok) return toast({ tone: "error", title: r.error });
+    // On success the button stays busy until the quiz opens, so a second press can't start another one.
+    if (!r.ok) {
+      setLoading(null);
+      return toast({ tone: "error", title: r.error });
+    }
     router.push(`/practice/attempt/${r.data.attemptId}`);
   };
   const retake = async () => {
     setLoading("r");
     const r = await retakeQuiz({ quizId });
-    setLoading(null);
-    if (!r.ok) return toast({ tone: "error", title: r.error });
+    // On success the button stays busy until the quiz opens, so a second press can't start another one.
+    if (!r.ok) {
+      setLoading(null);
+      return toast({ tone: "error", title: r.error });
+    }
     router.push(`/practice/attempt/${r.data.attemptId}`);
   };
   return (
     <div className="flex flex-wrap gap-2">
-      <Button onClick={follow} loading={loading === "f"}>
+      <Button onClick={follow} disabled={!!loading} loading={loading === "f"}>
         <Target className="h-4 w-4" /> מבחן המשך ממוקד
       </Button>
-      <Button variant="outline" onClick={retake} loading={loading === "r"}>
+      <Button variant="outline" onClick={retake} disabled={!!loading} loading={loading === "r"}>
         <RefreshCw className="h-4 w-4" /> לנסות שוב
       </Button>
     </div>

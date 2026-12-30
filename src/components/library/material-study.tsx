@@ -53,13 +53,15 @@ function PodcastPanel({ id, initial, aiReady }: { id: string; initial?: Podcast;
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const [voices, setVoices] = useState(() => ({ a: null as SpeechSynthesisVoice | null, b: null as SpeechSynthesisVoice | null, has: true, any: true }));
-  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  // Known only in the browser: the server's page has to be the same as the first one here.
+  const [supported, setSupported] = useState(true);
+  useEffect(() => setSupported("speechSynthesis" in window), []);
   const playingRef = useRef(false);
   /** Only the line that is being read now may go on to the next one: stopping a line also reports that it ended. */
   const turn = useRef(0);
 
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || !("speechSynthesis" in window)) return;
     const load = () => setVoices(pickVoices());
     load();
     speechSynthesis.addEventListener("voiceschanged", load);

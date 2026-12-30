@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { notifications, userAchievements, xpTransactions } from "@/db/schema";
+import { notifications, preferences, userAchievements, xpTransactions } from "@/db/schema";
 import { ACHIEVEMENTS, unlockedKeys, WEEKLY_CHALLENGES, XP_RULES } from "@/lib/domain/gamification";
 import { localDateISO } from "@/lib/dates";
 import { getStatsSnapshot, weekStart, weeklyStats } from "./stats";
@@ -29,6 +29,13 @@ export async function totalXp(userId: string): Promise<number> {
   return r?.total ?? 0;
 }
 
+/** A notice in the bell, unless the student turned achievement notices off. */
+async function announce(userId: string, title: string, body: string, dedupeKey: string) {
+  const [p] = await db.select({ n: preferences.notifications }).from(preferences).where(eq(preferences.userId, userId));
+  if (p && p.n.achievements === false) return;
+  await db.insert(notifications).values({ userId, kind: "achievement", title, body, href: "/achievements", dedupeKey }).onConflictDoNothing();
+}
+
 /** Checks achievement conditions against real stats and unlocks new ones. */
 export async function evaluateAchievements(userId: string, tz: string): Promise<string[]> {
   await evaluateWeeklyChallenges(userId, tz);
@@ -44,10 +51,7 @@ export async function evaluateAchievements(userId: string, tz: string): Promise<
     const def = ACHIEVEMENTS.find((a) => a.key === key);
     if (!def) continue;
     await grantXp(userId, "achievement", key, 40);
-    await db
-      .insert(notifications)
-      .values({ userId, kind: "achievement", title: `הישג חדש: ${def.title}`, body: def.description, href: "/achievements", dedupeKey: `ach:${key}` })
-      .onConflictDoNothing();
+    await announce(userId, `הישג חדש: ${def.title}`, def.description, `ach:${key}`);
   }
   return inserted.map((r) => r.key);
 }
@@ -68,11 +72,7 @@ export async function evaluateWeeklyChallenges(userId: string, tz: string) {
   for (const c of WEEKLY_CHALLENGES) {
     if (c.value(w) >= c.target) {
       const got = await grantXp(userId, "weekly_challenge", `${ws}:${c.key}`, XP_RULES.weeklyChallenge);
-      if (got)
-        await db
-          .insert(notifications)
-          .values({ userId, kind: "achievement", title: `אתגר שבועי הושלם: ${c.title}`, body: `+${got} XP`, href: "/achievements", dedupeKey: `wk:${ws}:${c.key}` })
-          .onConflictDoNothing();
+      if (got) await announce(userId, `אתגר שבועי הושלם: ${c.title}`, `+${got} XP`, `wk:${ws}:${c.key}`);
     }
   }
   return { week: ws, stats: w };

@@ -64,6 +64,7 @@ export function MaterialEditor({ initial, subjects, topics, exams, folders, onCl
   return (
     <Modal
       open
+      askFirst
       size="lg"
       onClose={onClose}
       title={v.id ? "עריכה" : `${TYPE_LABEL[v.type]} ${["note", "conversation"].includes(v.type) ? "חדשה" : "חדש"}`}

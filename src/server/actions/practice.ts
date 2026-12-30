@@ -16,6 +16,7 @@ import {
   gradeResponse,
   loadAttempt,
   questionsFromCards,
+  rulePlan,
   submitAttempt,
   summarize,
   topicNamesOf,
@@ -263,6 +264,8 @@ async function recomputeReport(userId: string, attemptId: string) {
   const served = data.quiz.difficulty === "adaptive" ? data.questions.filter((q) => data.answers.some((a) => a.questionId === q.id)) : data.questions;
   const { correct, incorrect, unanswered, score, byTopic, strong, weak, mistakes } = summarize(served, new Map(data.answers.map((a) => [a.questionId, a])), await topicNamesOf(userId));
   const report: FullReport = { ...(data.attempt.report as FullReport), mistakes, byTopic, strong, weak };
+  // The AI's plan stays; the one made by rules follows the new grades.
+  if (!report.aiSummary) report.plan = rulePlan(byTopic, mistakes, weak);
   await db.update(quizAttempts).set({ report, correct, incorrect, unanswered, score }).where(eq(quizAttempts.id, attemptId));
 }
 
@@ -275,7 +278,8 @@ export const createFollowUp = authedAction(z.object({ attemptId: uuid }), async 
     const a = data.answers.find((x) => x.questionId === q.id);
     // Adaptive practice: a question that was never shown isn't a mistake.
     if (!a && data.quiz.difficulty === "adaptive") return false;
-    return !a?.response || (a.score ?? 0) < 0.6;
+    // An open answer that still waits for its grade isn't a mistake either.
+    return !a?.response || (a.score !== null && a.score < 0.6);
   });
   const weakIds = [...new Set(missed.flatMap((q) => (q.topicId ? [q.topicId] : [])))];
   const questions: NewQuestion[] = [];
@@ -284,17 +288,19 @@ export const createFollowUp = authedAction(z.object({ attemptId: uuid }), async 
     if (it.similarQuestion && it.similarAnswer)
       questions.push({ type: "open", prompt: it.similarQuestion, options: [], answer: it.similarAnswer, explanation: it.howToAvoid, topicId: src?.topicId ?? null, topicLabel: src?.topicLabel, difficulty: src?.difficulty ?? "medium", cognitiveLevel: "apply" });
   }
+  // Quizzes without the student's own topics (SAT, tricks) keep the names of their areas.
+  const labels = [...new Set(missed.map((q) => q.topicLabel || data.quiz.title))].slice(0, 8);
   const topicRows = weakIds.length ? await db.select().from(topics).where(inArray(topics.id, weakIds)) : [];
   if ((await aiConfigured()) && missed.length) {
     try {
       const gen = await generateQuestions(userId, {
-        topics: topicRows.length ? topicRows.map((t) => ({ name: t.name })) : [...new Set(missed.map((q) => q.topicLabel || data.quiz.title))].slice(0, 8).map((name) => ({ name })),
+        topics: topicRows.length ? topicRows.map((t) => ({ name: t.name })) : labels.map((name) => ({ name })),
         count: Math.max(3, 8 - questions.length),
         difficulty: "mixed",
         types: ["mcq", "numeric", "open"],
         purpose: `מבחן המשך לבדיקה שהתלמיד תיקן את הטעויות. התמקד בעקרונות שבהם טעה.${data.quiz.track === "sat" ? " אלה שאלות SAT: שאלות חדשות באותו סגנון ובאותה שפה כמו המקור." : ""}\nהשאלות שבהן טעה:\n${missed.slice(0, 8).map((q) => `- ${q.prompt.slice(0, 300)}`).join("\n")}`,
       });
-      questions.push(...gen.map((q) => ({ ...q, topicId: topicRows[q.topicIndex]?.id ?? topicRows[0]?.id ?? null })));
+      questions.push(...gen.map((q) => ({ ...q, topicId: topicRows[q.topicIndex]?.id ?? topicRows[0]?.id ?? null, topicLabel: topicRows.length ? undefined : (labels[q.topicIndex] ?? labels[0]) })));
     } catch {
       /* keep the similar questions we already have */
     }

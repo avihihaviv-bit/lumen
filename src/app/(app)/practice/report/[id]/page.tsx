@@ -78,7 +78,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         <StatTile label="נכונות" value={attempt.correct} hint={`מתוך ${total}`} icon={<CheckCircle2 className="h-5 w-5" />} tone="success" />
         <StatTile label="שגויות" value={attempt.incorrect} icon={<XCircle className="h-5 w-5" />} tone="danger" />
         <StatTile label="ללא מענה" value={attempt.unanswered} icon={<MinusCircle className="h-5 w-5" />} tone="warning" />
-        <StatTile label="זמן כולל" value={`${Math.round(attempt.durationSec / 60)} דק׳`} hint={`ממוצע ${avgTime} שנ׳ לשאלה`} icon={<Clock className="h-5 w-5" />} tone="accent" />
+        <StatTile label="זמן כולל" value={attempt.durationSec < 60 ? `${attempt.durationSec} שנ׳` : `${Math.round(attempt.durationSec / 60)} דק׳`} hint={`ממוצע ${avgTime} שנ׳ לשאלה`} icon={<Clock className="h-5 w-5" />} tone="accent" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

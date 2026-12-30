@@ -9,6 +9,7 @@ import { UserFacingError } from "../action";
 import { aiConfigured } from "../ai";
 import { analyzeMistakes, gradeOpenAnswer } from "./generate";
 import { recordMasteryEvent } from "./mastery";
+import { awardDailyGoal } from "./study";
 import { evaluateAchievements, grantXp } from "./xp";
 
 export type NewQuestion = {
@@ -266,7 +267,7 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
 
   const topicNames = await topicNamesOf(userId);
   const { correct, incorrect, unanswered, gradedCount, score, byTopic, strong, weak, mistakes } = summarize(scored, answers, topicNames);
-  const plan = rulePlan(byTopic, mistakes);
+  const plan = rulePlan(byTopic, mistakes, weak);
   // From start to finish; but when the student came back a day later, only the time spent on the questions.
   const elapsed = Math.round((Date.now() - attempt.startedAt.getTime()) / 1000);
   const spent = [...answers.values()].reduce((s, a) => s + (a.timeSpentSec ?? 0), 0);
@@ -337,13 +338,15 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
     .orderBy(desc(quizAttempts.submittedAt))
     .limit(1);
   if (prev[0]?.score != null && score - prev[0].score >= 10) await grantXp(userId, "score_improved", attemptId, XP_RULES.scoreImproved);
+  await awardDailyGoal(userId);
   await evaluateAchievements(userId, tz);
   return updated;
 }
 
-function rulePlan(byTopic: { label: string; correct: number; total: number }[], mistakes: Record<string, number>): string[] {
+/** `weakLabels`: a topic whose answers still wait for the student's own grade isn't among them. */
+export function rulePlan(byTopic: { label: string; correct: number; total: number }[], mistakes: Record<string, number>, weakLabels: string[]): string[] {
   const plan: string[] = [];
-  const weak = [...byTopic].filter((t) => t.total && t.correct / t.total < 0.6).sort((a, b) => a.correct / a.total - b.correct / b.total);
+  const weak = [...byTopic].filter((t) => weakLabels.includes(t.label)).sort((a, b) => a.correct / a.total - b.correct / b.total);
   for (const t of weak.slice(0, 3)) plan.push(`לחזור על "${t.label}" (${t.correct}/${t.total}) — קודם הסבר ודוגמה, אחר כך 5 תרגילים ברמה עולה.`);
   const top = Object.entries(mistakes).sort((a, b) => b[1] - a[1])[0];
   if (top) {

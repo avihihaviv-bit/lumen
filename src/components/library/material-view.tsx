@@ -103,7 +103,7 @@ export function MaterialActions({ draft, subjects, topics, exams, folders, aiRea
         <Modal
           open
           size="lg"
-          onClose={() => setCards(null)}
+          onClose={() => confirm("הכרטיסיות עוד לא נשמרו. לסגור בכל זאת?") && setCards(null)}
           title="כרטיסיות מהחומר"
           footer={
             <>

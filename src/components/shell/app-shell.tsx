@@ -31,6 +31,14 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
+/**
+ * Keeps the page one component away from <main>. The page may still be arriving from the server when React
+ * takes over; when it waited directly inside <main>, React lost its place and rebuilt the whole screen (error 418).
+ */
+function PageContent({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
+}
+
 export function AppShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
   const pathname = usePathname();
   const { dict } = useI18n();
@@ -118,7 +126,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12">{children}</main>
+        <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12">
+          <PageContent>{children}</PageContent>
+        </main>
       </div>
 
       <ScrolyReminder settings={user.scroly} browserPush={user.browserPush} />

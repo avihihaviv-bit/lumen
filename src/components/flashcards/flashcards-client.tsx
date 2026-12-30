@@ -149,7 +149,7 @@ export function FlashcardsClient({ cards, subjects, topics, aiReady, initialTopi
                 </div>
                 <div className="mt-3 flex items-center gap-1.5 flex-wrap">
                   <Badge tone={st.tone}>{st.label}</Badge>
-                  {due ? <Badge tone="accent">לחזרה</Badge> : <Badge>בעוד {formatInterval((Date.parse(c.dueAt) - now) / 864e5)}</Badge>}
+                  {due ? <Badge tone="accent">לחזרה</Badge> : <Badge><span suppressHydrationWarning>בעוד {formatInterval((Date.parse(c.dueAt) - now) / 864e5)}</span></Badge>}
                   {c.lapses > 0 && <Badge tone="warning">נשכחה {c.lapses}×</Badge>}
                   {c.source === "ai" && <Badge>AI</Badge>}
                   <span className="flex-1" />

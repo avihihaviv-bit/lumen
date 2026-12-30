@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { createFolder, deleteFolder, renameFolder } from "@/server/actions/library";
 import { ImportModal, MaterialEditor, TYPE_LABEL, type MaterialDraft, type Opt } from "./material-editor";
 
-export type MaterialRow = { id: string; type: string; title: string; preview: string; subjectName: string | null; topicName: string | null; folderId: string | null; origin: string; updatedAt: string; sourceUrl: string | null };
+export type MaterialRow = { id: string; type: string; title: string; preview: string; subjectName: string | null; topicName: string | null; folderId: string | null; origin: string; updated: string; sourceUrl: string | null };
 
 const TYPE_ICON: Record<string, typeof FileText> = {
   lesson: BookOpen,
@@ -201,7 +201,7 @@ export function LibraryClient({ items, folders, subjects, topics, exams, aiReady
                   <div className="mt-3 text-[11px] text-fg-subtle">
                     {[m.subjectName, m.topicName].filter(Boolean).join(" · ")}
                     {(m.subjectName || m.topicName) && " · "}
-                    {new Date(m.updatedAt).toLocaleDateString("he-IL", { day: "numeric", month: "short" })}
+                    {m.updated}
                   </div>
                 </Link>
               );

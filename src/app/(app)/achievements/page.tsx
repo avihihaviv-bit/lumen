@@ -28,6 +28,9 @@ const REASON: Record<string, string> = {
   learning_break: "הפסקת למידה",
   research: "מחקר",
   trick_learned: "טריק חדש",
+  capture: "סיכום חדש",
+  lesson: "מצגת או מבחן",
+  placement: "בדיקת רמה",
 };
 
 export default async function AchievementsPage() {

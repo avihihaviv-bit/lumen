@@ -280,6 +280,7 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
 
       {editing && (
         <Modal
+          askFirst
           open
           onClose={() => setEditing(null)}
           title={editing.id ? "עריכת פריט" : "פריט חדש במערכת"}
@@ -459,6 +460,7 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
       )}
       {editing && (
         <Modal
+          askFirst
           open
           size="lg"
           onClose={() => setEditing(null)}
@@ -668,6 +670,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
 
       {editing && (
         <Modal
+          askFirst
           open
           onClose={() => setEditing(null)}
           title={editing.id ? "עריכת משימה" : "משימה חדשה"}

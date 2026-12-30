@@ -157,7 +157,7 @@ function EditTopicModal({ topic, subjectId, onClose }: { topic: TopicView; subje
     router.refresh();
   };
   return (
-    <Modal open onClose={onClose} title="עריכת נושא" footer={<><Button variant="ghost" onClick={onClose}>{dict.common.cancel}</Button><Button onClick={save} loading={saving}>{dict.common.save}</Button></>}>
+    <Modal open askFirst onClose={onClose} title="עריכת נושא" footer={<><Button variant="ghost" onClick={onClose}>{dict.common.cancel}</Button><Button onClick={save} loading={saving}>{dict.common.save}</Button></>}>
       <div className="space-y-4">
         <Field label="שם" htmlFor="tname" error={err}>
           <Input id="tname" value={name} onChange={(e) => setName(e.target.value)} />

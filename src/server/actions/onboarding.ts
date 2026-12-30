@@ -49,9 +49,11 @@ export const completeOnboarding = authedAction(schema, async (input, userId) => 
       if (fresh.length)
         await tx.insert(topics).values(fresh.map((name, i) => ({ userId, subjectId: row.id, name, position: have.size + i })));
     }
-    for (const e of input.exams)
+    const oldExams = await tx.select({ title: exams.title, date: exams.date }).from(exams).where(eq(exams.userId, userId));
+    const oldSlots = await tx.select({ day: timetableSlots.dayOfWeek, start: timetableSlots.startTime, title: timetableSlots.title }).from(timetableSlots).where(eq(timetableSlots.userId, userId));
+    for (const e of input.exams.filter((e) => !oldExams.some((x) => x.title === e.title && x.date === e.date)))
       await tx.insert(exams).values({ userId, title: e.title, date: e.date, subjectId: e.subjectTempId ? (idMap.get(e.subjectTempId) ?? null) : null });
-    for (const s of input.slots)
+    for (const s of input.slots.filter((s) => !oldSlots.some((x) => x.day === s.dayOfWeek && x.title === s.title && x.start.slice(0, 5) === s.startTime.slice(0, 5))))
       await tx.insert(timetableSlots).values({
         userId,
         dayOfWeek: s.dayOfWeek,

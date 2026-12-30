@@ -56,7 +56,8 @@ export const createMaterial = authedAction(materialInput, async (input, userId) 
     .values({ userId, type: input.type, title: input.title, content, sourceUrl: input.sourceUrl ?? null, ...r, data: input.cornell ? { cornell: input.cornell } : {}, origin: "user" })
     .returning();
   let xp = 0;
-  if (input.type === "cornell") {
+  // An empty form isn't studying: XP only for notes that were really written.
+  if (input.type === "cornell" && input.cornell && `${input.cornell.notes}${input.cornell.cues}${input.cornell.summary}`.trim().length >= 40) {
     await db.insert(methodSessions).values({ userId, method: "cornell", topicId: r.topicId, input: "", result: { materialId: m.id } });
     xp = await grantXp(userId, "method_session", `cornell:${m.id}`, XP_RULES.methodSession);
     const u = await getCurrentUser();

@@ -17,6 +17,8 @@ export function CardEditor({ initial, subjects, topics, onClose }: { initial: Ca
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [another, setAnother] = useState(false);
+  /** A new dialog for every card, so a saved one isn't counted as unsaved text. */
+  const [round, setRound] = useState(0);
   const save = async (keepOpen: boolean) => {
     setSaving(true);
     const payload = { front: v.front, back: v.back, subjectId: v.subjectId, topicId: v.topicId, difficulty: v.difficulty, imageUrl: v.imageUrl || null };
@@ -32,11 +34,14 @@ export function CardEditor({ initial, subjects, topics, onClose }: { initial: Ca
     if (keepOpen) {
       setV({ ...v, front: "", back: "", imageUrl: "" });
       setAnother(true);
+      setRound((n) => n + 1);
     } else onClose();
   };
   return (
     <Modal
       open
+      askFirst
+      key={round}
       onClose={onClose}
       title={v.id ? "עריכת כרטיסייה" : "כרטיסייה חדשה"}
       size="lg"

@@ -15,6 +15,7 @@ import { youtubeId } from "@/lib/youtube";
 
 type Kind = "lecture" | "youtube" | "text";
 
+const DRAFT = "lumen:capture-draft";
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; name: string }[]; aiReady: boolean }) {
@@ -44,6 +45,8 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
   const rec = useRef<Rec | null>(null);
   const want = useRef(false);
   const pendingText = useRef("");
+  const touched = useRef(false);
+  const [restored, setRestored] = useState(false);
 
   useEffect(() => setSupported(!!recognitionCtor()), []);
   useEffect(() => {
@@ -55,6 +58,27 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
     want.current = false;
     rec.current?.stop();
   }, []);
+
+  // A whole lesson can be in here: it is kept on this device until the summary is ready.
+  const loaded = useRef(false);
+  useEffect(() => {
+    try {
+      const old = localStorage.getItem(DRAFT);
+      if (old) {
+        setText((t) => t || old);
+        setRestored(true);
+      }
+    } catch {}
+    loaded.current = true;
+  }, []);
+  useEffect(() => {
+    if (!loaded.current) return;
+    try {
+      if (text.trim()) localStorage.setItem(DRAFT, text);
+      else if (touched.current) localStorage.removeItem(DRAFT);
+    } catch {}
+    if (text.trim()) touched.current = true;
+  }, [text]);
 
   const start = () => {
     const C = recognitionCtor();
@@ -125,6 +149,9 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
     const r = await notesFromSource({ kind, text: kind === "youtube" ? "" : `${text.trimEnd()} ${interim}`.trim(), url, title, subjectId: subject.startsWith("id:") ? subject.slice(3) : null, subjectName: subject.startsWith("new:") ? subject.slice(4) : undefined });
     setBusy(false);
     if (!r.ok) return setError(r.error);
+    if (kind !== "youtube") try {
+      localStorage.removeItem(DRAFT);
+    } catch {}
     router.push(`/library/${r.data.id}`);
   };
 
@@ -220,6 +247,14 @@ export function CaptureClient({ subjects, aiReady }: { subjects: { id: string; n
           <Input id="ttl" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="ה-AI יציע כותרת" />
         </Field>
 
+        {restored && kind !== "youtube" && text.trim() && (
+          <p className="text-xs text-fg-muted">
+            הטקסט מהפעם הקודמת שוחזר.{" "}
+            <button type="button" className="font-medium text-primary underline" onClick={() => (setText(""), setRestored(false))}>
+              להתחיל מחדש
+            </button>
+          </p>
+        )}
         {!aiReady && (
           <Alert tone="warning">
             כדי להפוך את זה לסיכום צריך מפתח AI. <a href="/ai-keys" className="font-medium underline">לעמוד מפתחות AI</a>
