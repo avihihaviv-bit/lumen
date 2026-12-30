@@ -64,6 +64,13 @@
       "when": 1798520541711,
       "tag": "0008_page_saved_by_question_attempt",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798630017005,
+      "tag": "0009_notebook_seen",
+      "breakpoints": true
     }
   ]
 }

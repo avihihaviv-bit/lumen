@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Each version of the site brings its own offline copy (public/sw.js).
+  env: { NEXT_PUBLIC_BUILD: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? Date.now().toString(36) },
   // Demo mode (no DATABASE_URL) runs PGlite and applies ./drizzle/*.sql at startup.
   serverExternalPackages: ["@electric-sql/pglite"],
   outputFileTracingIncludes: { "/**": ["./drizzle/**/*.sql", "./node_modules/@electric-sql/pglite/dist/**/*"] },
@@ -20,6 +22,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/(.*)", headers: securityHeaders },
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       // Lesson decks are shown inside the app's own pages.
       { source: "/lessons/:path*", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
     ];

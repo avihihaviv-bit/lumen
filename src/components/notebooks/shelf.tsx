@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { daysBetween, localDateISO } from "@/lib/dates";
 import { coverOf } from "@/lib/notebooks";
 import { deleteNotebook } from "@/server/actions/notebooks";
+import { dropBook } from "@/lib/notebook-store";
 import { NotebookCover } from "./cover";
 import { useNavFallback } from "./use-nav-fallback";
 import { CoverForm, type SubjectOption } from "./cover-form";
@@ -39,6 +40,7 @@ export function Shelf({ notebooks, subjects, query, results }: { notebooks: Shel
     const r = await deleteNotebook({ id: doomed.id }).catch(() => ({ ok: false as const, error: "אין חיבור. נסו שוב." }));
     setDeleting(false);
     if (!r.ok) return toast({ tone: "error", title: "המחברת לא נמחקה", body: r.error });
+    void dropBook(doomed.id);
     setGone((g) => [...g, doomed.id]);
     setDoomed(null);
     toast({ tone: "success", title: `המחברת "${doomed.title}" נמחקה` });

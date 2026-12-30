@@ -14,6 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <AppShell
       user={{
+        id: user.id,
         name: user.name || "לומד/ת",
         level: lv.level,
         levelTitle: levelTitle(lv.level),

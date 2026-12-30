@@ -16,7 +16,13 @@ export const XP_RULES = {
   weeklyChallenge: 60,
   research: 20,
   trickLearned: 15,
+  /** Writing in a notebook: the first words on a page, and then every 20 words. */
+  notebookWriting: 5,
+  notebookWritingPerDay: 10,
 } as const;
+
+/** How many times writing on a page has earned XP by this many words: at 5 words, and then at 20, 40, 60… */
+export const writingSteps = (words: number) => (words < 5 ? 0 : 1 + Math.floor(words / 20));
 
 /** Total XP required to reach `level` (level 1 = 0 XP). */
 export function xpForLevel(level: number): number {

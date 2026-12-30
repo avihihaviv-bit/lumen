@@ -1,0 +1,1 @@
+ALTER TABLE "notebook_pages" ADD COLUMN "seen" jsonb DEFAULT '{}'::jsonb NOT NULL;

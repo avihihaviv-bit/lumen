@@ -221,6 +221,8 @@ export const notebookPages = pgTable(
     position: integer("position").notNull().default(0),
     /** The browser tab that saved last: tells another device's changes from this one's own. */
     savedBy: text("saved_by"),
+    /** The last change that arrived from each tab, so one that comes twice or late is recognised. */
+    seen: jsonb("seen").$type<Record<string, number>>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

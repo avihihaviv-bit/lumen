@@ -9,11 +9,13 @@ import { NAV, MOBILE_TABS } from "./nav-config";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 import { NotificationsBell } from "./notifications-bell";
+import { NotebookSync } from "@/components/notebooks/sync";
 import { NavProgress } from "./nav-progress";
 import { ScrolyReminder } from "@/components/scroly/scroly-reminder";
 import type { ScrolySettings } from "@/db/schema";
 
 export type ShellUser = {
+  id: string;
   name: string;
   level: number;
   levelTitle: string;
@@ -59,6 +61,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   return (
     <div className="min-h-dvh lg:flex">
       <NavProgress />
+      <NotebookSync userId={user.id} />
       {/* Desktop sidebar */}
       <aside aria-label="תפריט ראשי" className="hidden lg:flex fixed inset-y-0 start-0 w-64 flex-col border-e border-border bg-elevated/80 backdrop-blur-xl z-30">
         <div className="px-5 py-5">

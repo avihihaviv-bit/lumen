@@ -13,4 +13,4 @@ export function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/((?!_next/|favicon|icon|manifest|.*\\.(?:svg|png|jpg|ico|webmanifest)$).*)"] };
+export const config = { matcher: ["/((?!_next/|favicon|icon|manifest|sw\\.js|.*\\.(?:svg|png|jpg|ico|webmanifest)$).*)"] };

@@ -8,53 +8,23 @@ import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { coverOf } from "@/lib/notebooks";
-import { addPage, deleteNotebook, deletePage, duplicatePage, movePage } from "@/server/actions/notebooks";
+import { deleteNotebook, deletePage, duplicatePage, movePage } from "@/server/actions/notebooks";
+import { allDrafts, dropBook, dropDraft, getBook, mergeDrafts, nextSeq, openBooks, owner, putDraft, saveBook, sendPage, tabId, type Draft, type StoredPage } from "@/lib/notebook-store";
 import { NotebookCover } from "./cover";
 import { RichPage } from "./rich-page";
-import { contentToText } from "@/lib/notebook-content";
+import { contentToText, countWords } from "@/lib/notebook-content";
 import { SubmitDialog } from "./submit-dialog";
 import { useLeaveGuard } from "./use-leave-guard";
 import { CoverForm, type CoverValues, type SubjectOption } from "./cover-form";
 
-export type PageView = { id: string; title: string; content: string; updatedAt: string };
-type SaveState = "saved" | "dirty" | "saving" | "error";
-type LocalDraft = { title: string; content: string; at: number; base?: string };
-const localKey = (id: string) => `lumen:nb-page:${id}`;
-function keepLocal(p: PageView) {
-  try {
-    localStorage.setItem(localKey(p.id), JSON.stringify({ title: p.title, content: p.content, at: Date.now(), base: p.updatedAt }));
-  } catch {}
-}
-function readLocal(id: string): LocalDraft | null {
-  try {
-    const d = JSON.parse(localStorage.getItem(localKey(id)) ?? "null") as LocalDraft | null;
-    return d && typeof d.content === "string" && typeof d.title === "string" && typeof d.at === "number" ? d : null;
-  } catch {
-    return null;
-  }
-}
-/** Drops the device copy once the server has it (unless it changed again meanwhile). */
-function clearLocal(p: PageView) {
-  const d = readLocal(p.id);
-  if (d && d.title === p.title && d.content === p.content) try {
-      localStorage.removeItem(localKey(p.id));
-    } catch {}
-}
-/** This tab, so that its own saves are not taken for changes made on another device. */
-function tabId() {
-  try {
-    const k = "lumen:tab";
-    const v = sessionStorage.getItem(k) ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
-    sessionStorage.setItem(k, v);
-    return v;
-  } catch {
-    return undefined;
-  }
-}
+export type PageView = StoredPage;
+/** "local": kept on this device, waiting for a connection. "error": the server refused it, or the device is full too. */
+type SaveState = "saved" | "dirty" | "saving" | "local" | "error";
+
 const SIZES = ["text-base", "text-lg", "text-xl"] as const;
 
 /** Writing in a notebook: lined paper, autosave, page tabs, cover editing. */
-export function NotebookEditor({ id, cover, pages: initialPages, subjects, startPage, googleClientId = null }: { id: string; cover: CoverValues; pages: PageView[]; subjects: SubjectOption[]; startPage?: string; googleClientId?: string | null }) {
+export function NotebookEditor({ id, cover, pages: initialPages, subjects, startPage, googleClientId = null, offline = false }: { id: string; cover: CoverValues; pages: PageView[]; subjects: SubjectOption[]; startPage?: string; /** On the offline page, which has its own notice. */ offline?: boolean; googleClientId?: string | null }) {
   const router = useRouter();
   const toast = useToast();
   const [c, setC] = useState(cover);
@@ -75,6 +45,13 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Pages with changes the server has not confirmed yet, by page id. */
   const unsaved = useRef(new Map<string, PageView>());
+  /** XP the last save earned: shown beside the save state for a moment, so nothing covers the page while writing. */
+  const [earned, setEarned] = useState<{ xp: number; n: number } | null>(null);
+  useEffect(() => {
+    if (!earned) return;
+    const t = setTimeout(() => setEarned(null), 3500);
+    return () => clearTimeout(t);
+  }, [earned]);
   const page = pages[i];
   const col = coverOf(c.color);
 
@@ -84,73 +61,125 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   }, []);
 
   /**
-   * Saving, so nothing is ever lost:
-   * 1. every change is first kept on this device (localStorage), right away;
-   * 2. it is sent to the server half a second after typing stops;
-   * 3. when leaving the notebook, switching apps or closing the tab, the save goes with
+   * Saving, so nothing is ever lost, also with bad internet:
+   * 1. every change is first kept on this device, right away (notebook-store.ts);
+   * 2. it is sent to the server half a second after typing stops, one save at a time, with a time limit;
+   * 3. without an answer it is sent again and again, less and less often, and at once when the connection returns;
+   * 4. when leaving the notebook, switching apps or closing the tab, the save goes with
    *    fetch keepalive, which the browser finishes even after the page is gone;
-   * 4. on opening, a change kept on the device that the server doesn't have yet is restored and saved.
+   * 5. a change that still waits is sent later from any page of the app (sync.tsx).
    */
-  const send = useCallback(async (p: PageView, leaving = false) => {
-    const body = JSON.stringify({ title: p.title, content: p.content, base: p.updatedAt, tab: tabId() });
-    const r = await fetch(`/api/notebooks/pages/${p.id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      // keepalive bodies are limited to 64 KB (Hebrew is 2 bytes a letter); bigger pages go as a normal request.
-      keepalive: leaving && new Blob([body]).size < 60_000,
-    }).catch(() => null);
-    if (!r?.ok) return ((await r?.json().catch(() => null))?.error as string | undefined) ?? "אין חיבור לשרת — השינויים שמורים במכשיר וישלחו בפעם הבאה";
-    clearLocal(p);
-    const { savedAt, other } = (await r.json().catch(() => ({}))) as { savedAt?: string; other?: PageView };
-    if (savedAt) {
-      // What is written from here on is based on this save.
-      setPages((ps) => ps.map((x) => (x.id === p.id ? { ...x, updatedAt: savedAt } : x)));
-      const newer = unsaved.current.get(p.id);
-      if (newer && newer !== p) unsaved.current.set(p.id, { ...newer, updatedAt: savedAt });
-    }
-    if (other) {
+  const draftOf = useCallback((p: PageView): Draft => ({ id: p.id, title: p.title, content: p.content, at: p.at ?? nextSeq(), base: p.updatedAt, tab: p.tab ?? tabId(), nb: id, ...(p.create ? { create: true } : {}) }), [id]);
+  /** False when even the device had no room for a change. */
+  const kept = useRef(true);
+  const keep = useCallback((p: PageView) => void putDraft(draftOf(p)).then((ok) => (kept.current = ok)), [draftOf]);
+
+  const addOther = useCallback(
+    (other: PageView) => {
       setPages((ps) => (ps.some((x) => x.id === other.id) ? ps : [...ps, other]));
       toast({ tone: "info", title: "הדף נערך גם במכשיר אחר", body: "שום דבר לא נמחק: הגרסה השנייה נוספה כדף נפרד בסוף המחברת." });
-    }
-    return null;
-  }, [toast]);
+    },
+    [toast],
+  );
+
+  const alive = useRef(true);
+
+  const send = useCallback(
+    async (p: PageView, leaving = false) => {
+      const r = await sendPage(draftOf(p), { leaving });
+      if (!r.ok) return r;
+      void dropDraft(p.id, p.at);
+      // What is written from here on is based on this save, and belongs to this tab.
+      const now = { updatedAt: r.savedAt ?? p.updatedAt, create: undefined, tab: undefined };
+      setPages((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...now } : x)));
+      const newer = unsaved.current.get(p.id);
+      if (newer && newer !== p) unsaved.current.set(p.id, { ...newer, ...now });
+      if (r.other) addOther(r.other);
+      if (r.xp && alive.current) setEarned((e) => ({ xp: r.xp, n: (e?.n ?? 0) + 1 }));
+      return r;
+    },
+    [draftOf, addOther],
+  );
+
+  /** One save at a time: with slow internet they would pile up and pass each other. */
+  const running = useRef<Promise<void> | null>(null);
+  const failures = useRef(0);
+  const flushRef = useRef<(leaving?: boolean, quiet?: boolean) => Promise<boolean>>(async () => true);
+  const later = useCallback((ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      // The save on its way looks for newer changes when it ends.
+      if (!running.current) void flushRef.current(false, true);
+    }, ms);
+  }, []);
 
   /** Sends everything unsaved. True when the server has it all. */
   const flush = useCallback(
     async (leaving = false, quiet = false) => {
+      while (!leaving && running.current) await running.current;
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
       if (!unsaved.current.size) return true;
-      setState("saving");
-      let error: string | null = null;
-      await Promise.all(
-        [...unsaved.current.values()].map(async (p) => {
-          const e = await send(p, leaving);
-          // Changed again (or deleted) meanwhile: this result is no longer about what is on the page.
-          if (unsaved.current.get(p.id) !== p) return;
-          if (e) error = e;
-          else unsaved.current.delete(p.id);
-        }),
-      );
-      setState(error ? "error" : unsaved.current.size ? "dirty" : "saved");
-      if (error && !leaving && !quiet) toast({ tone: "error", title: "לא נשמר בשרת", body: error });
+      let offline = false;
+      let refused: string | null = null;
+      const work = (async () => {
+        // While there is no connection, trying again behind the scenes doesn't change what is shown.
+        if (!failures.current) setState("saving");
+        const slow = setTimeout(() => setState("local"), 2500);
+        await Promise.all(
+          [...unsaved.current.values()].map(async (p) => {
+            const r = await send(p, leaving);
+            // Changed again (or deleted) meanwhile: this result is no longer about what is on the page.
+            const newer = unsaved.current.get(p.id) !== p;
+            if (r.ok && !newer) unsaved.current.delete(p.id);
+            if (!r.ok && r.offline) offline = true;
+            else if (!r.ok && !newer) refused = r.error;
+          }),
+        );
+        clearTimeout(slow);
+      })();
+      if (!leaving) running.current = work;
+      await work;
+      if (!leaving) running.current = null;
+      failures.current = offline ? failures.current + 1 : 0;
+      setState(refused || (offline && !kept.current) ? "error" : offline ? "local" : unsaved.current.size ? "dirty" : "saved");
+      if (refused && !leaving) toast({ tone: "error", title: "לא נשמר בשרת", body: refused });
+      if (offline && !leaving && !quiet) toast({ tone: "info", title: "אין חיבור לשרת כרגע", body: "מה שכתבת שמור במכשיר ויישלח לבד כשהחיבור יחזור." });
+      if (unsaved.current.size && alive.current && !refused) later(offline ? Math.min(30_000, 1500 * 2 ** failures.current) : 300);
       return unsaved.current.size === 0;
     },
-    [send, toast],
+    [send, toast, later],
   );
+  flushRef.current = flush;
+  useEffect(() => {
+    alive.current = true;
+    openBooks.add(id);
+    return () => {
+      alive.current = false;
+      openBooks.delete(id);
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [id]);
+
+  // The device's own copy of the notebook, to open it without a connection.
+  useEffect(() => {
+    const uid = owner();
+    if (!uid) return;
+    const t = setTimeout(() => void saveBook({ id, uid, cover: c, pages, at: Date.now() }), 700);
+    return () => clearTimeout(t);
+  }, [id, c, pages]);
 
   const hasUnsaved = useCallback(() => unsaved.current.size > 0, []);
   const guard = useLeaveGuard(hasUnsaved);
 
   const edit = (patch: Partial<PageView>) => {
-    const next = { ...page, ...patch };
+    const next = { ...page, ...patch, at: nextSeq() };
     setPages((ps) => ps.map((p, k) => (k === i ? next : p)));
     unsaved.current.set(next.id, next);
-    keepLocal(next);
-    setState("dirty");
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), 500);
+    keep(next);
+    setState(failures.current ? "local" : "dirty");
+    // Known to be offline: the next try is already set, and "online" starts one at once.
+    if (!failures.current || navigator.onLine || !timer.current) later(500);
   };
 
   /**
@@ -160,42 +189,43 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
    * restored and saved.
    */
   const [synced, setSynced] = useState(0);
+  const shownPage = useRef(page);
+  shownPage.current = page;
   useEffect(() => {
-    let alive = true;
+    let here = true;
     void (async () => {
-      const r = await fetch(`/api/notebooks/${id}/pages`, { cache: "no-store" }).catch(() => null);
-      const server: PageView[] | null = r?.ok ? ((await r.json()) as { pages: PageView[] }).pages : null;
-      if (!alive) return;
-      const base = server?.length ? server : initialPages;
-      const restored: PageView[] = [];
-      const merged = base.map((p) => {
-        const d = readLocal(p.id);
-        if (d && d.at > new Date(p.updatedAt).getTime() && (d.title !== p.title || d.content !== p.content)) {
-          const q = { ...p, title: d.title, content: d.content, updatedAt: d.base ?? p.updatedAt };
-          if (!unsaved.current.has(p.id)) restored.push(q);
-          return q;
-        }
-        return p;
-      });
+      const [server, drafts, book] = await Promise.all([loadPages(id), allDrafts(), getBook<CoverValues>(id)]);
+      if (!here) return;
+      // No answer: this device may have a newer copy than the one the router handed over.
+      const base = server ?? initialPages.map((p) => book?.pages.find((b) => b.id === p.id && !b.create && b.updatedAt > p.updatedAt) ?? p);
+      const { pages: merged, queue, behind } = mergeDrafts(base, drafts, id);
+      const restored = queue.filter((p) => !unsaved.current.has(p.id));
       // Typing that started before this finished wins over what was loaded.
       const typing = unsaved.current.size > 0;
-      setPages(merged.map((p) => unsaved.current.get(p.id) ?? p));
+      const extra = [...unsaved.current.values()].filter((p) => !merged.some((m) => m.id === p.id));
+      setPages([...merged.map((p) => unsaved.current.get(p.id) ?? p), ...extra]);
       setI((k) => {
-        const cur = pages[k]?.id;
-        const at = merged.findIndex((p) => p.id === cur);
+        const cur = shownPage.current?.id;
+        const at = [...merged, ...extra].findIndex((p) => p.id === cur);
         return at >= 0 ? at : Math.min(k, merged.length - 1);
       });
       // Re-open the editor only if the page on screen really changed (keeps the cursor otherwise).
-      const shown = initialPages[i]?.id;
-      const before = initialPages.find((p) => p.id === shown);
-      const after = merged.find((p) => p.id === shown);
+      const before = shownPage.current;
+      const after = merged.find((p) => p.id === before?.id);
       if (!typing && before && after && (before.content !== after.content || before.title !== after.title)) setSynced((n) => n + 1);
+      // Written here, but the page was changed elsewhere since: the server keeps both.
+      if (server)
+        for (const d of behind) {
+          const r = await sendPage(d, { background: true });
+          if (r.ok) void dropDraft(d.id, d.at);
+          if (r.ok && r.other && here) addOther(r.other);
+        }
       if (!restored.length) return;
-      for (const p of restored) unsaved.current.set(p.id, p);
-      if (await flush()) toast({ tone: "success", title: "שינויים אחרונים שוחזרו ונשמרו" });
+      for (const p of restored) if (!unsaved.current.has(p.id)) unsaved.current.set(p.id, p);
+      if ((await flush(false, true)) && here) toast({ tone: "success", title: "שינויים אחרונים שוחזרו ונשמרו" });
     })();
     return () => {
-      alive = false;
+      here = false;
     };
     // Only on opening the notebook.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,15 +247,12 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   }, [flush]);
 
   // Back to this tab after a while: what was written meanwhile on another device is loaded.
-  const shownPage = useRef(page);
-  shownPage.current = page;
   useEffect(() => {
     let hiddenAt = 0;
     const back = async () => {
       if (document.visibilityState === "hidden") return void (hiddenAt = Date.now());
       if (!hiddenAt || Date.now() - hiddenAt < 5000 || unsaved.current.size) return;
-      const r = await fetch(`/api/notebooks/${id}/pages`, { cache: "no-store" }).catch(() => null);
-      const latest = r?.ok ? ((await r.json().catch(() => null)) as { pages: PageView[] } | null)?.pages : null;
+      const latest = await loadPages(id);
       // Typing that started meanwhile stays as it is.
       if (!latest?.length || unsaved.current.size) return;
       const was = shownPage.current;
@@ -238,16 +265,15 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     return () => document.removeEventListener("visibilitychange", back);
   }, [id]);
 
-  // Back online, or the server is back: what was not saved is sent without waiting for the next letter.
+  // Back online: what was not saved is sent without waiting for the next try.
   useEffect(() => {
-    const online = () => void flush();
-    window.addEventListener("online", online);
-    const again = state === "error" ? setInterval(() => navigator.onLine && void flush(false, true), 15_000) : null;
-    return () => {
-      window.removeEventListener("online", online);
-      if (again) clearInterval(again);
+    const online = () => {
+      failures.current = 0;
+      void flush(false, true);
     };
-  }, [state, flush]);
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, [flush]);
 
   // With many pages, the tab of the open page is scrolled into view.
   const tabs = useRef<HTMLDivElement>(null);
@@ -268,17 +294,16 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     window.scrollTo({ top: 0 });
   };
 
-  const adding = useRef(false);
-  const newPage = async () => {
-    if (adding.current) return;
-    adding.current = true;
-    void flush();
-    const r = await addPage({ notebookId: id }).catch(() => ({ ok: false as const, error: "אין חיבור. נסו שוב." }));
-    adding.current = false;
-    if (!r.ok) return toast({ tone: "error", title: r.error });
-    setPages((ps) => [...ps, r.data]);
+  /** Added here first and then sent like any other change, so it works without a connection too. */
+  const newPage = () => {
+    // Later than the page before it, so pages added offline keep their order.
+    const p: PageView = { id: crypto.randomUUID(), title: "", content: "", updatedAt: new Date().toISOString(), at: nextSeq(), create: true };
+    unsaved.current.set(p.id, p);
+    keep(p);
+    setPages((ps) => [...ps, p]);
     setI(pages.length);
-    setFresh(r.data.id);
+    setFresh(p.id);
+    void flush(false, true);
   };
 
   /** Copies the page, or moves it one place, on the server and then here. */
@@ -287,8 +312,8 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     if (arranging.current) return;
     arranging.current = true;
     try {
-      // The copy is made from what is saved.
-      if (what === "copy" && !(await flush())) return;
+      // The copy is made from what is saved, and a new page has to be there before it can move.
+      if ((what === "copy" || page.create) && !(await flush())) return;
       if (what === "copy") {
         const r = await duplicatePage({ id: page.id });
         if (!r.ok) return void toast({ tone: "error", title: r.error });
@@ -320,18 +345,20 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     if (timer.current) clearTimeout(timer.current);
     const pending = unsaved.current.get(page.id);
     unsaved.current.delete(page.id);
+    // A save on its way would bring the page back.
+    while (running.current) await running.current;
     const r = await deletePage({ id: page.id }).catch(() => ({ ok: false as const, error: "אין חיבור. נסו שוב." }));
-    if (!r.ok) {
+    // Added here and never reached the server: there is nothing to delete there.
+    const onlyHere = !r.ok && page.create && r.error === "הדף לא נמצא";
+    if (!r.ok && !onlyHere) {
       // Still here: its last changes still have to be saved.
       if (pending && !unsaved.current.has(page.id)) unsaved.current.set(page.id, pending);
       void flush();
       return toast({ tone: "error", title: r.error });
     }
-    try {
-      localStorage.removeItem(localKey(page.id));
-    } catch {}
+    void dropDraft(page.id);
     setCleared((n) => n + 1);
-    if (r.data.emptied) setPages((ps) => ps.map((p, k) => (k === i ? { ...p, title: "", content: "" } : p)));
+    if (r.ok && r.data.emptied) setPages((ps) => ps.map((p, k) => (k === i ? { ...p, title: "", content: "" } : p)));
     else {
       setPages((ps) => ps.filter((_, k) => k !== i));
       setI((k) => Math.max(0, k - 1));
@@ -346,12 +373,12 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
     // Nothing left to save: the pages are gone.
     if (timer.current) clearTimeout(timer.current);
     unsaved.current.clear();
+    void dropBook(id);
     router.push("/notebooks");
   };
 
   const plain = contentToText(page.content);
-  // List marks, table lines and dividers are not words.
-  const words = plain.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const words = countWords(page.content);
 
   /** Sends this page to the AI tutor with a request (the tutor page reads it from sessionStorage). */
   const askTutor = async (request: string) => {
@@ -380,8 +407,20 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
           <h1 className="truncate text-xl font-bold">{c.title}</h1>
           {c.subtitle && <div className="truncate text-sm text-fg-muted">{c.subtitle}</div>}
         </div>
-        <div className="print:hidden"><SaveBadge state={state} /></div>
+        <div className="flex shrink-0 items-center gap-2 print:hidden">
+          <span aria-live="polite">
+            {earned && (
+              <span key={earned.n} className="inline-block animate-pop whitespace-nowrap rounded-full bg-primary-soft px-2.5 py-1 text-xs font-bold text-primary" dir="ltr">
+                +{earned.xp} XP
+              </span>
+            )}
+          </span>
+          <SaveBadge state={state} />
+        </div>
       </div>
+      {state === "local" && !offline && (
+        <p className="mb-3 rounded-lg bg-warning-soft px-3 py-2 text-sm print:hidden">האינטרנט חלש או לא מחובר. אפשר להמשיך לכתוב: הכול שמור במכשיר ויישלח לבד כשהחיבור יחזור.</p>
+      )}
 
       {/* toolbar */}
       <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
@@ -552,6 +591,21 @@ export function NotebookEditor({ id, cover, pages: initialPages, subjects, start
   );
 }
 
+/** The pages as the server has them now, or null without an answer in reasonable time. */
+async function loadPages(id: string): Promise<PageView[] | null> {
+  const stop = new AbortController();
+  const t = setTimeout(() => stop.abort(), 20_000);
+  try {
+    const r = await fetch(`/api/notebooks/${id}/pages`, { cache: "no-store", signal: stop.signal });
+    const pages = r.ok ? ((await r.json()) as { pages: PageView[] }).pages : null;
+    return pages?.length ? pages : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 /** Asked when leaving before the last changes reached the server. Saving goes on behind it. */
 function LeaveDialog({ open, state, onStay, onLeave, onSave }: { open: boolean; state: SaveState; onStay: () => void; onLeave: () => void; onSave: () => Promise<boolean> }) {
   const [busy, setBusy] = useState(false);
@@ -567,8 +621,10 @@ function LeaveDialog({ open, state, onStay, onLeave, onSave }: { open: boolean; 
       <p className="text-sm leading-relaxed" role="status">
         {saved
           ? "בינתיים הכול נשמר. אפשר לצאת."
-          : state === "error"
-            ? "השינויים האחרונים לא נשמרו בשרת. הם שמורים רק במכשיר הזה, וישוחזרו כשתפתחו בו שוב את המחברת. בטוח שרוצים לצאת?"
+          : state === "local"
+            ? "השינויים האחרונים שמורים במכשיר הזה, אבל עוד לא נשמרו בשרת. הם יישלחו לבד כשהאתר פתוח ויש אינטרנט. לצאת?"
+            : state === "error"
+            ? "השינויים האחרונים לא נשמרו. בטוח שרוצים לצאת?"
             : "השינויים האחרונים עוד לא נשמרו. בטוח שרוצים לצאת?"}
       </p>
       <div className="mt-5 flex flex-col gap-2">
@@ -576,7 +632,7 @@ function LeaveDialog({ open, state, onStay, onLeave, onSave }: { open: boolean; 
           <Button onClick={onLeave}>יציאה</Button>
         ) : (
           <>
-            <Button onClick={saveAndLeave} loading={busy}>{state === "error" ? "לנסות לשמור שוב ולצאת" : "לשמור ולצאת"}</Button>
+            <Button onClick={saveAndLeave} loading={busy}>{state === "error" || state === "local" ? "לנסות לשמור שוב ולצאת" : "לשמור ולצאת"}</Button>
             <Button variant="ghost" className="text-danger" onClick={onLeave}>לצאת בכל זאת</Button>
           </>
         )}
@@ -587,6 +643,12 @@ function LeaveDialog({ open, state, onStay, onLeave, onSave }: { open: boolean; 
 }
 
 function SaveBadge({ state }: { state: SaveState }) {
+  if (state === "local")
+    return (
+      <span className="flex items-center gap-1 text-sm text-warning" role="status">
+        <CloudOff className="h-4 w-4" /> שמור במכשיר
+      </span>
+    );
   if (state === "error")
     return (
       <span className="flex items-center gap-1 text-sm text-danger" role="status">

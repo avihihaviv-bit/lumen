@@ -31,6 +31,7 @@ const REASON: Record<string, string> = {
   capture: "סיכום חדש",
   lesson: "מצגת או מבחן",
   placement: "בדיקת רמה",
+  notebook: "כתיבה במחברת",
 };
 
 export default async function AchievementsPage() {

@@ -52,6 +52,13 @@ function drawingWords(figure: string): string {
   }
 }
 
+/** List marks, table lines, dividers and the notes that stand for pictures are not words. */
+export const countWords = (content: string) =>
+  contentToText(content)
+    .replace(/\[(?:תמונה|קובץ:[^\]]*|ציור)\]/g, " ")
+    .split(/\s+/)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
 /** Page content → readable text (for the AI tutor, search snippets and word counts). Of a drawing, only the words in it. */
 export function contentToText(content: string): string {
   if (!isHtml(content)) return content.trim();

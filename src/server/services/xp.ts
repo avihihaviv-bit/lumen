@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { notifications, preferences, userAchievements, xpTransactions } from "@/db/schema";
-import { ACHIEVEMENTS, unlockedKeys, WEEKLY_CHALLENGES, XP_RULES } from "@/lib/domain/gamification";
+import { ACHIEVEMENTS, unlockedKeys, WEEKLY_CHALLENGES, XP_RULES, writingSteps } from "@/lib/domain/gamification";
 import { localDateISO } from "@/lib/dates";
 import { getStatsSnapshot, weekStart, weeklyStats } from "./stats";
 
@@ -19,6 +19,28 @@ export async function grantXp(userId: string, reason: string, refKey: string, am
     .onConflictDoNothing()
     .returning({ amount: xpTransactions.amount });
   return rows[0]?.amount ?? 0;
+}
+
+/**
+ * XP for words written on a notebook page. Each step of a page counts once, so deleting and writing again
+ * earns nothing, and there is a limit for a day.
+ */
+export async function awardWriting(userId: string, tz: string, pageId: string, before: number, after: number): Promise<number> {
+  const from = writingSteps(before);
+  const to = writingSteps(after);
+  if (to <= from) return 0;
+  const [r] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(xpTransactions)
+    .where(and(eq(xpTransactions.userId, userId), eq(xpTransactions.reason, "notebook"), sql`(${xpTransactions.createdAt} at time zone ${tz})::date = (now() at time zone ${tz})::date`));
+  let left = XP_RULES.notebookWritingPerDay - (r?.n ?? 0);
+  let xp = 0;
+  for (let k = from + 1; k <= to && left > 0; k++) {
+    const got = await grantXp(userId, "notebook", `${pageId}:${k}`, XP_RULES.notebookWriting);
+    if (got) left--;
+    xp += got;
+  }
+  return xp;
 }
 
 export async function totalXp(userId: string): Promise<number> {
