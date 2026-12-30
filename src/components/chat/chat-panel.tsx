@@ -370,7 +370,7 @@ export function ChatComposer({ onSend, streaming, onStop, placeholder, allowFile
           rows={1}
           placeholder={placeholder ?? "כתבו שאלה…"}
           className="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] focus:outline-none max-h-56"
-          dir="auto"
+          dir={text ? "auto" : undefined}
           aria-label="הודעה"
           maxLength={20000}
         />

@@ -1,7 +1,7 @@
 "use server";
 import { SHORT_VIDEOS, type ShortVideo } from "@/lib/videos";
 import { z } from "zod";
-import { and, asc, count, eq, gte, lte } from "drizzle-orm";
+import { and, asc, count, eq, gte, lte, notInArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { flashcards, scrollBreaks, scrollLogs } from "@/db/schema";
@@ -98,16 +98,16 @@ export type FeedItem = BreakActivity | ({ kind: "video" } & Omit<ShortVideo, "id
 
 export const getFeedBatch = authedAction(z.object({ exclude: z.array(z.string().max(80)).max(5000).default([]) }), async ({ exclude }, userId): Promise<FeedItem[]> => {
   const seen = new Set(exclude);
+  // Cards already shown are left out in the query: otherwise a long feed runs out of due cards.
+  const shownCards = exclude.filter((id) => uuid.safeParse(id).success);
   const cards = (
     await db
       .select({ id: flashcards.id, front: flashcards.front, back: flashcards.back })
       .from(flashcards)
-      .where(and(eq(flashcards.userId, userId), lte(flashcards.dueAt, new Date())))
+      .where(and(eq(flashcards.userId, userId), lte(flashcards.dueAt, new Date()), shownCards.length ? notInArray(flashcards.id, shownCards) : undefined))
       .orderBy(asc(flashcards.dueAt))
-      .limit(40)
+      .limit(6)
   )
-    .filter((c) => !seen.has(c.id))
-    .slice(0, 6)
     .map((c) => ({ kind: "card" as const, ...c }));
 
   const tricks: BreakActivity[] = TRICKS.flatMap((t) =>

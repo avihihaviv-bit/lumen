@@ -20,16 +20,19 @@ import { checkFeynman } from "@/lib/smart/feynman";
 const subject = z.enum(SUBJECT_KEYS);
 const short = (n: number) => z.string().max(n);
 
+/** Long answers are shortened, not refused: a result must never be lost because of its text. */
+const clip = (n: number) => z.string().transform((s) => s.slice(0, n));
+
 const Result = z.object({
   method: short(40),
   topic: short(80),
   itemKey: short(120),
-  label: short(200),
+  label: clip(200),
   correct: z.boolean(),
   score: z.number().min(0).max(1),
-  hintsUsed: z.number().int().min(0).max(10).default(0),
+  hintsUsed: z.number().int().min(0).default(0).transform((n) => Math.min(10, n)),
   rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
-  mistake: z.object({ q: short(400), given: short(300), right: short(300), why: short(600).optional() }).nullable().optional(),
+  mistake: z.object({ q: clip(400), given: clip(300), right: clip(300), why: clip(600).optional() }).nullable().optional(),
 });
 
 /** Saves real practice results and reschedules each item (spaced repetition). */

@@ -7,6 +7,7 @@ import { projects, subjects, tasks, timetableSlots } from "@/db/schema";
 import { authedAction, isoDate, uuid, UserFacingError } from "../action";
 import { aiConfigured, getAI, recordUsage } from "../ai";
 import { getCurrentUser } from "../auth";
+import { editTodayPlan } from "../services/plan";
 import { localDateISO, daysBetween } from "@/lib/dates";
 import { PROJECT_SUBJECTS, minutesBySubject, placeSlots, weeklyHours, type ProjectSubject } from "@/lib/domain/project-plan";
 
@@ -89,8 +90,10 @@ export const saveProject = authedAction(
 );
 
 export const deleteProject = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
+  const own = new Set((await db.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.projectId, id), eq(tasks.userId, userId)))).map((t) => t.id));
   // Tasks and timetable hours of the project are removed with it (on delete cascade).
   await db.delete(projects).where(and(eq(projects.id, id), eq(projects.userId, userId)));
+  await editTodayPlan(userId, (i) => (i.taskId && own.has(i.taskId) && !i.done ? null : i));
   revalidatePath("/projects");
   revalidatePath("/schedule");
   revalidatePath("/dashboard");

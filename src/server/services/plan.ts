@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db, rowsOf } from "@/db";
 import {
   attemptAnswers,
@@ -141,4 +141,15 @@ export async function regeneratePlan(user: CurrentUser) {
   return row;
 }
 
-const itemKey = (i: PlanItem) => `${i.kind}:${i.topicId ?? ""}:${i.taskId ?? ""}`;
+// Two exams in the same week are two different simulations.
+const itemKey = (i: PlanItem) => `${i.kind}:${i.topicId ?? ""}:${i.taskId ?? ""}:${i.kind === "exam_prep" ? i.title : ""}`;
+
+/** Changes today's plan after something in it was edited or deleted elsewhere. Return null to take an item out. */
+export async function editTodayPlan(userId: string, change: (i: PlanItem) => PlanItem | null) {
+  await db.transaction(async (tx) => {
+    const [plan] = await tx.select().from(dailyPlans).where(eq(dailyPlans.userId, userId)).orderBy(desc(dailyPlans.date)).limit(1).for("update");
+    if (!plan) return;
+    const items = plan.items.map(change).filter((i): i is PlanItem => i !== null);
+    if (items.length !== plan.items.length || items.some((x, k) => x !== plan.items[k])) await tx.update(dailyPlans).set({ items }).where(eq(dailyPlans.id, plan.id));
+  });
+}

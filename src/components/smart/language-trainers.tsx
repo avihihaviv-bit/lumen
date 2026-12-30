@@ -120,7 +120,7 @@ export function VocabRecall({ reviews }: { reviews: Review[] }) {
         {(stage === "sentence" || stage === "done") && (
           <div className="space-y-2 border-t border-border pt-4">
             <p className="text-sm font-medium">שלב 3 · כתבו משפט משלכם באנגלית עם המילה <b dir="ltr">{target.w}</b></p>
-            <Textarea dir="ltr" rows={2} value={sentence} onChange={(e) => setSentence(e.target.value)} disabled={stage === "done"} aria-label="המשפט שלי" />
+            <Textarea dir="ltr" rows={2} maxLength={400} value={sentence} onChange={(e) => setSentence(e.target.value)} disabled={stage === "done"} aria-label="המשפט שלי" />
             {stage === "sentence" && <Button onClick={sendSentence} disabled={busy || sentence.trim().length < 3}>{busy ? "בודק…" : "בדיקת המשפט"}</Button>}
             {fb && (
               <Verdict ok={fb.used && (fb.ai?.ok ?? true)} title={!fb.used ? `המשפט לא כולל את המילה ${target.w}` : fb.ai ? (fb.ai.ok ? "משפט נכון!" : "כמעט — יש מה לתקן") : "המילה בשימוש ✓"}>
@@ -406,7 +406,7 @@ export function ImmersionTrainer() {
         ))}
         <div className="space-y-2 border-t border-border pt-4">
           <p className="text-sm font-medium">כתבו משפט משלכם עם <b dir="ltr">{word}</b> ({r.newWords[0].he}):</p>
-          <Textarea dir="ltr" rows={2} value={sentence} onChange={(e) => setSentence(e.target.value)} disabled={!!fb} aria-label="המשפט שלי" />
+          <Textarea dir="ltr" rows={2} maxLength={400} value={sentence} onChange={(e) => setSentence(e.target.value)} disabled={!!fb} aria-label="המשפט שלי" />
           {!fb && <Button onClick={send} disabled={busy || sentence.trim().length < 3}>{busy ? "בודק…" : "בדיקה"}</Button>}
           {fb && (
             <Verdict ok={fb.used && (fb.ai?.ok ?? true)} title={!fb.used ? `המשפט לא כולל את ${word}` : fb.ai ? (fb.ai.ok ? "משפט נכון!" : "כמעט") : "המילה בשימוש ✓"}>
@@ -416,7 +416,7 @@ export function ImmersionTrainer() {
           )}
         </div>
         {picks.filter((x) => x != null).length === r.questions.length && (
-          <Button onClick={() => (setRi((x) => x + 1), setPicks([]), setShowWords(false), setSentence(""), setFb(null))}>
+          <Button disabled={busy} onClick={() => (setRi((x) => x + 1), setPicks([]), setShowWords(false), setSentence(""), setFb(null))}>
             <RefreshCw className="h-4 w-4" /> טקסט הבא
           </Button>
         )}

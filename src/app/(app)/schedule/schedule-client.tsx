@@ -36,9 +36,10 @@ type Tab = "week" | "timetable" | "exams" | "tasks";
 const TABS: Tab[] = ["week", "timetable", "exams", "tasks"];
 type Errors = Record<string, string>;
 /** Errors by field; one that belongs to no field goes to the title. */
-const errorsOf = (r: { error: string; fieldErrors?: Errors }): Errors => {
-  const own = Object.entries(r.fieldErrors ?? {}).map(([k, v]) => [k.replace(/^data\./, ""), v]);
-  return own.length ? Object.fromEntries(own) : { title: r.error };
+/** An error of a field the form has no place for is shown under the title, so saving never fails in silence. */
+const errorsOf = (r: { error: string; fieldErrors?: Errors }, shown: string[]): Errors => {
+  const own = Object.fromEntries(Object.entries(r.fieldErrors ?? {}).map(([k, v]) => [k.replace(/^data\./, ""), v]));
+  return shown.some((k) => own[k]) ? own : { title: r.error };
 };
 
 export function ScheduleClient(props: { today: string; subjects: Subject[]; topics: Topic[]; slots: Slot[]; exams: Exam[]; tasks: Task[]; availability: number[] }) {
@@ -215,7 +216,7 @@ function TimetableEditor({ subjects, slots }: Parameters<typeof ScheduleClient>[
     };
     const r = editing.id ? await updateSlot({ id: editing.id, data }) : await createSlot(data);
     setSaving(false);
-    if (!r.ok) return setErrs(errorsOf(r));
+    if (!r.ok) return setErrs(errorsOf(r, ["title", "startTime", "endTime", "location"]));
     setEditing(null);
     router.refresh();
   };
@@ -373,7 +374,7 @@ function ExamsView({ today, subjects, topics, exams }: Parameters<typeof Schedul
     };
     const r = editing.id ? await updateExam({ ...base, id: editing.id, resultScore: editing.resultScore ?? null }) : await createExam(base);
     setSaving(false);
-    if (!r.ok) return setErrs(errorsOf(r));
+    if (!r.ok) return setErrs(errorsOf(r, ["title", "date", "targetScore", "resultScore"]));
     setEditing(null);
     router.refresh();
   };
@@ -567,7 +568,7 @@ function TasksView({ today, subjects, topics, tasks }: Parameters<typeof Schedul
     };
     const r = editing.id ? await updateTask({ ...data, id: editing.id }) : await createTask(data);
     setSaving(false);
-    if (!r.ok) return setErrs(errorsOf(r));
+    if (!r.ok) return setErrs(errorsOf(r, ["title", "dueDate"]));
     setEditing(null);
     router.refresh();
   };

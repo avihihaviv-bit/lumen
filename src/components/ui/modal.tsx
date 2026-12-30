@@ -32,7 +32,8 @@ export function Modal({
       ref={ref}
       onClose={() => {
         // The browser reports a close a moment later; by then the dialog may be open again.
-        if (!ref.current?.open) onClose();
+        // A dialog closed by the page itself (open is already false) must not report a second close.
+        if (open && !ref.current?.open) onClose();
       }}
       onPointerDown={(e) => {
         downOutside.current = e.target === ref.current;

@@ -101,6 +101,8 @@ export async function POST(req: Request) {
 
   // Keep the last 30 turns (attachments are only sent with the current message).
   const msgs: AIMessage[] = history.slice(-30).map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+  // A conversation sent to the model starts with the student.
+  while (msgs[0]?.role === "assistant") msgs.shift();
   msgs.push({ role: "user", content: parts.length ? [...parts, { type: "text", text: body.message }] : body.message });
 
   const encoder = new TextEncoder();

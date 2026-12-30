@@ -76,6 +76,8 @@ export const reviewCard = authedAction(z.object({ id: uuid, rating: z.number().i
   const [card] = await db.select().from(flashcards).where(and(eq(flashcards.id, id), eq(flashcards.userId, userId)));
   if (!card) throw new UserFacingError("הכרטיסייה לא נמצאה");
   const now = new Date();
+  // The same card remembered twice in a few minutes (another tab, the feed) is one review, not two bigger gaps.
+  if (rating > 1 && card.state === "review" && card.dueAt > now && card.lastReviewedAt && +now - +card.lastReviewedAt < 10 * 60_000) return { xp: 0, dueAt: card.dueAt.toISOString(), state: card.state };
   const next = schedule(
     { state: card.state as "new", intervalDays: card.intervalDays, ease: card.ease, reps: card.reps, lapses: card.lapses },
     rating as Rating,

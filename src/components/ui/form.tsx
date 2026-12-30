@@ -4,16 +4,19 @@ import { cn } from "@/lib/cn";
 const field =
   "w-full rounded-xl border border-border bg-elevated px-3.5 text-sm text-fg placeholder:text-fg-subtle transition-colors focus:border-primary focus:outline-none focus:ring-4 focus:ring-[var(--ring)] disabled:opacity-60";
 
+/** With dir="auto" an empty field turns left-to-right, so a Hebrew placeholder and the caret jump to the wrong side. */
+const emptyDir = <T extends { dir?: string; value?: unknown }>(p: T): T => (p.dir === "auto" && p.value === "" ? { ...p, dir: undefined } : p);
+
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...props },
   ref,
 ) {
-  return <input ref={ref} className={cn(field, "h-10", className)} {...props} />;
+  return <input ref={ref} className={cn(field, "h-10", className)} {...emptyDir(props)} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function Textarea({ className, ...props }, ref) {
-    return <textarea ref={ref} className={cn(field, "py-2.5 min-h-24 leading-relaxed", className)} {...props} />;
+    return <textarea ref={ref} className={cn(field, "py-2.5 min-h-24 leading-relaxed", className)} {...emptyDir(props)} />;
   },
 );
 

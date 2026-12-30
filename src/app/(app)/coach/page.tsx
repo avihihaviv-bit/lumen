@@ -34,7 +34,7 @@ export default async function CoachPage({ searchParams }: { searchParams: Promis
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card>
-            <CardHeader title="התוכנית להיום" subtitle={`${used} מתוך ${plan.budgetMinutes} דקות זמינות`} icon={<Compass className="h-4 w-4" />} />
+            <CardHeader title="התוכנית להיום" subtitle={plan.budgetMinutes > 0 ? `${used} דקות בתוכנית · ${plan.budgetMinutes} דקות זמינות` : used ? `${used} דקות` : undefined} icon={<Compass className="h-4 w-4" />} />
             <p className="mb-4 rounded-xl bg-subtle px-4 py-3 text-sm leading-relaxed">{plan.summary}</p>
             {plan.items.length ? (
               <PlanList planId={plan.id} items={plan.items} />

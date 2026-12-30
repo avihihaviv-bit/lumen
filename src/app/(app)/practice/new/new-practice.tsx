@@ -40,10 +40,12 @@ function Generator({ subjects, topics, aiReady }: { subjects: Opt[]; topics: Opt
   const router = useRouter();
   const { dict } = useI18n();
   const preTopic = isId(sp.get("topic")) ? sp.get("topic")! : "";
+  // An exam in the plan or in the schedule sends exactly its own topics.
+  const preTopics = [...new Set([preTopic, ...(sp.get("topics") ?? "").split(",")])].filter((id) => topics.some((t) => t.id === id)).slice(0, 30);
   const preSubject = isId(sp.get("subject")) ? sp.get("subject")! : topics.find((t) => t.id === preTopic)?.subjectId ?? "";
   const [mode, setMode] = useState<"practice" | "exam">(sp.get("mode") === "exam" ? "exam" : "practice");
   const [subjectId, setSubjectId] = useState(preSubject);
-  const [topicIds, setTopicIds] = useState<string[]>(preTopic ? [preTopic] : []);
+  const [topicIds, setTopicIds] = useState<string[]>(preTopics);
   const [difficulty, setDifficulty] = useState<string>(["easy", "medium", "hard", "exam", "mixed"].includes(sp.get("difficulty") ?? "") ? sp.get("difficulty")! : mode === "exam" ? "exam" : "medium");
   const [count, setCount] = useState(Math.min(40, Math.max(0, Math.round(Number(sp.get("count")) || 0))) || (sp.get("mode") === "exam" ? 15 : 8));
   const [types, setTypes] = useState<QType[]>(["mcq", "numeric", "open"]);
@@ -230,7 +232,7 @@ function ManualBuilder({ subjects, topics }: { subjects: Opt[]; topics: Opt[] })
       <div className="card p-5 space-y-4">
         {error && <Alert tone="danger" title={error} />}
         <Field label="כותרת הבוחן">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
         </Field>
         <div className="grid sm:grid-cols-3 gap-3">
           <Field label="מצב">

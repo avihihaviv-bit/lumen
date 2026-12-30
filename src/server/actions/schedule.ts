@@ -8,11 +8,13 @@ import { authedAction, hhmm, isoDate, optionalUuid, uuid, UserFacingError } from
 import { assertSubject, assertTopic, ownedTopicIds } from "../ownership";
 import { timeToMinutes } from "@/lib/dates";
 import { awardStudyXp } from "../services/study";
+import { editTodayPlan } from "../services/plan";
 
 /** The dashboard shows the same exams, tasks and hours. */
 function changed() {
   revalidatePath("/schedule");
   revalidatePath("/dashboard");
+  revalidatePath("/coach");
 }
 
 // ── Timetable ─────────────────────────────────────────
@@ -68,7 +70,8 @@ export const updateExam = authedAction(examInput.extend({ id: uuid, resultScore:
   changed();
 });
 export const deleteExam = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
-  await db.delete(exams).where(and(eq(exams.id, id), eq(exams.userId, userId)));
+  const [gone] = await db.delete(exams).where(and(eq(exams.id, id), eq(exams.userId, userId))).returning({ title: exams.title });
+  if (gone) await editTodayPlan(userId, (i) => (i.kind === "exam_prep" && !i.done && i.title.endsWith(`: ${gone.title}`) ? null : i));
   changed();
 });
 
@@ -96,6 +99,7 @@ export const updateTask = authedAction(taskInput.extend({ id: uuid }), async ({ 
   const topic = await assertTopic(userId, input.topicId);
   const hit = await db.update(tasks).set({ ...input, subjectId: topic?.subjectId ?? input.subjectId }).where(and(eq(tasks.id, id), eq(tasks.userId, userId))).returning({ id: tasks.id });
   if (!hit.length) throw new UserFacingError("המשימה הזו כבר נמחקה. רעננו את העמוד.");
+  await editTodayPlan(userId, (i) => (i.taskId === id && i.title !== input.title ? { ...i, title: input.title } : i));
   changed();
 });
 export const toggleTask = authedAction(z.object({ id: uuid, done: z.boolean() }), async ({ id, done }, userId) => {
@@ -107,11 +111,11 @@ export const toggleTask = authedAction(z.object({ id: uuid, done: z.boolean() })
     // The same task in the day's plan is done (or open again) too.
     if (plan?.items.some((i) => i.taskId === id && i.done !== done)) await tx.update(dailyPlans).set({ items: plan.items.map((i) => (i.taskId === id ? { ...i, done } : i)) }).where(eq(dailyPlans.id, plan.id));
   });
-  revalidatePath("/coach");
   changed();
 });
 export const deleteTask = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   await db.delete(tasks).where(and(eq(tasks.id, id), eq(tasks.userId, userId)));
+  await editTodayPlan(userId, (i) => (i.taskId === id && !i.done ? null : i));
   changed();
 });
 

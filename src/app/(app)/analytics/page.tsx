@@ -90,14 +90,14 @@ export default async function AnalyticsPage() {
               <DataTable caption="שימור כרטיסיות" head={["שבוע", "שימור", "חזרות"]} rows={a.weekly.filter((w) => w.reviews).map((w) => [formatDateHe(w.week), `${w.retention}%`, w.reviews])} />
             </Card>
             <Card>
-              <CardHeader title="זמן לפי מקצוע" subtitle="מפגשי למידה מתועדים, 30 ימים" icon={<Clock className="h-4 w-4" />} />
+              <CardHeader title="זמן לפי מקצוע" subtitle="מפגשי למידה, בחנים ומבחנים · 30 ימים" icon={<Clock className="h-4 w-4" />} />
               {a.bySubject.some((s) => s.minutes) ? (
                 <ul className="space-y-3">
                   {a.bySubject
                     .filter((s) => s.minutes)
                     .sort((x, y) => y.minutes - x.minutes)
-                    .map((s) => (
-                      <li key={s.name}>
+                    .map((s, i) => (
+                      <li key={`${s.name}-${i}`}>
                         <div className="flex justify-between text-sm mb-1">
                           <span>{s.name}</span>
                           <span className="tabular-nums text-fg-muted">{formatMinutes(s.minutes)}</span>

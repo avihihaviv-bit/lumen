@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { subjects, topics } from "@/db/schema";
 import { authedAction, uuid } from "../action";
 import { assertSubject, assertTopic } from "../ownership";
+import { editTodayPlan } from "../services/plan";
 
 const kind = z.enum(["math", "english", "history", "biology", "physics", "chemistry", "language", "literature", "other"]);
 const subjectInput = z.object({
@@ -30,6 +31,7 @@ export const updateSubject = authedAction(subjectInput.extend({ id: uuid }), asy
 export const deleteSubject = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   // The client navigates to /subjects; no revalidation to avoid re-rendering the deleted page.
   await db.delete(subjects).where(and(eq(subjects.id, id), eq(subjects.userId, userId)));
+  await editTodayPlan(userId, (i) => (i.subjectId === id && !i.done ? null : i));
 });
 
 const topicInput = z.object({
@@ -64,5 +66,6 @@ export const updateTopic = authedAction(topicInput.extend({ id: uuid }), async (
 export const deleteTopic = authedAction(z.object({ id: uuid }), async ({ id }, userId) => {
   const t = await assertTopic(userId, id);
   await db.delete(topics).where(and(eq(topics.id, id), eq(topics.userId, userId)));
+  await editTodayPlan(userId, (i) => (i.topicId === id && !i.done ? null : i));
   revalidatePath(`/subjects/${t?.subjectId}`);
 });

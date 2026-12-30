@@ -12,9 +12,11 @@ import { dueCardCount, getStreak, studyMinutesByDay, weekStart } from "./stats";
 
 const ld = (col: unknown, tz: string) => sql<string>`to_char((${col} at time zone ${tz})::date, 'YYYY-MM-DD')`;
 
-/** Answer-level rows for the last N days (accuracy per subject/topic/week). */
-async function answerRows(userId: string, sinceDays: number, tz: string) {
-  const since = new Date(Date.now() - sinceDays * 864e5);
+/** Midnight of a calendar day where the student lives. */
+const midnight = (dayISO: string, tz: string) => sql`(${dayISO}::timestamp at time zone ${tz})`;
+
+/** Answer-level rows since a calendar day (accuracy per subject/topic/week). */
+async function answerRows(userId: string, sinceISO: string, tz: string) {
   return db
     .select({
       day: ld(sql`coalesce(${quizAttempts.submittedAt}, ${quizAttempts.startedAt})`, tz),
@@ -29,7 +31,7 @@ async function answerRows(userId: string, sinceDays: number, tz: string) {
     .innerJoin(quizQuestions, eq(quizQuestions.id, attemptAnswers.questionId))
     .innerJoin(quizzes, eq(quizzes.id, quizAttempts.quizId))
     // Graded answers count even if the student left the quiz before submitting it.
-    .where(and(eq(attemptAnswers.userId, userId), isNotNull(attemptAnswers.score), gte(quizAttempts.startedAt, since)));
+    .where(and(eq(attemptAnswers.userId, userId), isNotNull(attemptAnswers.score), gte(sql`coalesce(${quizAttempts.submittedAt}, ${quizAttempts.startedAt})`, midnight(sinceISO, tz))));
 }
 
 const acc = (rows: { score: number }[]) => ({ acc: rows.length ? rows.reduce((a, r) => a + Number(r.score), 0) / rows.length : 0, n: rows.length });
@@ -40,7 +42,7 @@ export async function getInsights(user: CurrentUser) {
   const wk = weekStart(today);
   const prevWk = addDaysISO(wk, -7);
   const [rows, minutes, subs, topicsList, ex, cardRows, due, streak] = await Promise.all([
-    answerRows(user.id, 35, tz),
+    answerRows(user.id, addDaysISO(today, -29), tz),
     studyMinutesByDay(user.id, tz, prevWk),
     db.select().from(subjects).where(eq(subjects.userId, user.id)),
     loadTopicsWithMastery(user.id),
@@ -48,7 +50,7 @@ export async function getInsights(user: CurrentUser) {
     db
       .select({ rating: flashcardReviews.rating })
       .from(flashcardReviews)
-      .where(and(eq(flashcardReviews.userId, user.id), gte(flashcardReviews.reviewedAt, new Date(wk + "T00:00:00Z")))),
+      .where(and(eq(flashcardReviews.userId, user.id), gte(flashcardReviews.reviewedAt, midnight(wk, tz)))),
     dueCardCount(user.id),
     getStreak(user.id, tz),
   ]);
@@ -100,9 +102,9 @@ export async function getAnalytics(user: CurrentUser) {
   const today = localDateISO(new Date(), tz);
   const since30 = addDaysISO(today, -29);
   const since84 = addDaysISO(weekStart(today), -77);
-  const [minutes, rows, subs, topicsList, attempts, sessionsBySubject, reviews, ex, streak, insights] = await Promise.all([
+  const [minutes, rows, subs, topicsList, attempts, sessionsBySubject, quizBySubject, reviews, ex, streak, insights] = await Promise.all([
     studyMinutesByDay(user.id, tz, since84),
-    answerRows(user.id, 84, tz),
+    answerRows(user.id, since84, tz),
     db.select().from(subjects).where(eq(subjects.userId, user.id)),
     loadTopicsWithMastery(user.id),
     db
@@ -115,12 +117,18 @@ export async function getAnalytics(user: CurrentUser) {
     db
       .select({ subjectId: studySessions.subjectId, m: sql<number>`sum(${studySessions.durationMinutes})::int` })
       .from(studySessions)
-      .where(and(eq(studySessions.userId, user.id), gte(studySessions.startedAt, new Date(since30 + "T00:00:00Z"))))
+      .where(and(eq(studySessions.userId, user.id), gte(studySessions.startedAt, midnight(since30, tz))))
       .groupBy(studySessions.subjectId),
+    db
+      .select({ subjectId: quizzes.subjectId, m: sql<number>`round(sum(${quizAttempts.durationSec}) / 60.0)::int` })
+      .from(quizAttempts)
+      .innerJoin(quizzes, eq(quizzes.id, quizAttempts.quizId))
+      .where(and(eq(quizAttempts.userId, user.id), isNotNull(quizAttempts.submittedAt), gte(quizAttempts.submittedAt, midnight(since30, tz))))
+      .groupBy(quizzes.subjectId),
     db
       .select({ day: ld(flashcardReviews.reviewedAt, tz), rating: flashcardReviews.rating })
       .from(flashcardReviews)
-      .where(and(eq(flashcardReviews.userId, user.id), gte(flashcardReviews.reviewedAt, new Date(since84 + "T00:00:00Z")))),
+      .where(and(eq(flashcardReviews.userId, user.id), gte(flashcardReviews.reviewedAt, midnight(since84, tz)))),
     db.select().from(exams).where(and(eq(exams.userId, user.id), gte(exams.date, today))),
     getStreak(user.id, tz),
     getInsights(user),
@@ -149,9 +157,10 @@ export async function getAnalytics(user: CurrentUser) {
     };
   });
 
-  // Minutes by subject: study sessions (quiz time attributed via quiz subject)
-  const bySubject = subs.map((s) => ({ name: s.name, color: s.color, minutes: sessionsBySubject.find((r) => r.subjectId === s.id)?.m ?? 0 }));
-  const unassigned = sessionsBySubject.find((r) => r.subjectId === null)?.m ?? 0;
+  // Minutes by subject: study sessions and the time spent in quizzes, like the daily chart.
+  const minutesOf = (id: string | null) => [...sessionsBySubject, ...quizBySubject].filter((r) => r.subjectId === id).reduce((a, r) => a + (r.m ?? 0), 0);
+  const bySubject = subs.map((s) => ({ name: s.name, color: s.color, minutes: minutesOf(s.id) }));
+  const unassigned = minutesOf(null);
   if (unassigned) bySubject.push({ name: "כללי", color: "slate", minutes: unassigned });
 
   const now = new Date();

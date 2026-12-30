@@ -331,7 +331,7 @@ export async function submitAttempt(userId: string, attemptId: string, tz: strin
         isNotNull(quizAttempts.submittedAt),
         ne(quizAttempts.id, attemptId),
         eq(quizzes.track, quiz.track),
-        quiz.subjectId ? eq(quizzes.subjectId, quiz.subjectId) : isNotNull(quizzes.id),
+        quiz.subjectId ? eq(quizzes.subjectId, quiz.subjectId) : isNull(quizzes.subjectId),
       ),
     )
     .orderBy(desc(quizAttempts.submittedAt))

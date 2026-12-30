@@ -53,7 +53,10 @@ export function parseAnswer(raw: string): number | null {
     .replace(/[\u2212\u2013]/g, "-")
     // 1,125 is a thousand and more; 1,5 is one and a half.
     .replace(/^(-?\d{1,3})((?:,\d{3})+)(?!\d)/, (_, a: string, b: string) => a + b.replace(/,/g, ""))
-    .replace(/,/g, ".").replace(/\s+/g, " ");
+    .replace(/,/g, ".").replace(/\s+/g, " ")
+    // "x = 5/2", and a unit after the number: 12 ש״ח, 20 מ״ר, 5 cm.
+    .replace(/^[a-zA-Zא-ת] ?= ?/, "")
+    .replace(/^(-?[\d./ -]*\d) ?(?:%|₪|\$|°|[a-zA-Zא-ת][^\d]*)$/, "$1");
   if (!s) return null;
   let m = s.match(/^(-?\d+) (\d+)\/(\d+)$/);
   if (m) {
@@ -63,8 +66,7 @@ export function parseAnswer(raw: string): number | null {
   }
   m = s.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)$/);
   if (m) return Number(m[2]) === 0 ? null : Number(m[1]) / Number(m[2]);
-  // A plain number, optionally with "x =" before it or a unit after it.
-  m = s.match(/^(?:x\s*=\s*)?(-?\d+(?:\.\d+)?)\s*(?:%|₪|ס"?״?מ|סמ"?״?ר|[a-zA-Z][a-zA-Z/²³]*)?$/);
+  m = s.match(/^(-?\d+(?:\.\d+)?)$/);
   return m ? Number(m[1]) : null;
 }
 

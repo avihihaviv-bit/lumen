@@ -3,7 +3,7 @@ import "server-only";
 import type { CurrentUser } from "../auth";
 import { buildPlannerInput, getTodayPlan } from "./plan";
 import { getAnalytics } from "./analytics";
-import { scoreTopics } from "@/lib/domain/planner";
+import { hrefFor, scoreTopics } from "@/lib/domain/planner";
 import { retention, teachingStep, TEACHING_STEP_LABEL } from "@/lib/domain/mastery";
 import { chooseMethod } from "@/lib/domain/methods";
 import { he } from "@/i18n/he";
@@ -51,6 +51,7 @@ export async function coachAnswers(user: CurrentUser): Promise<{ answers: CoachA
 
   // 3. Am I ready for my next exam?
   const next = [...a.readiness].sort((x, y) => x.days - y.days)[0];
+  const nextExam = next && input.exams.find((e) => e.id === next.id);
   out.push({
     id: "ready",
     question: "האם אני מוכן/ה למבחן הבא?",
@@ -58,7 +59,7 @@ export async function coachAnswers(user: CurrentUser): Promise<{ answers: CoachA
       ? `${next.title} (${relativeDaysHe(next.days)}): ${next.topics ? "" : "למבחן הזה עוד אין נושאים, ולכן אי אפשר להעריך מוכנות. הוסיפו נושאים למבחן או למקצוע שלו."}${!next.topics ? "" : `מוכנות משוערת ${next.readiness}%. ${next.untested ? `${next.untested} מתוך ${next.topics} הנושאים עדיין לא נבדקו — זה הסיכון הגדול ביותר. ` : ""}${next.readiness >= 75 ? "מצב טוב — המשיכו בתרגול בתנאי מבחן." : next.readiness >= 50 ? `כדאי להתמקד ב: ${next.weakest.join(", ")}.` : `יש פערים משמעותיים. התחילו מ: ${next.weakest.join(", ")}.`}`}`
       : "אין מבחנים קרובים ביומן. הוסיפו מבחן כדי שאוכל להעריך מוכנות ולתעדף נושאים.",
     evidence: next ? [`מוכנות = ממוצע ההבנה בנושאי המבחן, משוקלל בסיכון השכחה`, `${next.topics} נושאים במבחן`] : [],
-    href: next ? "/practice/new?mode=exam" : "/schedule?tab=exams",
+    href: next ? hrefFor("exam_prep", "mixed_practice", null, nextExam?.subjectId, nextExam?.topicIds) : "/schedule?tab=exams",
     hrefLabel: next ? "סימולציית מבחן" : "הוספת מבחן",
   });
 

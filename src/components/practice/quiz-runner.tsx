@@ -157,6 +157,7 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
   const [questions, setQuestions] = useState(initialQs);
   const answeredIds = useMemo(() => new Set(initialAnswers.filter((a) => a.graded).map((a) => a.questionId)), [initialAnswers]);
   const [results, setResults] = useState<boolean[]>([]);
+  const [answeredNow, setAnsweredNow] = useState<string[]>([]);
   const [served, setServed] = useState<string[]>(() => initialAnswers.map((a) => a.questionId));
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -206,7 +207,7 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
     async (diff: Difficulty, servedIds: string[], completed: number) => {
       if (completed >= target) return submit();
       // Resume an already-served, unanswered question first.
-      const pending = servedIds.find((id) => !answeredIds.has(id) && !results.length && questions.some((q) => q.id === id));
+      const pending = servedIds.find((id) => !answeredIds.has(id) && !answeredNow.includes(id) && questions.some((q) => q.id === id));
       const next = pending ? questions.find((q) => q.id === pending)! : pickNext(diff, servedIds);
       if (!next) return submit();
       setCurrentId(next.id);
@@ -218,7 +219,7 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
         void serveQuestion({ attemptId, questionId: next.id });
       }
     },
-    [target, submit, pickNext, attemptId, answeredIds, results.length, questions],
+    [target, submit, pickNext, attemptId, answeredIds, answeredNow, questions],
   );
 
   useEffect(() => {
@@ -241,6 +242,7 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
   const recordResult = (ok: boolean) => {
     const res = [...results, ok];
     setResults(res);
+    if (q) setAnsweredNow((ids) => [...ids, q.id]);
     if (adaptive) setDifficulty((d) => nextDifficulty(d, res));
   };
 
@@ -255,7 +257,7 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
   };
 
   const askSimilar = async () => {
-    if (!q) return;
+    if (!q || similarLoading) return;
     setSimilarLoading(true);
     const r = await similarQuestion({ attemptId, questionId: q.id });
     setSimilarLoading(false);
@@ -357,7 +359,7 @@ function PracticeRunner({ attemptId, title, adaptive, adaptiveCount, questions: 
             </Button>
           ) : graded ? (
             <>
-              <Button size="lg" onClick={() => goNext(difficulty, served, doneCount)} loading={submitting}>
+              <Button size="lg" onClick={() => goNext(difficulty, served, doneCount)} loading={submitting} disabled={similarLoading}>
                 {doneCount >= target ? "סיום וקבלת דוח" : "לשאלה הבאה"} <ChevronLeft className="h-4 w-4 ltr:rotate-180" />
               </Button>
               {wrong && aiReady && (
@@ -440,6 +442,16 @@ function ExamRunner({ attemptId, title, timeLimitSec, startedAt, questions, answ
       window.removeEventListener("online", again);
     };
   }, [saveError, flush]);
+  // The last words typed must not wait for the short delay when the page is hidden or closed.
+  useEffect(() => {
+    const now = () => document.visibilityState === "hidden" && unsaved.current.size > 0 && void flush();
+    document.addEventListener("visibilitychange", now);
+    window.addEventListener("pagehide", now);
+    return () => {
+      document.removeEventListener("visibilitychange", now);
+      window.removeEventListener("pagehide", now);
+    };
+  }, [flush]);
 
   const accumulateTime = useCallback(() => {
     const cur = questions[idx];

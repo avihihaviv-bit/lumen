@@ -77,23 +77,23 @@ const METHOD_TITLE: Record<MethodKey, string> = {
   reading: "קריאה והבנה",
 };
 
-export function hrefFor(kind: PlanItem["kind"], method: MethodKey | string, topicId?: string | null, subjectId?: string | null): string {
+export function hrefFor(kind: PlanItem["kind"], method: MethodKey | string, topicId?: string | null, subjectId?: string | null, examTopicIds: string[] = []): string {
   const q = topicId ? `topic=${topicId}` : subjectId ? `subject=${subjectId}` : "";
   switch (kind) {
     case "review_cards":
       return `/flashcards/review${q ? `?${q}` : ""}`;
     case "practice":
-      return `/practice/new?${q}&adaptive=1${method === "mixed_practice" ? "&difficulty=exam" : ""}`;
+      return `/practice/new?${q ? `${q}&` : ""}adaptive=1${method === "mixed_practice" ? "&difficulty=exam" : ""}`;
     case "exam_prep":
-      return `/practice/new?mode=exam${subjectId ? `&subject=${subjectId}` : ""}`;
+      return `/practice/new?mode=exam${subjectId ? `&subject=${subjectId}` : ""}${examTopicIds.length ? `&topics=${examTopicIds.slice(0, 30).join(",")}` : ""}`;
     case "blurting":
-      return `/methods/blurting?${q}`;
+      return `/methods/blurting${q ? `?${q}` : ""}`;
     case "feynman":
-      return `/methods/feynman?${q}`;
+      return `/methods/feynman${q ? `?${q}` : ""}`;
     case "recall":
-      return `/methods/recall?${q}`;
+      return `/methods/recall${q ? `?${q}` : ""}`;
     case "learn":
-      return method === "cornell" ? `/methods/cornell?${q}` : `/tutor?${q}&mode=steps`;
+      return method === "cornell" ? `/methods/cornell${q ? `?${q}` : ""}` : `/tutor?${q ? `${q}&` : ""}mode=steps`;
     case "task":
       return `/schedule?tab=tasks`;
   }
@@ -155,6 +155,8 @@ export function scoreTopics(input: PlannerInput): ScoredTopic[] {
     .sort((a, b) => b.score - a.score);
 }
 
+const dueText = (d: number) => (d === 0 ? "להגשה היום" : d === 1 ? "להגשה מחר" : d === 2 ? "להגשה בעוד יומיים" : d === -1 ? "באיחור של יום" : d === -2 ? "באיחור של יומיים" : `באיחור של ${-d} ימים`);
+
 export function generatePlan(input: PlannerInput): PlannerOutput {
   const items: PlanItem[] = [];
   const budget = Math.max(0, input.budgetMinutes - (input.studiedToday ?? 0));
@@ -182,10 +184,27 @@ export function generatePlan(input: PlannerInput): PlannerOutput {
   }
 
   if (isRestDay) {
+    // Homework due today or late doesn't wait for a day off.
+    const must = input.tasks.filter((t) => t.dueDate && daysBetween(input.today, t.dueDate) <= 0).sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : 1) || a.priority - b.priority);
+    for (const t of must)
+      items.push({
+        id: nid(),
+        kind: "task",
+        title: t.title,
+        minutes: t.estimatedMinutes,
+        taskId: t.id,
+        method: "general",
+        reasons: [dueText(daysBetween(input.today, t.dueDate!))],
+        size: t.size,
+        priority: t.priority,
+        href: hrefFor("task", "general"),
+      });
     return {
       items,
       budgetMinutes: 0,
-      summary: items.length
+      summary: must.length
+        ? `יום מנוחה לפי הזמינות שלך, אבל ${must.length === 1 ? "יש משימה אחת שלא יכולה" : `יש ${must.length} משימות שלא יכולות`} לחכות.`
+        : items.length
         ? "יום מנוחה לפי הזמינות שלך — רק חזרה קצרה על כרטיסיות כדי לשמור על הזיכרון."
         : "יום מנוחה לפי הזמינות שלך. מנוחה היא חלק מלמידה טובה.",
       topicScores: [],
@@ -197,8 +216,9 @@ export function generatePlan(input: PlannerInput): PlannerOutput {
     .filter((t) => t.dueDate && daysBetween(input.today, t.dueDate) <= 2)
     .sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : 1) || a.priority - b.priority);
   for (const t of urgentTasks) {
-    if (remaining < 10 && items.length > 0) break;
     const d = daysBetween(input.today, t.dueDate!);
+    // What has to be handed in today is always on the list, also when the time is short.
+    if (remaining < 10 && items.length > 0 && d !== 0) continue;
     const minutes = Math.min(t.estimatedMinutes, Math.max(10, remaining));
     items.push({
       id: nid(),
@@ -207,7 +227,7 @@ export function generatePlan(input: PlannerInput): PlannerOutput {
       minutes,
       taskId: t.id,
       method: "general",
-      reasons: [d < 0 ? d === -1 ? "באיחור של יום" : d === -2 ? "באיחור של יומיים" : `באיחור של ${-d} ימים` : d === 0 ? "להגשה היום" : d === 1 ? "להגשה מחר" : "להגשה בעוד יומיים"],
+      reasons: [dueText(d)],
       size: t.size,
       priority: t.priority,
       href: hrefFor("task", "general"),
@@ -232,7 +252,7 @@ export function generatePlan(input: PlannerInput): PlannerOutput {
       reasons: [`המבחן ${relativeDaysHe(nextExam.d)} — תרגול בתנאי מבחן מגלה פערים אחרונים`],
       size: "big",
       priority: 1,
-      href: hrefFor("exam_prep", "mixed_practice", null, nextExam.e.subjectId),
+      href: hrefFor("exam_prep", "mixed_practice", null, nextExam.e.subjectId, nextExam.e.topicIds),
     });
     remaining -= minutes;
   }
@@ -323,7 +343,7 @@ function buildSummary(items: PlanItem[], budget: number, used: number, scored: S
     if (budget <= 0) return "השלמת את זמן הלמידה שתכננת להיום. כל הכבוד!";
     return "אין כרגע משהו דחוף. זה זמן טוב ללמוד נושא חדש או לתרגל לפי בחירה.";
   }
-  const parts: string[] = [`תוכנית של ${used} דקות מתוך ${budget} הזמינות לך היום.`];
+  const parts: string[] = [used > budget ? `תוכנית של ${used} דקות, קצת יותר מ-${budget} הדקות שתכננת להיום, כי יש דברים שלא יכולים לחכות.` : `תוכנית של ${used} דקות מתוך ${budget} הזמינות לך היום.`];
   const top = scored[0];
   if (top && top.reasons.length) parts.push(`העדיפות העליונה: ${top.topic.name} (${top.reasons[0]}).`);
   if (input.dueCardsTotal > 0) parts.push("מתחילים בחזרה קצרה על כרטיסיות כדי לחמם את הזיכרון.");

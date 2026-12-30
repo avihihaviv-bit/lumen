@@ -7,7 +7,7 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { Progress } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { formatInterval, previewIntervals, type Rating } from "@/lib/domain/srs";
+import { formatInterval, previewIntervals, schedule, type CardState, type Rating } from "@/lib/domain/srs";
 import { finishReviewSession, reviewCard } from "@/server/actions/flashcards";
 
 export type ReviewCard = { id: string; front: string; back: string; imageUrl: string | null; state: string; intervalDays: number; ease: number; reps: number; lapses: number; topicName: string | null };
@@ -60,7 +60,8 @@ export function ReviewSession({ cards, topicId, subjectId }: { cards: ReviewCard
       const next = queue.slice(1);
       // Forgotten cards come back at the end of this session.
       if (rating === 1) {
-        next.push({ ...card, state: "relearning", lapses: card.lapses + 1, reps: card.reps + 1 });
+        const { state, intervalDays, ease, reps, lapses } = schedule({ ...card, state: card.state as CardState }, 1);
+        next.push({ ...card, state, intervalDays, ease, reps, lapses });
         total.current += 1;
       }
       const s = { reviewed: stats.reviewed + 1, again: stats.again + (rating === 1 ? 1 : 0), xp: stats.xp + r.data.xp };

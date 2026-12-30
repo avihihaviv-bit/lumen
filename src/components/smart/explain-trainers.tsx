@@ -30,7 +30,7 @@ export function FeynmanTrainer({ subject, due }: { subject: "physics" | "science
   const check = async () => {
     setBusy(true);
     setErr(null);
-    const r = await analyzeFeynman({ topicId, explanation: text, attempt: history.length + 1 });
+    const r = await analyzeFeynman({ topicId, explanation: text, attempt: Math.min(20, history.length + 1) });
     setBusy(false);
     if (!r.ok) return setErr(r.fieldErrors?.explanation ?? r.error);
     setRes(r.data);
@@ -58,7 +58,7 @@ export function FeynmanTrainer({ subject, due }: { subject: "physics" | "science
       <SessionBar answered={p.answered} correct={p.correct} streak={p.streak} goal={3} />
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="נושא">
         {topics.map((x) => (
-          <button key={x.id} type="button" aria-pressed={x.id === topicId} onClick={() => (setTopicId(x.id), setText(""), setRes(null), setHistory([]), setShowModel(false))} className={cn("rounded-full border px-3 py-1 text-sm", x.id === topicId ? "border-primary bg-primary text-primary-fg" : "border-border hover:bg-subtle")}>
+          <button key={x.id} type="button" aria-pressed={x.id === topicId} disabled={busy} onClick={() => (setTopicId(x.id), setText(""), setErr(null), setRes(null), setHistory([]), setShowModel(false))} className={cn("rounded-full border px-3 py-1 text-sm", x.id === topicId ? "border-primary bg-primary text-primary-fg" : "border-border hover:bg-subtle")}>
             {x.title}
             {dueIds.includes(x.id) && " ⏰"}
           </button>
@@ -72,7 +72,7 @@ export function FeynmanTrainer({ subject, due }: { subject: "physics" | "science
         </div>
         {!res ? (
           <>
-            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder="ההסבר שלי…" aria-label="ההסבר שלי" />
+            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} maxLength={6000} disabled={busy} placeholder="ההסבר שלי…" aria-label="ההסבר שלי" />
             <div className="flex items-center gap-3">
               <Button onClick={check} disabled={busy || text.trim().length < 15}>
                 <Sparkles className="h-4 w-4" /> {busy ? "בודק את ההסבר…" : "בדיקת ההסבר"}
@@ -442,7 +442,7 @@ export function ConceptMapTrainer({ saved }: { saved: { id: string; title: strin
                 ))}
               </select>
             ) : (
-              <Input value={rel} onChange={(e) => setRel(e.target.value)} placeholder="הקשר (למשל: גורם ל)" className="max-w-48" aria-label="סוג הקשר" />
+              <Input value={rel} onChange={(e) => setRel(e.target.value)} maxLength={80} placeholder="הקשר (למשל: גורם ל)" className="max-w-48" aria-label="סוג הקשר" />
             )}
             <span className="text-sm">
               ← <b>{label(pending.to)}</b>
@@ -477,7 +477,7 @@ export function ConceptMapTrainer({ saved }: { saved: { id: string; title: strin
               <Check className="h-4 w-4" /> בדיקת הקשרים
             </Button>
           )}
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="שם המפה" className="max-w-44" />
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="שם המפה" maxLength={80} className="max-w-44" />
           <Button variant="outline" onClick={save} loading={saving} disabled={!nodes.length}>
             <Save className="h-4 w-4" /> שמירה
           </Button>
